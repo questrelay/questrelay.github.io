@@ -1055,17 +1055,7 @@ SlashCmdList["QUESTRELAY"] = function(message)
   elseif command == "rejoin" then
     QuestRelay:RejoinRoute()
   elseif command == "way" or command == "waypoint" then
-    local step = QuestRelay:CurrentStep()
-    if step then
-      QuestRelay.lastWaypoint = nil
-      if QuestRelay:SetWaypoint(step) then
-        QuestRelay:Print("Waypoint set: " .. QuestRelay:DisplayStepTitle(step, "current step"))
-      else
-        QuestRelay:Print("Waypoint unavailable for this step.")
-      end
-    else
-      QuestRelay:Print("No current step.")
-    end
+    QuestRelay:RestoreStepWaypoint()
   elseif command == "reset" then
     QuestRelay:ResetProgress()
   elseif command == "markers" then

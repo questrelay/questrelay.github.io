@@ -332,7 +332,7 @@ clipboard directly, so one click cannot do the copy itself.
 | `/qr rejoin` | Find an outdoor walk back to the current step |
 | `/qr dungeon [name]` | Open a dungeon readiness checklist |
 | `/qr minimap` | Reset the minimap button position |
-| `/qr way` | Set a waypoint to the current step (TomTom or the client waypoint) |
+| `/qr way` | Restore the current step's waypoint or next walking turn. You can also left-click the compass arrow after placing a manual map pin. |
 | `/qr reset` | Reset the current guide's progress |
 
 The addon also shows its own minimap button, drags anywhere, and saves its

@@ -266,6 +266,32 @@ QuestRelay.CompassPrev:RunScript("OnClick"); check(QuestRelay.lastNav == "prev",
 QuestRelay.CompassNext:RunScript("OnClick"); check(QuestRelay.lastNav == "next", "next")
 
 do
+  local frame = QuestRelay.Compass
+  check(frame.kind == "Button" and frame:GetScript("OnClick"), "the compass itself must accept waypoint clicks")
+  local restore, remember = QuestRelay.RestoreStepWaypoint, QuestRelay.RememberPosition
+  local restores, moves, saves = 0, 0, 0
+  function QuestRelay:RestoreStepWaypoint() restores = restores + 1 end
+  function frame:StartMoving() moves = moves + 1 end
+  function frame:StopMovingOrSizing() end
+  function QuestRelay:RememberPosition(f, key)
+    check(f == frame and key == "compassPoint", "only save the position of the compass frame")
+    saves = saves + 1
+  end
+  frame:RunScript("OnClick", "RightButton")
+  frame:RunScript("OnClick", "LeftButton")
+  QuestRelay.CompassPrev:RunScript("OnClick", "LeftButton")
+  QuestRelay.CompassNext:RunScript("OnClick", "LeftButton")
+  frame:RunScript("OnDragStart", "LeftButton"); frame:RunScript("OnDragStop")
+  check(restores == 1 and moves == 1 and saves == 1, "dragging and the step buttons are independent of restoring a waypoint")
+  QuestRelayDB.settings.locked = true
+  frame:RunScript("OnDragStart", "LeftButton"); frame:RunScript("OnDragStop")
+  frame:RunScript("OnClick", "LeftButton")
+  check(restores == 2 and moves == 1 and saves == 1, "locked compasses still accept clicks without moving")
+  QuestRelayDB.settings.locked = nil
+  QuestRelay.RestoreStepWaypoint, QuestRelay.RememberPosition = restore, remember
+end
+
+do
   local original = C_QuestLog
   local name = "The Sleeper Has Awakened"
   C_QuestLog = {GetNumQuestLogEntries=function() return 1 end, GetInfo=function() return {questID=5321,title=name,isFailed=true} end}

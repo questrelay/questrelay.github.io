@@ -77,7 +77,7 @@ end
 
 function QuestRelay:CreateCompass()
   if self.Compass then return end
-  local frame = CreateFrame("Frame", "QuestRelayCompass", UIParent)
+  local frame = CreateFrame("Button", "QuestRelayCompass", UIParent)
   self.Compass = frame
   frame:SetSize(self:CompassWidth(), 78)
   self.CompassFonts = {}
@@ -86,6 +86,7 @@ function QuestRelay:CreateCompass()
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:EnableMouse(true)
+  frame:RegisterForClicks("LeftButtonUp")
   frame:RegisterForDrag("LeftButton")
   applyBackdrop(frame)
   local divider = frame:CreateTexture(nil, "ARTWORK")
@@ -95,10 +96,26 @@ function QuestRelay:CreateCompass()
   frame.divider = divider
   self:RestorePosition(frame, "compassPoint")
   frame:SetScale(QuestRelayDB.settings.compassScale or 1)
+  frame:SetScript("OnClick", function(_, button)
+    if button == "LeftButton" then QuestRelay:RestoreStepWaypoint() end
+  end)
+  frame:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Click to track the current guide step", 1, 0.82, 0.3)
+    if not QuestRelayDB.settings.locked then GameTooltip:AddLine("Drag to move the compass.", 0.8, 0.85, 0.95) end
+    GameTooltip:Show()
+  end)
+  frame:SetScript("OnLeave", function(self)
+    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+  end)
   frame:SetScript("OnDragStart", function(self)
-    if not QuestRelayDB.settings.locked then self:StartMoving() end
+    if QuestRelayDB.settings.locked then return end
+    self.moving = true
+    self:StartMoving()
   end)
   frame:SetScript("OnDragStop", function(self)
+    if QuestRelayDB.settings.locked and not self.moving then return end
+    self.moving = nil
     self:StopMovingOrSizing()
     QuestRelay:RememberPosition(self, "compassPoint")
   end)
@@ -659,7 +676,7 @@ local function turnOnPlayerMap(point, map)
   end
 end
 
-function QuestRelay:SetWaypoint(step, point, status, resolved)
+function QuestRelay:SetWaypoint(step, point, status, resolved, restore)
   if step and step.kind == "dungeon" and self:InsidePlannedDungeon(step) then
     self:ClearNavigationWaypoint()
     return false
@@ -673,7 +690,8 @@ function QuestRelay:SetWaypoint(step, point, status, resolved)
     return false
   end
   local destination = self:NavigationStep(step)
-  local same = self.lastWaypoint == destination and self.lastTurn == point
+  -- A player can replace the game pin without changing the guide step or turn.
+  local same = not restore and self.lastWaypoint == destination and self.lastTurn == point
   local playerMap = point and C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
   if same and self.waypointPlayerMap == playerMap then
     if self.waypointPlaced then return true end
@@ -694,30 +712,50 @@ function QuestRelay:SetWaypoint(step, point, status, resolved)
     self.waypointPlayerMap = playerMap
     return true
   end
+  local trackNative = restore or self.nativeWaypoint ~= nil
   self:ClearNavigationWaypoint()
   if not map then return false end
   self.lastWaypoint, self.lastTurn = destination, point
   self.waypointPlayerMap, self.waypointMap = playerMap, map
   if TomTom and TomTom.AddWaypoint then
-    local ok, uid = pcall(TomTom.AddWaypoint, TomTom, map, x, y, { title = self:DisplayStepTitle(step, "Quest Relay") })
+    local opts = { title = self:DisplayStepTitle(step, "Quest Relay"), crazy = restore or nil }
+    local ok, uid = pcall(TomTom.AddWaypoint, TomTom, map, x, y, opts)
     if ok and uid then
       self.tomtomUID = uid
       self.waypointPlaced = true
-      return true
+      if not trackNative then return true end
     end
   end
   if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
     local ok, result = pcall(function()
       return C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, x, y))
     end)
-    self.waypointPlaced = ok and result ~= false
-    if self.waypointPlaced then self.nativeWaypoint = {map = map, x = x, y = y} end
-    if self.waypointPlaced and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
-      pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+    if ok and result ~= false then
+      self.waypointPlaced = true
+      self.nativeWaypoint = {map = map, x = x, y = y}
+      if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+        pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+      end
     end
   end
   if not self.waypointPlaced and GetTime then self.waypointRetryAt = GetTime() + 2 end
   return self.waypointPlaced
+end
+
+function QuestRelay:RestoreStepWaypoint()
+  local step = self:CurrentStep()
+  if not step then
+    self:Print("No current step.")
+    return false
+  end
+  local _, _, quests = self:CompassObjectives(step)
+  if not self:CombatLevelWait(step) and not self:QuestAttemptNotice(step, quests)
+      and self:SetWaypoint(step, nil, nil, false, true) then
+    self:Print("Waypoint set: " .. self:DisplayStepTitle(step, "current step"))
+    return true
+  end
+  self:Print("Waypoint unavailable for this step.")
+  return false
 end
 
 local MAP_PIN_LIMIT = 6

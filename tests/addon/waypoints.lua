@@ -187,4 +187,47 @@ assert(QuestRelay:SetWaypoint(handin) and native.uiMapID==QuestRelay.ZoneMaps[35
 inside=true
 QuestRelay:RefreshCompass()
 assert(native==nil, "a hidden legacy waypoint must also be retired")
-print("Waypoint validity, portal cleanup and clipboard round trips passed")
+-- A map click can replace the client pin while the guide still remembers its target.
+inside=false
+local selendra = {id="selendra", kind="accept", title="Accept: Corruption of Earth and Seed", zoneName="Desolace", x=26.9, y=77.7}
+function QuestRelay:CurrentStep() return selendra end
+function QuestRelay:MapForZone() return 1443 end
+function QuestRelay:WalkingTarget() end
+local pins, tracked = 0, false
+C_Map.SetUserWaypoint = function(point) native = point; pins = pins + 1 end
+C_SuperTrack = {SetSuperTrackedUserWaypoint=function(on) tracked = on end}
+assert(QuestRelay:SetWaypoint(selendra))
+native, tracked = other, false
+assert(QuestRelay:SetWaypoint(selendra) and native == other and not tracked, "an idle compass must respect a manual pin")
+dofile("tests/addon/frames.lua")
+dofile("addon/QuestRelay_Guide/UI.lua")
+QuestRelay.Compass, QuestRelayDB.settings.compass = nil, true
+QuestRelay:CreateCompass()
+QuestRelay.Compass:RunScript("OnClick", "LeftButton")
+assert(tracked and native.uiMapID == 1443, "the compass click must reselect the native guide pin")
+local sx, sy = native.position:GetXY()
+assert(math.abs(sx-.269)<1e-6 and math.abs(sy-.777)<1e-6 and pins==2, "click should restore Selendra's waypoint")
+
+local corner = {mapID=1435, x=.29, y=.62}
+function QuestRelay:WalkingTarget() return corner end
+native, tracked = other, false
+SlashCmdList.QUESTRELAY("way")
+assert(native.uiMapID == corner.mapID and tracked and QuestRelay.lastTurn == corner, "the slash command uses the current walking turn too")
+local manualTomTom, activeTomTom, ours = {}, nil, nil
+TomTom = {
+  AddWaypoint=function(_, map, x, y, opts)
+    ours = {map=map, x=x, y=y}
+    if opts.crazy then activeTomTom=ours end
+    return ours
+  end,
+  RemoveWaypoint=function(_, pin) assert(pin ~= manualTomTom, "only remove guide-owned pins") end,
+}
+activeTomTom, native, tracked = manualTomTom, other, false
+assert(QuestRelay:RestoreStepWaypoint() and activeTomTom==ours and native~=other and tracked,
+  "an explicit click reactivates the guide when TomTom and a manual client pin coexist")
+native, tracked = other, false
+function QuestRelay:WalkingTarget() return nil,nil,nil,"In transit" end
+assert(not QuestRelay:RestoreStepWaypoint() and native==other and not tracked, "an unavailable guide target leaves the manual pin alone")
+function QuestRelay:CurrentStep() end
+assert(not QuestRelay:RestoreStepWaypoint() and native==other, "a finished guide has nothing to track")
+print("Waypoint validity, click restoration, portal cleanup and clipboard round trips passed")
