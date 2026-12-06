@@ -1,0 +1,97 @@
+name: Release addon on CurseForge
+
+on:
+  push:
+    tags: ['addon-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curseforge-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  ADDON_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+
+jobs:
+  package:
+    if: (github.event_name == 'push' && github.event.created && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Test the addon and release package
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y luajit
+          npm run test:addon
+          python scripts/package-addon.py --check
+          python tests/test_curseforge_package.py
+          node --test tests/curseforge-release.test.mjs
+      - name: Prepare and verify the CurseForge ZIP
+        run: node scripts/curseforge-release.mjs prepare "$RUNNER_TEMP/curseforge" "$ADDON_TAG"
+      - name: Save the verified package
+        id: archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: curseforge-addon-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/curseforge/
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: curseforge
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/curseforge-release.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/curseforge
+      - name: Verify CurseForge access and Forever compatibility
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: node scripts/curseforge-release.mjs preview "$RUNNER_TEMP/curseforge" "$ADDON_TAG"
+      - name: Check whether a previous attempt sent this file
+        id: previous
+        if: github.event_name == 'push' && github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for ((attempt=1; attempt<GITHUB_RUN_ATTEMPT; attempt++)); do
+            outcome=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$attempt/jobs" \
+              --jq '.jobs[].steps[]? | select(.name == "Submit addon to CurseForge") | .conclusion')
+            case "$outcome" in
+              success) echo 'submitted=true' >> "$GITHUB_OUTPUT"; break ;;
+              skipped|'') ;;
+              *) echo "::error::An earlier upload ended with $outcome. Check the project Files tab before manually submitting the verified ZIP."; exit 1 ;;
+            esac
+          done
+      - name: Submit addon to CurseForge
+        if: github.event_name == 'push' && steps.previous.outputs.submitted != 'true'
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: node scripts/curseforge-release.mjs publish "$RUNNER_TEMP/curseforge" "$ADDON_TAG"

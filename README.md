@@ -468,6 +468,24 @@ The addon is syntax-checked in CI-friendly fashion with `luaparser` if you have
 it installed; the Lua is written for the 1.15/1.16 and Classic-era APIs, using
 guards for optional modern APIs.
 
+### Publish the addon on CurseForge
+
+The **Release addon on CurseForge** workflow packages `QuestRelay_Guide` and its
+licenses for WoW Forever. Players keep the separate `QuestRelay_Data` folder
+that holds desktop-written guides.
+
+1. Set the new addon version in `addon/QuestRelay_Guide/QuestRelay_Guide.toc`
+   and `GUIDE_ADDON_VERSION` in `src/core/addon.ts`. Run `npm run addon:zip`
+   and commit the updated files.
+2. Tag the release commit with `addon-v` followed by the exact addon version.
+   For example, `git tag -a addon-v0.0.81 -m "Describe the changes for players"`
+   and `git push origin addon-v0.0.81`. The tag message becomes the CurseForge
+   changelog. Versions ending in `-beta.1` or `-alpha.1` use the corresponding
+   channel and can use any numbered preview.
+3. The workflow tests the addon, verifies the ZIP and submits it for moderation.
+   The run summary gives the CurseForge file ID. Running the workflow manually
+   on `main` builds a downloadable preview and checks the publishing credential.
+
 ## Known limits
 
 - **Supported edition and language.** Quest Relay targets WoW Forever. The interface and guide data are in English.

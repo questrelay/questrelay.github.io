@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build or check the addon archive downloaded by browser users."""
+"""Build or check the browser download or the standalone CurseForge addon."""
 import argparse
 import filecmp
 import json
@@ -34,37 +34,46 @@ def waypoint_source():
 
 def contents(path):
     data = path.read_bytes()
-    return data.replace(b"\r\n", b"\n") if path.suffix.lower() in (".lua", ".toc", ".txt") else data
+    is_text = path.suffix.lower() in (".lua", ".toc", ".txt") or path.name == "LICENSE"
+    return data.replace(b"\r\n", b"\n") if is_text else data
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Verify the shipped archive without modifying it.")
-    check = parser.parse_args().check
+    parser.add_argument("--curseforge", type=Path, metavar="ZIP", help="Package the guide and licenses for CurseForge.")
+    args = parser.parse_args()
+    target = args.curseforge or ARCHIVE
+    if args.curseforge and target.resolve() == ARCHIVE.resolve():
+        parser.error("Choose a separate output for the CurseForge ZIP.")
     marker_source = subprocess.check_output(["node", str(ROOT / "scripts/objective-marker-targets.mjs")], cwd=ROOT)
     for path, generated in ((WAYPOINTS, waypoint_source()), (MARKER_TARGETS, marker_source)):
         if not path.exists() or contents(path) != generated:
-            if check:
+            if args.check:
                 raise SystemExit(f"{path.name} is stale. Run npm run addon:zip.")
             path.write_bytes(generated)
 
-    files = {p.relative_to(ADDONS).as_posix(): p for name in ("QuestRelay_Data", "QuestRelay_Guide")
+    folders = ("QuestRelay_Guide",) if args.curseforge else ("QuestRelay_Data", "QuestRelay_Guide")
+    files = {p.relative_to(ADDONS).as_posix(): p for name in folders
              for p in sorted((ADDONS / name).rglob("*")) if p.is_file()}
-    if check:
+    if args.curseforge:
+        files["QuestRelay_Guide/LICENSE.txt"] = ROOT / "LICENSE"
+        files = dict(sorted(files.items()))
+    if args.check:
         try:
-            with ZipFile(ARCHIVE) as archive:
+            with ZipFile(target) as archive:
                 if sorted(archive.namelist()) != sorted(files):
-                    raise SystemExit("The addon ZIP has missing, extra or duplicate files. Run npm run addon:zip.")
+                    raise SystemExit(f"{target.name} has missing, extra or duplicate files. Rebuild the archive.")
                 for name, path in files.items():
                     if archive.read(name) != contents(path):
-                        raise SystemExit(f"{name} differs from the addon ZIP. Run npm run addon:zip.")
+                        raise SystemExit(f"{name} differs from {target.name}. Rebuild the archive.")
         except (OSError, BadZipFile) as error:
             raise SystemExit(f"Cannot verify the addon ZIP: {error}") from error
-        print(f"Verified {len(files)} files in {ARCHIVE.name}.")
+        print(f"Verified {len(files)} files in {target.name}.")
         return
 
-    ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=ARCHIVE.parent, delete=False) as scratch:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=target.parent, delete=False) as scratch:
         temporary = Path(scratch.name)
     try:
         with ZipFile(temporary, "w") as archive:
@@ -73,13 +82,13 @@ def main():
                 entry.create_system = 3
                 entry.external_attr = 0o100644 << 16
                 archive.writestr(entry, contents(path), compress_type=ZIP_DEFLATED)
-        if ARCHIVE.is_file() and filecmp.cmp(temporary, ARCHIVE, shallow=False):
-            print(f"{ARCHIVE.name} is already current ({len(files)} files).")
+        if target.is_file() and filecmp.cmp(temporary, target, shallow=False):
+            print(f"{target.name} is already current ({len(files)} files).")
             return
-        temporary.replace(ARCHIVE)
+        temporary.replace(target)
     finally:
         temporary.unlink(missing_ok=True)
-    print(f"Wrote {ARCHIVE} ({ARCHIVE.stat().st_size} bytes).")
+    print(f"Wrote {target} ({target.stat().st_size} bytes).")
 
 
 if __name__ == "__main__":
