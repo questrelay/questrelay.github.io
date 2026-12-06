@@ -27,10 +27,9 @@ local function layout(f)
   f.art:ClearAllPoints()
   f.art:SetPoint("TOP",f,"TOP",0,-header)
   f.art:SetSize(artWidth,artHeight)
-  -- The entire source image occupies the texture. Locate the centre of the
-  -- marker relative to the art itself, including any space beside the art.
+  -- Anchor the tip to the artwork after fitting the floor to the window.
   f.pin:ClearAllPoints()
-  f.pin:SetPoint("CENTER",f.art,"TOPLEFT",artWidth*f.contact.x/100,-artHeight*f.contact.y/100)
+  f.pin:SetPoint("BOTTOM",f.art,"TOPLEFT",artWidth*f.contact.x/100,-artHeight*f.contact.y/100)
 end
 
 local function makeWindow(self)
@@ -57,17 +56,6 @@ local function makeWindow(self)
   f.quest = label(f,"GameFontHighlight",0.82,0.86,0.91)
   f.art = f:CreateTexture(nil,"ARTWORK")
   f.pin = CreateFrame("Frame",nil,f)
-  f.pin:SetSize(20,20)
-  local function circle(size,r,g,b)
-    local dot = f.pin:CreateTexture(nil,"OVERLAY")
-    dot:SetTexture("Interface\\AddOns\\QuestRelay_Guide\\Media\\Disc")
-    dot:SetVertexColor(r,g,b)
-    dot:SetPoint("CENTER")
-    dot:SetSize(size,size)
-  end
-  circle(20,0.06,0.11,0.14)
-  circle(16,0.45,0.94,0.90)
-  circle(7,0.10,0.25,0.28)
   f.contactLabel = label(f,"GameFontNormal",0.61,0.95,0.91)
   f.contactLabel:SetPoint("BOTTOMLEFT",15,11)
   f.coords = label(f,"GameFontHighlight",0.85,0.88,0.92)
@@ -100,6 +88,7 @@ function QuestRelay:ShowDungeonFloor(contact,questName,role)
   if not source then return false end
   local f = self.DungeonFloorWindow or makeWindow(self)
   f.contact,f.source = contact,source
+  self:StyleDungeonPin(f.pin,role,true)
   local title = contact.zone or "Dungeon"
   local floor = contact.floor and ("Floor " .. tostring(contact.floor))
   if floor then title = title .. "  /  " .. floor end

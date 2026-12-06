@@ -32,12 +32,14 @@ assert(f.title:GetText():find("Uldaman",1,true) and f.title:GetText():find("Floo
 assert(f.quest:GetText():find("Necklace Recovery, Take 2",1,true))
 assert(f.contactLabel:GetText():find("Remains of a Paladin",1,true) and f.contactLabel:GetText():find("Turn-in",1,true))
 assert(f.coords:GetText():find("53.3, 63.8",1,true))
+assert(f.pin.icon and f.pin.icon.texture[1]=="Interface\\AddOns\\QuestRelay_Guide\\Media\\DungeonPins")
+assert(f.pin.icon.texCoord[1]==1/8 and f.pin.icon.texCoord[2]==2/8)
 
 local function checkPin()
   local width,height = f.art:GetWidth(),f.art:GetHeight()
   assert(width>0 and height>0 and math.abs(width/height-1.5)<0.00001,"Floor art stretched")
   local point,relative,anchor,x,y = f.pin:GetPoint()
-  assert(point=="CENTER" and relative==f.art and anchor=="TOPLEFT")
+  assert(point=="BOTTOM" and relative==f.art and anchor=="TOPLEFT")
   assert(math.abs(x/width-0.5326)<0.00001 and math.abs(y/height+0.6383)<0.00001,"Pin lost its floor coordinates")
   assert(f:GetWidth()*f:GetScale() <= UIParent:GetWidth() and f:GetHeight()*f:GetScale() <= UIParent:GetHeight())
 end
@@ -67,6 +69,7 @@ assert(not f:IsShown())
 f:RunScript("OnHide")
 -- Another contact may be opened in the same frame, while the checklist is still hidden.
 assert(QuestRelay:ShowDungeonContactOnMap(remains,"Different quest","Start"))
+assert(f.pin.icon.texCoord[1]==0 and f.pin.icon.texCoord[2]==1/8)
 tick()
 assert(not checklist:IsShown() and f.quest:GetText():find("Different quest",1,true))
 closeByEscape()

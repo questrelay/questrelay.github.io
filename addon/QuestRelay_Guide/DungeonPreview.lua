@@ -1,9 +1,9 @@
 -- The checklist owns this map. Pins use percentages of the fitted artwork.
 local media = "Interface\\AddOns\\QuestRelay_Guide\\Media\\"
-local styles = {
-  ["Start"]={"!",1,0.80,0.34}, ["Turn in"]={"?",0.42,0.91,0.80},
-  ["Start and turn in"]={"!?",0.86,0.91,0.66}, ["Entrance"]={"E",0.60,0.78,1},
-  ["Item source"]={"I",0.85,0.70,1},
+local roleColors = {
+  ["Start"]={1,0.80,0.34}, ["Turn in"]={0.42,0.91,0.80},
+  ["Start and turn in"]={1,0.89,0.62}, ["Entrance"]={0.60,0.78,1},
+  ["Item source"]={0.85,0.70,1},
 }
 
 local function label(parent,font,r,g,b)
@@ -23,17 +23,6 @@ end
 local function createPin(parent)
   local pin=CreateFrame("Frame",nil,parent)
   pin:EnableMouse(true)
-  local function disc(layer)
-    local texture=pin:CreateTexture(nil,layer)
-    texture:SetTexture(media.."Disc")
-    texture:SetPoint("CENTER")
-    return texture
-  end
-  pin.ring=disc("BACKGROUND")
-  pin.dot=disc("ARTWORK")
-  pin.symbol=label(pin,"GameFontHighlightSmall",0.06,0.08,0.10)
-  pin.symbol:SetPoint("CENTER")
-  pin.symbol:SetJustifyH("CENTER")
   pin:SetScript("OnEnter",function(p)
     if GameTooltip and p.data then
       GameTooltip:SetOwner(p,"ANCHOR_RIGHT")
@@ -78,11 +67,10 @@ local function draw(f)
   f.coords:SetShown(active~=nil)
   f.role:SetShown(active~=nil)
   if active then
-    local style=styles[active.role] or styles.Start
     f.contact:SetText(active.name)
     f.coords:SetText(string.format("%.1f, %.1f",active.x,active.y))
     f.role:SetText(active.role)
-    f.role:SetTextColor(style[2],style[3],style[4])
+    f.role:SetTextColor(unpack(roleColors[active.role] or roleColors.Start))
   end
 
   local source=QuestRelay.DungeonFloorArt and QuestRelay.DungeonFloorArt[m.map]
@@ -164,18 +152,11 @@ local function draw(f)
       local pin=f.pins[i] or createPin(f)
       f.pins[i]=pin
       pin.data=data
-      local style=styles[data.role] or styles.Start
       local selected=i==focus
-      local diameter=selected and 19 or 16
       pin:SetFrameLevel(f:GetFrameLevel()+(selected and 2 or 1))
-      pin:SetSize(diameter+3,diameter+3)
-      pin.ring:SetSize(diameter+3,diameter+3)
-      pin.ring:SetVertexColor(0.08,0.10,0.13)
-      pin.dot:SetSize(diameter,diameter)
-      pin.dot:SetVertexColor(style[2],style[3],style[4])
-      pin.symbol:SetText(style[1])
+      QuestRelay:StyleDungeonPin(pin,data.role,selected)
       pin:ClearAllPoints()
-      pin:SetPoint("CENTER",f.art,"TOPLEFT",artW*data.x/100,-artH*data.y/100)
+      pin:SetPoint("BOTTOM",f.art,"TOPLEFT",artW*data.x/100,-artH*data.y/100)
       pin:Show()
     end
   end

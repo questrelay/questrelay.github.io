@@ -35,20 +35,24 @@ local function openMap(id)
   end
 end
 
+local pinTiles = { Start=0, ["Turn in"]=1, ["Turn-in"]=1, ["Start and turn in"]=2, Entrance=3, ["Item source"]=4 }
+
+-- Shared by the checklist, the world map and the bundled dungeon floors.
+-- The artwork comes to a point at BOTTOM, which is anchored on the NPC.
+function QuestRelay:StyleDungeonPin(pin, role, selected)
+  if not pin.icon then
+    pin.icon = pin:CreateTexture(nil,"ARTWORK")
+    pin.icon:SetTexture("Interface\\AddOns\\QuestRelay_Guide\\Media\\DungeonPins")
+    pin.icon:SetAllPoints(pin)
+  end
+  local tile = pinTiles[role] or pinTiles.Start
+  pin.icon:SetTexCoord(tile/8,(tile+1)/8,0,1)
+  if selected then pin:SetSize(22,26) else pin:SetSize(18,21) end
+end
+
 local function makePin(canvas)
   local pin = CreateFrame("Frame", nil, canvas)
-  pin:SetSize(18,18)
   pin:SetFrameLevel(10002)
-  local function disc(size,r,g,b)
-    local dot = pin:CreateTexture(nil, "ARTWORK")
-    dot:SetTexture("Interface\\AddOns\\QuestRelay_Guide\\Media\\Disc")
-    dot:SetSize(size,size)
-    dot:SetPoint("CENTER")
-    dot:SetVertexColor(r,g,b)
-  end
-  disc(18,0.09,0.13,0.16)
-  disc(14,0.45,0.94,0.90)
-  disc(6,0.12,0.28,0.31)
   local plate = CreateFrame("Frame", nil, pin)
   pin.plate = plate
   local bg = plate:CreateTexture(nil, "BACKGROUND")
@@ -85,6 +89,7 @@ local function draw(self)
   local x, y = contact.x / 100, contact.y / 100
   if watch.focus then
     watch.focus = false
+    self:StyleDungeonPin(pin,watch.role,true)
     if scroll and scroll.InstantPanAndZoom and scroll.GetCanvasScale then
       local zoom = scroll:GetCanvasScale()
       if zoom and zoom > 0 then pcall(scroll.InstantPanAndZoom, scroll, zoom, x, y) end
@@ -107,7 +112,7 @@ local function draw(self)
     watch.width,watch.height,watch.scale,watch.canvas,watch.drawn = w,h,scale,canvas,contact
     pin:SetScale(scale)
     pin:ClearAllPoints()
-    pin:SetPoint("CENTER",canvas,"TOPLEFT",w*x/scale,-h*y/scale)
+    pin:SetPoint("BOTTOM",canvas,"TOPLEFT",w*x/scale,-h*y/scale)
   end
   pin:Show()
 end
@@ -155,6 +160,7 @@ function QuestRelay:ShowDungeonContactOnMap(contact, questName, role)
   end
   local watch = self.DungeonContactWatch or createWatch(self,map)
   watch.contact,watch.focus = contact,true
+  watch.role = role
   watch.description = role and questName and (role .. "  -  " .. questName) or questName or role or ""
   local checklist = self.DungeonWindow
   if checklist and checklist:IsShown() then

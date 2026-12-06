@@ -57,6 +57,10 @@ const ADDON_BINARY_FILES: &[(&str, &[u8])] = &[
         "Media/Disc.tga",
         include_bytes!("../../addon/QuestRelay_Guide/Media/Disc.tga"),
     ),
+    (
+        "Media/DungeonPins.tga",
+        include_bytes!("../../addon/QuestRelay_Guide/Media/DungeonPins.tga"),
+    ),
 ];
 
 const DUNGEON_FLOOR_FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/dungeon_floor_files.rs"));
