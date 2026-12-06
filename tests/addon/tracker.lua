@@ -644,7 +644,53 @@ do
   dofile("addon/QuestRelay_Guide/Commands.lua")
   click("import")
   assert(QuestRelay.ImportFrame:IsVisible(), "Import opens the paste window from the empty tracker")
-  QuestRelay.ImportFrame:Hide()
+  local dialog = QuestRelay.ImportFrame
+  local function dialogButton(label)
+    for _, child in ipairs(dialog.children) do
+      if child.kind == "Button" and child:GetText() == label then return child end
+    end
+  end
+  local importGuide = QuestRelay.ImportGuideString
+  local received, shouldAccept
+  function QuestRelay:ImportGuideString(text) received = text; return shouldAccept end
+  local function paste(text)
+    local edit = dialog.edit
+    edit:SetText(edit:GetText() .. text)
+    edit:RunScript("OnTextChanged", true)
+  end
+  local large = "QRZ1:" .. string.rep("aB09", 40000)
+  paste(large)
+  assert(#dialog.edit:GetText() < 1024, "a bulk paste must not keep thousands of glyphs in the native edit box")
+  paste("tail")
+  large = large .. "tail"
+  dialogButton("Import"):RunScript("OnClick")
+  assert(received == large and dialog:IsVisible(), "a failed import keeps the complete paste available for retry")
+  dialogButton("Import"):RunScript("OnClick")
+  assert(received == large, "retrying a paste must not duplicate its final partial chunk")
+  local controlKey = IsControlKeyDown
+  IsControlKeyDown = function() return true end
+  dialog.edit:RunScript("OnKeyDown", "V")
+  IsControlKeyDown = controlKey
+  paste("replacement guide")
+  dialogButton("Import"):RunScript("OnClick")
+  assert(received == "replacement guide", "pasting again must not append a new guide to a hidden previous guide")
+  dialogButton("Clear"):RunScript("OnClick")
+  local rawGuide = "QR1~Repeated rows~1~60\r\n" .. string.rep("s~travel~1~Zone~1~2~3~Waypoint\n", 4000)
+  for index = 1, #rawGuide, 37 do
+    paste(rawGuide:sub(index, index + 36))
+    assert(#dialog.edit:GetText() < 1024, "incremental pastes must bound edit box layout")
+  end
+  shouldAccept = true
+  dialogButton("Import"):RunScript("OnClick")
+  assert(received == rawGuide and not dialog:IsVisible(), "incremental paste preserves the complete original text including newlines")
+  click("import")
+  paste(large)
+  dialog.edit:RunScript("OnEscapePressed")
+  click("import")
+  paste("second guide")
+  dialogButton("Import"):RunScript("OnClick")
+  assert(received == "second guide", "a successful import releases the previous pasted guide")
+  QuestRelay.ImportGuideString = importGuide
   click("tools")
   assert(QuestRelay.Buttons.settings:IsVisible() and not QuestRelay.Buttons.rejoin:IsVisible(),
     "empty-state tools retain setup without offering to rejoin a missing route")

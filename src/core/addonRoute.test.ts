@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { deflateSync, strToU8 } from "fflate";
-import { decodeGuide, encodeForPrint, encodeGuide, encodeGuideText, guideToLua, readAddonRoute } from "./addon";
+import { decodeGuide, encodeForPrint, encodeGuide, encodeGuideText, guideToLua, isAddonGuideString, readAddonRoute } from "./addon";
 import { defaultPreferences, emptyCharacter, olderThanGuideProgress } from "./guide";
 import type { Guide } from "./types";
 
@@ -104,6 +104,35 @@ it("recovers earlier guides with available steps, character identity and progres
   expect(imported.guide.generationOptionsUnavailable).toBe(true);
   expect(readAddonRoute(encodeGuide(imported.guide,true)).hasGenerationOptions).toBe(false);
   expect(readAddonRoute(raw).progress).toBeUndefined();
+});
+
+it("restores the immutable clipboard snapshot with the addon's latest progress and notes", () => {
+  const original = route();
+  original.steps[0].x = 73.123456789012345;
+  const packet = encodeGuide(original);
+  expect(isAddonGuideString(packet)).toBe(true);
+  const current = structuredClone(original);
+  current.steps[0].x = 73.12346;
+  current.steps[0].title = "Corrected in game";
+  current.steps[0].personalNote = "Stop here";
+  const [header, ...rows] = encodeGuideText(current).split("\n");
+  const fields = header.split("~");
+  fields[5] = packet.replace(/\s+/g, "");
+  fields[6] = JSON.stringify({ completed: ["s1"], currentStepId: "s2" });
+  const exported = [fields.join("~"), ...rows].join("\n");
+  const { guide, progress } = readAddonRoute("QRZ1:" + encodeForPrint(deflateSync(strToU8(exported))));
+  expect(guide.steps[0]).toEqual({ ...original.steps[0], personalNote: "Stop here" });
+  expect(guide.generationSettings).toEqual(original.generationSettings);
+  expect(progress).toMatchObject({ completed: ["s1"], currentStepId: "s2" });
+});
+
+it("rejects a partial or altered stream in a compact guide", () => {
+  const encoded = encodeGuide(route()).replace(/\s+/g, "");
+  const dot = encoded.indexOf(".");
+  const changed = (i: number) => encoded.slice(0, i) + (encoded[i] === "a" ? "b" : "a") + encoded.slice(i + 1);
+  for (const data of [encoded.slice(0, -1), changed(dot - 1), changed(dot + 1), encoded + ".abc"]) {
+    expect(() => readAddonRoute(data)).toThrow(/damaged|incomplete/i);
+  }
 });
 
 it("keeps the guide character's XP separate when another character plays the exported route", () => {

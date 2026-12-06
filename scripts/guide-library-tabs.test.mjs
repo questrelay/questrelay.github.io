@@ -721,7 +721,7 @@ test("edit a saved copy, recover from a storage failure and resume its notes and
     writeText: text => { window.copiedGuide = text; return Promise.resolve(); }
   } }));
   await page.getByRole("button", { name: "Copy addon string", exact:true }).click();
-  await page.waitForFunction(() => window.copiedGuide?.startsWith("QRZ1:"));
+  await page.waitForFunction(() => window.copiedGuide?.startsWith("QRZ2:"));
   const transferred = await page.evaluate(() => window.copiedGuide);
   const reexported = execFileSync("luajit", ["-e", `
     time=os.time; SlashCmdList={}; LibDeflate=dofile("addon/QuestRelay_Guide/Libs/LibDeflate/LibDeflate.lua")
@@ -733,6 +733,13 @@ test("edit a saved copy, recover from a storage failure and resume its notes and
     io.write(QuestRelay:EncodeGuide())
   `], {input:transferred, encoding:"utf8"});
   assert.match(reexported, /^QRZ1:/);
+  const offline = await loadOfflinePlanner();
+  t.after(() => offline.close());
+  const { readAddonRoute } = await offline.ssrLoadModule("/src/core/addon.ts");
+  const restored = readAddonRoute(reexported);
+  assert.equal(restored.progress.currentStepId, "1");
+  assert.equal(restored.guide.steps.find(step => step.id === "1").personalNote, note);
+  assert.deepEqual(restored.guide.preferences, readAddonRoute(transferred).guide.preferences);
   await page.goto(server.resolvedUrls.local[0] + "#/guide/shared");
   await page.getByRole("tab", { name: /^Steps/ }).click();
   assert.equal(await page.locator(".step-personal-note").count(), 0);
@@ -791,7 +798,7 @@ test("save and reload a reordered Northshire route, and reject a stale structura
     writeText: text => { window.copiedGuide = text; return Promise.resolve(); },
   } }));
   await page.getByRole("button", { name: "Copy addon string" }).click();
-  await page.waitForFunction(() => window.copiedGuide?.startsWith("QRZ1:"));
+  await page.waitForFunction(() => window.copiedGuide?.startsWith("QRZ2:"));
   const payload = await page.evaluate(() => window.copiedGuide);
   const rows = execFileSync("luajit", ["-e", [
     'time=os.time; SlashCmdList={}; LibDeflate=dofile("addon/QuestRelay_Guide/Libs/LibDeflate/LibDeflate.lua")',

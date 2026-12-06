@@ -3,7 +3,7 @@
 ## Notes: A clear, visual leveling route made in Quest Relay.
 ## Author: Quest Relay
 ## Category: Quests
-## Version: 0.0.78
+## Version: 0.0.79
 ## SavedVariables: QuestRelayDB, QuestRelayProfile, QuestRelayProfileJSON, QuestRelaySkillsDebug
 ## OptionalDeps: QuestRelay_Data, TomTom
 ## X-Category: Quests

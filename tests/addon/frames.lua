@@ -46,6 +46,7 @@ function api:SetText(text)
   if self.fontString then self.fontString:SetText(self.text) end
 end
 function api:GetText() return self.text end
+function api:GetNumLetters() return #self.text end
 function api:SetFont(face, size) self.fontFace, self.fontSize = face, size; return true end
 function api:SetJustifyH(align) self.justifyH = align end
 function api:GetJustifyH() return self.justifyH end

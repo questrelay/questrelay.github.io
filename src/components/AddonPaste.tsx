@@ -42,7 +42,7 @@ export function AddonPaste({ id, onProfile, onCancel, onGuideOpened }: {
     <>
       <label className="muted small" htmlFor={id}>In WoW, copy the profile string with <code>/qr profile</code> to start a new guide, or use <code>/qr export</code> to open a saved guide.</label>
       <textarea id={id} className="text-area" rows={4} value={text} onChange={e => setText(e.target.value)}
-        readOnly={pending} placeholder="QRPZ1:… or QRZ1:…" spellCheck={false} />
+        readOnly={pending} placeholder="Paste your profile or guide string here" spellCheck={false} />
       {isGuide && <p className="muted small" role="status">This guide will open with its saved steps and any exported progress.</p>}
       {!isGuide && onProfile && <p className="muted small">Visit dry outdoor ground once to record your usable mounts.</p>}
       <div className="row end">

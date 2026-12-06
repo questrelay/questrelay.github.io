@@ -177,7 +177,9 @@ at four trainers. Other lessons are bought manually. [Riding trainer coverage](d
 2. Extract both folders into `Interface/AddOns`.
 3. Addon page → **Download guide data** and replace
    `QuestRelay_Data/Guides.lua`; or create a guide and use
-   **Copy addon string**, then `/qr import` in game.
+   **Copy addon string**, then `/qr import` in game. Strings starting with
+   `QRZ2:` require addon 0.0.79 or newer. After updating the addon, type
+   `/reload` before pasting. Existing guides can be copied again in the new format.
 
 Use `/qr` or `/questrelay` to open the guide.
 

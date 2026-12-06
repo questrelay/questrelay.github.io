@@ -1,6 +1,6 @@
 import { validProfessionProgress } from "./trainingPreferences";
 import { version as appVersion } from "../../package.json";
-import { deflateSync, inflateSync, strToU8 } from "fflate";
+import { deflateSync, Inflate, inflateSync, strToU8 } from "fflate";
 import type { CharacterProfile, Dataset, Guide, GuideProgress, GuideStep, QuestLogEntry } from "./types";
 import { STEP_KINDS } from "./types";
 import { makeId, sanitizeProfile, stepTravelDetail } from "./guide";
@@ -11,11 +11,13 @@ import type { QuestItemRequirements } from "./questItems";
 import { carriedQuestId, mandatoryQuestHistory, questObjectiveProgress, questsNamed } from "./questInventory";
 import { readGuideFile } from "./guideFile";
 import { restoreAddonRoute } from "./addonRoute";
+import { packPlannerSnapshot, unpackPlannerSnapshot } from "./addonSnapshot";
 
 /** LibDeflate's printable alphabet, used by the addon to decode the string. */
 const PRINT_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()";
 const PRINT_INDEX = new Map([...PRINT_ALPHABET].map((char, index) => [char, index]));
 const COMPRESSED_PREFIX = "QRZ1:";
+const SHARED_PREFIX = "QRZ2:";
 const PROFILE_PREFIX = "QRPZ1:";
 const MAX_PROFILE_BYTES = 4 * 1024 * 1024;
 const MAX_ROUTE_BYTES = 32 * 1024 * 1024;
@@ -85,10 +87,28 @@ function inflatePrintable(text: string, out?: Uint8Array): Uint8Array {
   return inflateSync(decodeForPrint(text.replace(/\s+/g, "")), { out });
 }
 
-/** The guide as compressed, printable text the addon decodes with LibDeflate. */
+function compressPrintable(text: string): string {
+  return encodeForPrint(deflateSync(strToU8(text), { level: 9 }));
+}
+
+// LibDeflate's Adler32, over the printable body so WoW can check both parts
+// while leaving the planner-only data compressed.
+function guideChecksum(body: string): string {
+  let a = 1, b = 0;
+  for (let i = 0; i < body.length; i++) {
+    a = (a + body.charCodeAt(i)) % 65521;
+    b = (b + a) % 65521;
+  }
+  return (b * 65536 + a).toString(16).padStart(8, "0");
+}
+
 export function encodeGuide(guide: Guide, withPlannerSnapshot = true, progress?: GuideProgress): string {
-  const packed = deflateSync(strToU8(encodeGuideText(guide, withPlannerSnapshot, progress)), { level: 9 });
-  return wrap(COMPRESSED_PREFIX + encodeForPrint(packed));
+  const rows = encodeGuideText(guide, false, progress);
+  const packedRows = compressPrintable(rows);
+  if (!withPlannerSnapshot) return wrap(COMPRESSED_PREFIX + packedRows);
+  const residual = packPlannerSnapshot(guide, parseGuideRows(rows).steps);
+  const body = packedRows + "." + compressPrintable(residual);
+  return wrap(SHARED_PREFIX + guideChecksum(body) + ":" + body);
 }
 
 /** WoW's EditBox wraps a very long single line slowly; the importer ignores the breaks. */
@@ -293,12 +313,13 @@ export function readAddonRoute(text: string) {
 
 /** Recognize the envelope without unpacking a large route on each keystroke. */
 export function isAddonGuideString(text: string): boolean {
-  return /^\s*(?:QRZ1:|QR1~|WAYZ1:|WAY1~)/.test(text);
+  return /^\s*(?:QRZ[12]:|QR1~|WAYZ1:|WAY1~)/.test(text);
 }
 
 function parseAddonGuide(text: string, maxBytes?: number) {
   let value = text.trim();
   if (maxBytes && value.length > maxBytes * 2) throw new Error("The guide string is too large to import.");
+  if (value.startsWith(SHARED_PREFIX)) return parseSharedGuide(value, maxBytes);
   const compressed = [COMPRESSED_PREFIX, "WAYZ1:"].find(prefix => value.startsWith(prefix));
   if (compressed) {
     try {
@@ -310,8 +331,59 @@ function parseAddonGuide(text: string, maxBytes?: number) {
     }
   }
   if (maxBytes && value.length > maxBytes) throw new Error("The guide string is too large to import.");
+  const route = parseGuideRows(value, maxBytes);
+  // /qr export wraps the original clipboard packet in the latest playable rows
+  // and progress. Rebuild the snapshot against the original, immutable rows.
+  if (route.plannerSnapshot?.startsWith(SHARED_PREFIX)) {
+    route.plannerSnapshot = parseSharedGuide(route.plannerSnapshot, maxBytes).plannerSnapshot;
+  }
+  return route;
+}
+
+function inflateGuidePart(encoded: string, budget: number) {
+  const packed = decodeForPrint(encoded);
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const chunks: string[] = [];
+  let size = 0;
+  const inflater = new Inflate((bytes, final) => {
+    size += bytes.length;
+    if (size > budget) throw new Error();
+    chunks.push(decoder.decode(bytes, { stream: !final }));
+  });
+  // Bound the output produced between size checks without reserving the
+  // maximum route size for every import.
+  for (let pos = 0; pos < packed.length; pos += 8192) {
+    const end = Math.min(pos + 8192, packed.length);
+    inflater.push(packed.subarray(pos, end), end === packed.length);
+  }
+  return { text: chunks.join(""), size };
+}
+
+function parseSharedGuide(text: string, maxBytes?: number) {
+  const limit = maxBytes ?? MAX_ROUTE_BYTES;
+  if (text.length > limit * 2) throw new Error("The guide string is too large to import.");
+  const compact = text.slice(SHARED_PREFIX.length).replace(/\s+/g, "");
+  const body = compact.slice(9);
+  const dot = body.indexOf(".");
+  if (compact[8] !== ":" || dot < 1 || dot === body.length - 1 || dot !== body.lastIndexOf(".") ||
+      guideChecksum(body) !== compact.slice(0, 8)) throw new Error("This guide string is damaged or incomplete.");
+  let rows: string, residual: string;
+  try {
+    const playable = inflateGuidePart(body.slice(0, dot), limit);
+    rows = playable.text;
+    residual = inflateGuidePart(body.slice(dot + 1), limit - playable.size).text;
+  } catch {
+    throw new Error("This guide string is damaged, incomplete or too large.");
+  }
+  const route = parseGuideRows(rows, maxBytes, true);
+  route.plannerSnapshot = JSON.stringify(unpackPlannerSnapshot(residual, route.steps));
+  return route;
+}
+
+function parseGuideRows(value: string, maxBytes?: number, shared = false) {
   const lines = value.trim().split(/\r?\n/).filter(Boolean);
   const header = lines.shift()?.split("~") ?? [];
+  if (shared && (header[0] !== "QR1" || !header[4] || header[5])) throw new Error("This guide contains invalid playable rows.");
   if (header[0] !== "QR1" && header[0] !== "WAY1") throw new Error("Paste a guide string exported from Quest Relay.");
   if (maxBytes && (!guideLevel(header[2]) || !guideLevel(header[3]))) {
     throw new Error("The guide contains an invalid start or target level.");
@@ -561,7 +633,7 @@ export const DATA_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
 Guides.lua
 `;
 
-export const GUIDE_ADDON_VERSION = "0.0.78";
+export const GUIDE_ADDON_VERSION = "0.0.79";
 
 export const GUIDE_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
 ## Title: Quest Relay Guide

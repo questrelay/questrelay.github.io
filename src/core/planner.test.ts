@@ -4091,7 +4091,7 @@ describe("guide strings", () => {
     const plain = encodeGuideText(guide);
     const encoded = encodeGuide(guide);
     expect(plain.startsWith("QR1~")).toBe(true);
-    expect(encoded.startsWith("QRZ1:")).toBe(true);
+    expect(encoded.startsWith("QRZ2:")).toBe(true);
     expect(encoded.length).toBeLessThan(encodeGuideText(guide, true).length);
     expect(encodeGuide(guide, false).length).toBeLessThan(plain.length);
     expect(decodeGuide(plain).steps.length).toBe(guide.steps.length);

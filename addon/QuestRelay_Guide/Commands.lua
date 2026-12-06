@@ -281,29 +281,48 @@ local function selectGuide(relay, key, imported)
   end
 end
 
+local function unpackGuideClipboard(deflate, text, prefix)
+  local encoded = text:sub(#prefix + 1):gsub("%s+", "")
+  local snapshot
+  if prefix == "QRZ2:" then
+    local checksum = encoded:sub(1, 8)
+    if #checksum ~= 8 or checksum:find("[^0-9a-f]") or encoded:sub(9, 9) ~= ":" then return end
+    local payload = encoded:sub(10)
+    if deflate:Adler32(payload) ~= tonumber(checksum, 16) then return end
+    -- The planner backup refers to the original rows. Keep both compressed
+    -- streams together for /qr export, and inflate only what WoW needs to play.
+    local rows = payload:match("^([a-zA-Z0-9()]+)%.[a-zA-Z0-9()]+$")
+    if not rows then return end
+    snapshot = prefix .. encoded
+    encoded = rows
+  end
+  local packed = deflate:DecodeForPrint(encoded)
+  if not packed then return end
+  local decoded, remaining = deflate:DecompressDeflate(packed)
+  if snapshot and remaining ~= 0 then return end
+  return decoded, snapshot
+end
+
 function QuestRelay:ImportGuideString(text)
   if not text or text == "" then
     self:Print("Paste a guide string first.")
     return false
   end
   text = tostring(text)
-  -- Older clipboard exports use the same payload format and a longer prefix.
-  local prefix = text:match("^QRZ1:") or text:match("^WAYZ1:")
+  local prefix = text:match("^QRZ[12]:") or text:match("^WAYZ1:")
+  local compactSnapshot
   if prefix then
     local deflate = getDeflate()
     if not (deflate and deflate.DecodeForPrint and deflate.DecompressDeflate) then
       self:Print("The guide decompressor is missing. Reinstall the addon.")
       return false
     end
-    local ok, decoded = pcall(function()
-      local packed = deflate:DecodeForPrint((text:sub(#prefix + 1):gsub("%s+", "")))
-      return packed and deflate:DecompressDeflate(packed)
-    end)
+    local ok, decoded, snapshot = pcall(unpackGuideClipboard, deflate, text, prefix)
     if not ok or type(decoded) ~= "string" then
       self:Print("That guide string is damaged or incomplete.")
       return false
     end
-    text = decoded
+    text, compactSnapshot = decoded, snapshot
   elseif #text > 200000 then
     self:Print("This is a very large uncompressed guide. Importing may take a moment; Write to game is faster for full guides.")
   end
@@ -311,6 +330,10 @@ function QuestRelay:ImportGuideString(text)
   for line in tostring(text):gmatch("[^\r\n]+") do lines[#lines + 1] = line end
   if #lines == 0 then return false end
   local header = splitFields(lines[1])
+  if compactSnapshot and (header[1] ~= "QR1" or not header[5] or (header[6] or "") ~= "") then
+    self:Print("The compact guide contains an invalid route header.")
+    return false
+  end
   if header[1] ~= "QR1" and header[1] ~= "WAY1" then
     self:Print("That is not a Quest Relay guide string.")
     return false
@@ -324,7 +347,7 @@ function QuestRelay:ImportGuideString(text)
     name = name,
     startLevel = tonumber(header[3]) or 1,
     targetLevel = tonumber(header[4]) or 60,
-    plannerSnapshot = header[6] ~= "" and header[6] or nil,
+    plannerSnapshot = compactSnapshot or (header[6] ~= "" and header[6] or nil),
     editedCopy = header[9] == "copy1" or header[8] and header[8] ~= "" or nil,
     noteMetadata = header[9] == "notes1" or header[9] == "copy1" or nil,
     steps = {},
@@ -748,7 +771,7 @@ function QuestRelay:CreateImportFrame()
   if self.ImportFrame then return end
   local frame = CreateFrame("Frame", "QuestRelayImportFrame", UIParent)
   self.ImportFrame = frame
-  frame:SetSize(560, 340)
+  frame:SetSize(560, 190)
   frame:SetPoint("CENTER")
   frame:SetFrameStrata("DIALOG")
   frame:SetMovable(true)
@@ -779,11 +802,11 @@ function QuestRelay:CreateImportFrame()
   hint:SetPoint("TOPRIGHT", -14, -26)
   hint:SetJustifyH("LEFT")
   hint:SetTextColor(0.6, 0.66, 0.76)
-  hint:SetText("Paste the string from the app and press Import. Large guides are compressed, so this is quick. Write to game is still the fastest for the full guide.")
+  local pasteHint = "Paste the guide string from the app, then press Import."
+  hint:SetText(pasteHint)
 
   local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -4, -4)
-  close:SetScript("OnClick", function() frame:Hide() end)
 
   local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 14, -62)
@@ -793,33 +816,66 @@ function QuestRelay:CreateImportFrame()
   edit:SetAutoFocus(true)
   if ChatFontNormal then edit:SetFontObject(ChatFontNormal) else edit:SetFontObject(GameFontNormal) end
   edit:SetWidth(500)
-  -- Tall enough to hold a whole compressed guide; the scroll frame clips and
-  -- scrolls it instead of letting the text spill over the buttons.
-  edit:SetHeight(4000)
+  edit:SetHeight(68)
   edit:SetMaxLetters(0)
   if edit.SetTextInsets then edit:SetTextInsets(6, 6, 6, 6) end
-  edit:SetScript("OnEscapePressed", function() frame:Hide() end)
   scroll:SetScrollChild(edit)
   frame.edit = edit
   frame.scroll = scroll
+
+  -- Classic can deliver a paste character by character. Drain the edit box
+  -- periodically so the client only has to wrap a short, bounded suffix.
+  local chunks = {}
+  edit:SetScript("OnTextChanged", function(box)
+    if box:GetNumLetters() >= 512 then
+      if not chunks[1] then hint:SetText("Guide text received. Press Import, or Clear to paste a different guide.") end
+      chunks[#chunks + 1] = box:GetText()
+      box:SetText("")
+    end
+  end)
+  local function clearPaste()
+    chunks = {}
+    edit:SetText("")
+    hint:SetText(pasteHint)
+    scroll:SetVerticalScroll(0)
+  end
+  local function closeDialog()
+    clearPaste()
+    frame:Hide()
+  end
+  edit:SetScript("OnKeyDown", function(_, key)
+    if not chunks[1] then return end
+    local paste = key == "V" and ((IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown()))
+    if paste or (key == "INSERT" and IsShiftKeyDown and IsShiftKeyDown()) then clearPaste() end
+  end)
+  edit:SetScript("OnEscapePressed", closeDialog)
+  close:SetScript("OnClick", closeDialog)
 
   local import = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
   import:SetSize(100, 24)
   import:SetPoint("BOTTOMRIGHT", -14, 12)
   import:SetText("Import")
   import:SetScript("OnClick", function()
-    if QuestRelay:ImportGuideString(edit:GetText()) then
-      edit:SetText("")
-      if frame.scroll and frame.scroll.SetVerticalScroll then frame.scroll:SetVerticalScroll(0) end
-      frame:Hide()
-    end
+    chunks[#chunks + 1] = edit:GetText()
+    local text = table.concat(chunks)
+    chunks[#chunks] = nil
+    if QuestRelay:ImportGuideString(text) then closeDialog() end
   end)
 
   local cancel = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
   cancel:SetSize(100, 24)
   cancel:SetPoint("RIGHT", import, "LEFT", -8, 0)
   cancel:SetText("Cancel")
-  cancel:SetScript("OnClick", function() frame:Hide() end)
+  cancel:SetScript("OnClick", closeDialog)
+
+  local clear = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  clear:SetSize(80, 24)
+  clear:SetPoint("BOTTOMLEFT", 14, 12)
+  clear:SetText("Clear")
+  clear:SetScript("OnClick", function()
+    clearPaste()
+    edit:SetFocus()
+  end)
 
   frame:Hide()
 end

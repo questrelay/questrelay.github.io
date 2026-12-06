@@ -310,3 +310,47 @@ earlier.steps[1].vendorPurchase = {npcId=12,itemId=34,bagTarget=6}
 assert(QuestRelay:ImportGuideString(QuestRelay:EncodeGuideText(earlier)))
 assert(QuestRelay:State() == merchantProgress and QuestRelay:IsDone("v1") and QuestRelay:GetGuide().steps[1].shoppingItem.id == 34)
 print("Edited copies retain notes, service targets, cursor and completion through export and reimport")
+
+do
+  local lib = LibStub("LibDeflate")
+  local function pack(s) return lib:EncodeForPrint(lib:CompressDeflate(s)) end
+  local function envelope(body) return string.format("QRZ2:%08x:%s",lib:Adler32(body),body) end
+  local packedRows = pack(basic .. rows)
+  local residual = pack('{"preferences":{"targetLevel":60}}')
+  local compact = envelope(packedRows .. "." .. residual)
+  -- Clipboard wrapping can split the checksum, either stream or its separator.
+  local wrapped = compact:sub(1,5) .. compact:sub(6):gsub("(......)", "%1 \r\n")
+  local inflate, inflations = lib.DecompressDeflate, 0
+  lib.DecompressDeflate = function(self,data)
+    inflations = inflations + 1
+    return inflate(self,data)
+  end
+  assert(QuestRelay:ImportGuideString(wrapped), "accept a compact two-stream guide")
+  lib.DecompressDeflate = inflate
+  assert(inflations == 1, "the addon only inflates the playable rows")
+  local guide, state = QuestRelay:GetGuide(), QuestRelay:State()
+  assert(guide.plannerSnapshot == compact and #guide.steps == 3 and guide.steps[2].title == "Speak")
+  state.done.w1, state.current = true, "w2"
+  assert(QuestRelay:ImportGuideString(compact) and QuestRelay:GetGuide() == guide and QuestRelay:State() == state)
+  assert(state.done.w1 and state.current == "w2")
+  assert(unpackGuide():find(compact,1,true), "preserve the original route for a website re-export")
+
+  local checksum = compact:sub(1,14)
+  local function changeFirst(s) return (s:sub(1,1) == "a" and "b" or "a") .. s:sub(2) end
+  for _, invalid in ipairs({
+    checksum .. changeFirst(packedRows) .. "." .. residual,
+    checksum .. packedRows .. "." .. changeFirst(residual),
+    envelope(packedRows .. "."), envelope("." .. residual),
+    envelope(packedRows .. "." .. residual .. ".a"), envelope(packedRows .. ".a+"),
+    envelope(pack(share) .. "." .. residual),
+    envelope(pack("WAY1" .. basic:sub(4) .. rows) .. "." .. residual),
+    envelope(pack(basic .. rows:match("^(\n[^\n]+)")) .. "." .. residual),
+  }) do
+    assert(not QuestRelay:ImportGuideString(invalid), "reject a damaged or malformed compact guide")
+    assert(QuestRelay:GetGuide() == guide and QuestRelay:State() == state and guide.plannerSnapshot == compact)
+  end
+  local revised = envelope(packedRows .. "." .. pack('{"preferences":{"targetLevel":59}}'))
+  assert(QuestRelay:ImportGuideString(revised) and guide.plannerSnapshot == revised and QuestRelay:State() == state)
+  assert(state.done.w1 and state.current == "w2", "updated planner data must keep local progress")
+end
+print("Compact clipboard imports verify both streams, keep the planner copy and preserve progress")
