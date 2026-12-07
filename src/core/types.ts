@@ -905,6 +905,8 @@ export interface GuideStep {
   manualTransfer?: boolean;
   /** Base fare unless the player's native opening menu supplied the complete ticket price. */
   fareCopper?: number;
+  /** Reserved for a through flight when the native itinerary and exact fare are unknown. */
+  fareCeilingCopper?: number;
   observedFare?: true;
   /** Personal payment retained when an addon guide is imported without its full route data. */
   routePaymentCopper?: number;

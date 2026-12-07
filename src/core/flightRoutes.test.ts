@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { FlightRoutes, normalizeFlightKnowledge } from "./flightRoutes";
+import { FlightRoutes, normalizeFlightKnowledge, transitFare } from "./flightRoutes";
 import type { Dataset, FlightData, FlightTransport, Zone } from "./types";
 import { TerrainRouter } from "./terrain";
 import flightData from "../../public/data/forever/flight.json?raw";
@@ -24,6 +24,12 @@ it("keeps a slower affordable connection to the same station and budgets the who
   const flights = new FlightRoutes(network);
   expect(flights.path(1, 4)?.map(l => l.to.id)).toEqual([2, 4]);
   expect(flights.path(1, 4, 120)?.map(l => l.to.id)).toEqual([2, 4]);
+  const combined = flights.path(1, 4, 130)!;
+  expect(combined.filter(leg => leg.startsFlight)).toHaveLength(1);
+  expect(transitFare(combined)).toBe(130); // Covers either native itinerary.
+  const limited = flights.path(1, 4, 120)!;
+  expect(limited.filter(leg => leg.startsFlight)).toHaveLength(2);
+  expect(transitFare(limited)).toBe(120);
   expect(flights.path(1, 4, 80)?.map(l => l.to.id)).toEqual([3, 2, 4]);
   expect(flights.path(1, 4, 70)?.map(l => l.to.id)).toEqual([3, 2, 4]);
   expect(flights.path(1, 4, 69)?.map(l => l.kind)).toEqual(["boat"]);

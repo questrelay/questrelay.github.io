@@ -164,8 +164,10 @@ it("keeps Nogg's 30 silver available when a flight precedes Return of the Ring",
   for (const guide of [rich, exact]) {
     expect(guide.steps.filter(s => s.kind === "turnin").map(s => s.questId)).toEqual([2949, 2950]);
   }
-  expect(rich.steps.some(s => (s.fareCopper ?? 0) > 0)).toBe(true);
-  expect(exact.steps.some(s => (s.fareCopper ?? 0) > 0)).toBe(false);
+  const flightBudget = (guide: typeof rich) => guide.steps.reduce((total, s) => total + (s.fareCeilingCopper ?? s.fareCopper ?? 0), 0);
+  expect(flightBudget(rich)).toBeGreaterThan(0);
+  expect(flightBudget(rich)).toBeLessThanOrEqual(20000 - 3000);
+  expect(flightBudget(exact)).toBe(0);
   expect(exact.summary.estimatedMinutes).toBeGreaterThan(rich.summary.estimatedMinutes);
 });
 
@@ -177,7 +179,8 @@ it("books the two cheaper flights separately for Ironband's Progress Report", as
     bagItems: { 2637: 1 }, questLog: [{ questId: q.id, title: q.name, readyForTurnIn: true }] };
   const route = async (moneyCopper: number) => (await planRoute(scope, { character: { ...character, moneyCopper },
     preferences: defaultPreferences(18) })).steps.filter(s => s.kind === "fly").map(s => [s.flightTo, s.fareCopper]);
-  expect(await route(219)).toEqual([]);
+  expect(await route(109)).toEqual([]);
+  expect(await route(219)).toEqual([[8, 110]]); // Walk from Thelsamar when the second ticket is out of reach.
   expect(await route(220)).toEqual([[8, 110], [6, 110]]);
   expect(await route(329)).toEqual([[8, 110], [6, 110]]); // One copper short of the direct ticket.
   expect(await route(330)).toEqual([[6, 330]]);
@@ -221,7 +224,9 @@ it("books Lakeshire to Booty Bay via Darkshire, or transfers at Sentinel Hill on
   }
   expect(await flights(960)).toEqual([[19, 960]]);
   expect(await flights(959)).toEqual([[4, 110], [19, 630]]);
-  expect(await flights(739)).toEqual([]);
+  expect(await flights(739)).toEqual([[19, 630]]); // Walk to the Darkshire master to afford one ticket.
+  expect(await flights(629)).toEqual([[12, 330]]);
+  expect(await flights(109)).toEqual([]);
 });
 
 it.each([[6, 23, 40, 2864, 730, 7.945], [1, 64, 32, 1132, 630, 5.023]] as const)(

@@ -103,8 +103,10 @@ export function validateRoute(world: Dataset, player: CharacterProfile, index: P
     const problem = (reason: string) => `Step ${i + 1} (${s.title || s.kind}${q ? ", quest " + q.id : ""}): ${reason}.`;
     if (!s.id || stepIds.has(s.id)) return problem("duplicate or missing step ID");
     stepIds.add(s.id);
-    if (s.fareCopper != null) {
-      if (s.kind !== "fly" || !Number.isSafeInteger(s.fareCopper) || s.fareCopper < 0) return problem("invalid flight fare");
+    const flightBudget = s.fareCeilingCopper ?? s.fareCopper;
+    if (flightBudget != null) {
+      if (s.kind !== "fly" || !Number.isSafeInteger(flightBudget) || flightBudget < 0 ||
+          (s.fareCopper != null && s.fareCeilingCopper != null)) return problem("invalid flight fare");
       if (s.observedFare) {
         const menu = i === 0 && verifiedTaxiMenu(world, player);
         const origin = menu ? world.flightById.get(menu.from) : undefined;
@@ -112,8 +114,8 @@ export function validateRoute(world: Dataset, player: CharacterProfile, index: P
             !menu.fares.some(([to, fare]) => to === s.flightTo && fare === s.fareCopper)) return problem("flight fare came from a different boarding");
       }
       if (player.moneyCopper != null) {
-        if (s.fareCopper > copper) return problem("flight fare exceeds available money");
-        copper -= s.fareCopper;
+        if (flightBudget > copper) return problem("flight fare exceeds available money");
+        copper -= flightBudget;
       }
     }
     if (s.time == null || !Number.isFinite(s.time) || s.time + 1e-6 < clock) return problem("invalid elapsed time");

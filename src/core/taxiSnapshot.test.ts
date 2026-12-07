@@ -29,9 +29,9 @@ it("loads the two 74-second Hillsbrad tickets and uses only a committed rank fro
   expect(world.taxiRideSeconds?.["3203/56/20"]).toBeUndefined();
 });
 
-it.each([{ race: 6, from: 42, outboundStops: [40], landing: 40, otherFaction: 39 },
-  { race: 1, from: 37, outboundStops: [32, 39], landing: 39, otherFaction: 40 }])(
-  "routes an in-flight level 44 character of race $race from their confirmed Gadgetzan terminal", async ({ race, from, outboundStops, landing, otherFaction }) => {
+it.each([{ race: 6, from: 42, landing: 40, otherFaction: 39 },
+  { race: 1, from: 37, landing: 39, otherFaction: 40 }])(
+  "routes an in-flight level 44 character of race $race from their confirmed Gadgetzan terminal", async ({ race, from, landing, otherFaction }) => {
     const quest = world.questById.get(3520)!;
     const d = { ...world, quests: [quest], questById: new Map([[quest.id, quest]]), dungeons: [],
       repeatables: [], mobReputation: [] };
@@ -48,7 +48,8 @@ it.each([{ race: 6, from: 42, outboundStops: [40], landing: 40, otherFaction: 39
     const pickup = steps.findIndex(s => s.kind === "accept" && s.questId === quest.id);
     expect(pickup).toBeGreaterThan(0);
     const outbound = steps.slice(0, pickup).filter(s => s.kind === "fly");
-    expect(outbound.map(s => s.flightTo)).toEqual(outboundStops);
+    expect(outbound.map(s => s.flightTo)).toEqual([landing]);
+    expect(outbound[0]).toMatchObject({ zone: origin.zone, x: origin.x, y: origin.y });
     expect(outbound.at(-1)?.arrival).toMatchObject({ zone: 440, mapID: 1446, x: destination.x, y: destination.y });
 
     const flying = profileAt({ zone: 400, zoneName: "Thousand Needles", x: 63, y: 40, onTaxi: true });

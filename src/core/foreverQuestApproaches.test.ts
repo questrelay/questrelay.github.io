@@ -77,6 +77,39 @@ it("prices the Hillsbrad trip from the synced position and points at the boardin
   expect(alreadyThere.target).toMatchObject({ x: west.x, y: west.y });
 });
 
+it("uses a known Felwood landing for the Moonglade hand-in when the Moonglade flight point is unlearned", async () => {
+  const quest = data.questById.get(7066)!; // Seed of Life, ready after Maraudon
+  const world = { ...data, quests: [quest], questById: new Map([[quest.id, quest]]), children: new Map(),
+    dungeons: [], repeatables: [], mobReputation: [], inns: [], innByZone: new Map() };
+  const willow = { zone: 405, x: 62.2, y: 39.63, z: 91 };
+  const character = { ...emptyCharacter(6, 1, 51), source: "addon" as const, ...willow, moneyCopper: 175096,
+    questLog: [{ title: quest.name, questId: quest.id, readyForTurnIn: true }],
+    flightPoints: { known: [22, 23, 25, 29, 30, 38, 40, 48, 55, 58, 61, 77, 80], unavailable: [42, 44, 53, 68, 69, 79] } };
+  const preferences = defaultPreferences(52);
+  const [route] = await prepareAddonGuides([await planRoute(world, { character, preferences })], world);
+  const handIn = route.steps.findIndex(s => s.kind === "turnin" && s.questId === quest.id);
+  expect(handIn).toBeGreaterThan(0);
+  const travel = route.steps.slice(0, handIn);
+  const flights = travel.filter(s => s.kind === "fly");
+  expect(flights.map(s => s.flightTo)).toEqual([48]);
+  const master = data.flightById.get(29)!;
+  expect(flights[0]).toMatchObject({ zone: master.zone, x: master.x, y: master.y, walkFrom: willow,
+    title: "Fly to Bloodvenom Post", arrival: { zone: 361 }, journeyDestination: { zone: 493 },
+    walkPath: expect.stringMatching(/^1414:/), arrivalPath: expect.stringMatching(/^1414:/) });
+  expect(flights[0].fareCopper).toBeUndefined();
+  expect(flights[0].fareCeilingCopper).toBeGreaterThan(0);
+  expect(decodeGuide(encodeGuide(route)).steps.find(s => s.kind === "fly")).toMatchObject({ flightTo: 48, title: "Fly to Bloodvenom Post" });
+  expect(flights.at(-1)?.detail).toContain("Walk from Bloodvenom Post to Moonglade");
+  expect(travel.at(-1)!.time).toBeLessThan(travelEstimate(data, willow, quest.end!.locations[0]).minutes);
+
+  const broke = await planRoute(world, { character: { ...character, moneyCopper: 0 }, preferences });
+  expect(broke.steps.find(s => s.kind === "travel")?.title).toBe("Walk to Moonglade");
+  expect(broke.steps.some(s => s.kind === "fly")).toBe(false);
+
+  const avoidFelwood = await planRoute(world, { character, preferences: { ...preferences, excludedZones: [361] } });
+  expect(avoidFelwood.steps.some(s => s.flightTo === 48 || s.flightTo === 69)).toBe(false);
+});
+
 it("can walk from Goldshire to Theocritus and from Auberdine's town path to the dock and wanted poster", async () => {
   for (const [id, level, zone, x, y] of [[94, 21, 12, 42.1, 65.9], [963, 16, 148, 37.32, 43.64], [4740, 18, 148, 37.32, 43.64]]) {
     const steps = await fromGround(id, level, zone, x, y);

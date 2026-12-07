@@ -55,6 +55,8 @@ interface TravelLeg {
   timetable?: PassengerTimetable;
   /** Undiscounted copper for this taxi edge. Older catalogs can lack a quote. */
   fareCopper?: number;
+  /** Extra copper reserved for an unrecorded through ticket with several possible itineraries. */
+  fareAllowance?: number;
   observedFare?: true;
   /** Elapsed airborne time for this complete observed ticket, attached to its first leg. */
   measuredTicketMinutes?: number;
@@ -87,6 +89,7 @@ interface StationPath {
   boardingMinutes?: number;
   dockWaitMinutes?: number;
   legs?: TravelLeg[];
+  combined?: { legs: TravelLeg[]; fare: number };
 }
 
 /** Adjacent staffed services retain the planner's shared transfer allowance.
@@ -118,7 +121,7 @@ function passengerBoarding(timetable: PassengerTimetable, phase?: PassengerPhase
 }
 
 export function transitFare(legs: readonly TravelLeg[]): number {
-  return legs.reduce((sum, leg) => sum + (leg.kind === "taxi" ? leg.fareCopper ?? Infinity : 0), 0);
+  return legs.reduce((sum, leg) => sum + (leg.kind === "taxi" ? (leg.fareCopper ?? Infinity) + (leg.fareAllowance ?? 0) : 0), 0);
 }
 
 export function rideMinutes(legs: readonly TravelLeg[]): number {
@@ -145,6 +148,7 @@ export class FlightRoutes {
   private readonly searches = new Map<number, FlightSearch>();
   private readonly neighbors = new Map<number, TravelLeg[]>();
   private readonly forcedConnections = new Map<string, boolean>();
+  private readonly fareCeilings = new Map<number, number>();
   private discoveries?: Map<number, WeakRef<FlightRoutes>>;
   private equivalentKnowledge?: Map<string, WeakRef<FlightRoutes>>;
   readonly unavailable: ReadonlySet<number>;
@@ -264,7 +268,96 @@ export class FlightRoutes {
       }
       chosen.legs = segments.reverse().flat();
     }
-    return chosen.legs;
+    if (!chosen.combined) {
+      const legs = this.combineTaxiTickets(chosen.legs, search, Infinity, clock);
+      chosen.combined = { legs, fare: transitFare(legs) };
+    }
+    return chosen.combined.fare <= budget ? chosen.combined.legs : this.combineTaxiTickets(chosen.legs, search, budget, clock);
+  }
+
+  /** A native through ride can use each station only once. Bound its price without
+   * passing an inferred hop sequence off as a quote or spending later quest money. */
+  private throughFareCeiling(from: number): number {
+    const cached = this.fareCeilings.get(from);
+    if (cached !== undefined) return cached;
+    const incoming = new Map<number, number>([[from, 0]]);
+    for (const id of incoming.keys()) {
+      for (const leg of this.outgoing(id)) {
+        const to = leg.to.id;
+        if (leg.kind !== "taxi" || to === from || !this.canBook(from, to)) continue;
+        incoming.set(to, Math.max(incoming.get(to) ?? 0, leg.fareCopper ?? Infinity));
+      }
+    }
+    const ceiling = [...incoming.values()].reduce((sum, cost) => sum + cost, 0);
+    this.fareCeilings.set(from, ceiling);
+    return ceiling;
+  }
+
+  private throughTicket(split: TravelLeg[], priced: boolean, opening: boolean): Connection | undefined {
+    const from = split[0].from.id, to = split[split.length - 1].to.id;
+    if (!this.canBook(from, to)) return;
+    const direct = this.outgoing(from).find(leg => leg.kind === "taxi" && leg.to.id === to);
+    const quote = opening && this.taxiMenu?.from === from ? this.taxiMenu.fares.find(([id]) => id === to) : undefined;
+    if (direct && quote) return this.timedTicket([from, to], [{ ...direct, fareCopper: quote[1], observedFare: true }]);
+    const stops = this.dataset.throughFlights?.get(from)?.find(route => route.at(-1) === to);
+    const recorded = stops && !stops.some(id => this.unobserved(id)) && this.recordedTicket(stops);
+    if (recorded) return recorded;
+    if (direct) return this.timedTicket([from, to], [direct]);
+    // Rebuild the ride from base edges: a discount or measured duration on an
+    // individual ticket does not apply when staying aboard for a longer ride.
+    const edges: TravelLeg[] = [];
+    for (const hop of split) {
+      if (!this.canBook(from, hop.to.id) || this.unobserved(hop.to.id)) return;
+      const edge = this.outgoing(hop.from.id).find(leg => leg.kind === "taxi" && leg.to.id === hop.to.id);
+      if (!edge) return;
+      edges.push(edge);
+    }
+    const itinerary = [from, ...edges.map(edge => edge.to.id)];
+    if (new Set(itinerary).size !== itinerary.length) return;
+    const ticket = this.timedTicket(itinerary, edges);
+    if (!this.forcedItinerary(edges, 0, edges.length - 1)) {
+      const ceiling = this.throughFareCeiling(from);
+      if (priced && !Number.isFinite(ceiling)) return;
+      ticket.legs[0] = { ...ticket.legs[0], fareAllowance: Number.isFinite(ceiling) ? Math.max(0, ceiling - ticket.fare) : 0 };
+      ticket.fare = transitFare(ticket.legs);
+    }
+    return ticket;
+  }
+
+  /** Prefer one destination click for consecutive bookings. Keep the original
+   * tickets when the native menu blocks it or the entire journey exceeds budget. */
+  private combineTaxiTickets(legs: TravelLeg[], search: FlightSearch, budget: number, departure?: number): TravelLeg[] {
+    if (!legs.some((leg, i) => leg.startsFlight && legs[i - 1]?.kind === "taxi")) return legs;
+    const result: TravelLeg[] = [];
+    let spent = 0, elapsed = 0;
+    for (let i = 0; i < legs.length;) {
+      let end = i + 1;
+      let ride = [legs[i]];
+      if (legs[i].kind === "taxi") {
+        while (end < legs.length && legs[end].kind === "taxi" && !legs[end].startsFlight) end++;
+        ride = legs.slice(i, end);
+        let last = end;
+        while (last < legs.length && legs[last].kind === "taxi") last++;
+        for (let j = last; j > end; j--) {
+          if (j < last && !legs[j].startsFlight) continue;
+          const ticket = this.throughTicket(legs.slice(i, j), search.priced, i === 0 && !!search.opening);
+          if (!ticket || spent + ticket.fare + transitFare(legs.slice(j)) > budget) continue;
+          const [first, ...rest] = ticket.legs;
+          ride = [{ ...first, startsFlight: true, boardingMinutes: legs[i].boardingMinutes }, ...rest];
+          end = j;
+          break;
+        }
+      } else if (departure !== undefined && legs[i].timetable) {
+        const timing = passengerBoarding(legs[i].timetable!, this.dataset.passengerPhases?.get(legs[i].timetable!.route), departure + elapsed * 60);
+        ride = [{ ...legs[i], ...timing }];
+      }
+      spent += transitFare(ride);
+      elapsed += (ride[0].boardingMinutes ?? 0) + rideMinutes(ride);
+      if (ride[0].startsFlight && this.unavailable.has(ride[0].from.id)) elapsed += LEARN_FLIGHT_MINUTES;
+      result.push(...ride);
+      i = end;
+    }
+    return result;
   }
 
   /** Search between complete bookable rides. The arrival mode determines

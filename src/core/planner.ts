@@ -1816,7 +1816,7 @@ function retimePassengerSteps(state: PlannerState): void {
  * cannot cover it. This also accounts for journeys changed by the hearth pass. */
 function budgetRouteFlights(state: PlannerState): void {
   let balance = state.character.moneyCopper;
-  if (balance == null || !state.steps.some(s => s.kind === "fly" && s.fareCopper)) return;
+  if (balance == null || !state.steps.some(s => s.kind === "fly" && (s.fareCeilingCopper ?? s.fareCopper))) return;
   const steps = state.steps;
   const net = steps.map(s => {
     const handIn = s.questId != null && (s.kind === "turnin" || (s.kind === "reputation" && (s.deliveryCount != null || state.repSources.has(s.questId))));
@@ -1835,10 +1835,11 @@ function budgetRouteFlights(state: PlannerState): void {
   const scheduledTransit = (s: GuideStep) => s.kind === "fly" || s.kind === "transport" || s.kind === "travel";
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
-    let last = i, fare = step.fareCopper ?? 0;
+    let last = i, fare = step.fareCeilingCopper ?? step.fareCopper ?? 0;
     if (scheduledTransit(step)) {
       while (!steps[last].journeyDestination && last + 1 < steps.length && scheduledTransit(steps[last + 1])) {
-        fare += steps[++last].fareCopper ?? 0;
+        const next = steps[++last];
+        fare += next.fareCeilingCopper ?? next.fareCopper ?? 0;
       }
     }
     const budget = Math.max(0, balance - reserve[i]);
@@ -1867,7 +1868,7 @@ function budgetRouteFlights(state: PlannerState): void {
     const before = steps[i - 1]?.time ?? 0;
     for (const leg of trip.steps) {
       output.push({ ...leg, time: before + offset + leg.time! });
-      balance -= leg.fareCopper ?? 0;
+      balance -= leg.fareCeilingCopper ?? leg.fareCopper ?? 0;
     }
     offset += trip.minutes - (end.time! - before);
     i = last;
@@ -2272,7 +2273,7 @@ function stationTravelMode(dataset: Dataset, from: Point, to: Location) {
 }
 
 type TransitLegs = NonNullable<ReturnType<FlightRoutes["path"]>>;
-type TransitState = Pick<PlannerState, "dataset" | "flights" | "character" | "moneyCopper" | "spentOnFlights" | "evaluatedAt" | "minutes" | "elapsedTimeUnknown">;
+type TransitState = Pick<PlannerState, "dataset" | "flights" | "character" | "prefs" | "moneyCopper" | "spentOnFlights" | "evaluatedAt" | "minutes" | "elapsedTimeUnknown">;
 const transitCosts = new WeakMap<TransitLegs, number>();
 
 function transitMinutes(flights: FlightRoutes, legs: TransitLegs): number {
@@ -2288,18 +2289,18 @@ function transitMinutes(flights: FlightRoutes, legs: TransitLegs): number {
   return minutes;
 }
 
-function bestStationPair(state: TransitState, position: Point, destination: Location, entries: FlightPoint[], arrivals: FlightPoint[], budget: number) {
-  if (!entries.length || !arrivals.length) return null;
-  const exits = arrivals.map(station => ({ station, walk: stationWalk(state.dataset, station, destination) }));
+interface StationAccess { station: FlightPoint; walk: number }
+
+function bestStationPair(state: TransitState, position: Point, entries: StationAccess[], exits: StationAccess[], budget: number, bestMinutes = Infinity) {
+  if (!entries.length || !exits.length) return null;
   let best: ReturnType<FlightRoutes["path"]> = null;
-  let bestMinutes = Infinity;
   for (const entry of entries) {
-    const approach = stationWalk(state.dataset, position, entry);
-    const dockTime = !state.elapsedTimeUnknown && state.flights.hasPassengerPhases ? state.evaluatedAt / 1000 + (state.minutes + approach) * 60 : undefined;
+    if (entry.walk >= bestMinutes) continue;
+    const dockTime = !state.elapsedTimeUnknown && state.flights.hasPassengerPhases ? state.evaluatedAt / 1000 + (state.minutes + entry.walk) * 60 : undefined;
     for (const exit of exits) {
-      const walking = approach + exit.walk;
+      const walking = entry.walk + exit.walk;
       if (walking >= bestMinutes) continue;
-      const legs = state.flights.path(entry.id, exit.station.id, budget, state.character.moneyCopper != null, position.openingTaxi, dockTime);
+      const legs = state.flights.path(entry.station.id, exit.station.id, budget, state.character.moneyCopper != null, position.openingTaxi, dockTime);
       if (!legs) continue;
       const minutes = walking + transitMinutes(state.flights, legs);
       if (minutes < bestMinutes) { bestMinutes = minutes; best = legs; }
@@ -2308,25 +2309,61 @@ function bestStationPair(state: TransitState, position: Point, destination: Loca
   return best;
 }
 
-function stationJourney(state: TransitState, position: Point, destination: Location, budget: number) {
+// Cache physical access independently of the stops learned during each route variation.
+// Boarding and landing use opposite walking directions, which can differ at cliffs.
+const regionalTaxiWalks = new WeakMap<Dataset, Map<string, StationAccess[]>>();
+
+function regionalTaxiAccess(state: TransitState, point: Location & Point, landing: boolean, limit: number): StationAccess[] {
+  const { dataset, flights } = state;
+  let cache = regionalTaxiWalks.get(dataset);
+  if (!cache) regionalTaxiWalks.set(dataset, cache = new Map());
+  const spell = point.departureSpell;
+  const key = `${point.zone}/${point.x}/${point.y}/${point.z}/${landing}` + (spell ? `/${spell.spellId}/${spell.active}/${spell.castMs}` : "");
+  let stops = cache.get(key);
+  if (!stops) {
+    stops = [];
+    const region = regionOf(point.zone);
+    const continent = dataset.zoneById.get(point.zone)?.continent;
+    for (const station of dataset.flightPoints) {
+      if (station.id <= 0 || station.scriptedStop || regionOf(station.zone) === region ||
+          dataset.zoneById.get(station.zone)?.continent !== continent || (region === 141) !== (regionOf(station.zone) === 141)) continue;
+      const from = landing ? station : point, to = landing ? point : station;
+      const yards = terrainWalkDistance(dataset, from, to);
+      // An off-zone master is an alternative only with evidence of a connecting ground route.
+      if (yards !== undefined && Number.isFinite(yards))
+        stops.push({ station, walk: Math.max(0.3, terrainTravelMinutes(dataset, from, to, yards)) });
+    }
+    if (cache.size >= 16000) cache.clear();
+    cache.set(key, stops);
+  }
+  return stops.filter(({ station, walk }) => walk < limit && !state.prefs.excludedZones.includes(station.zone) &&
+    !flights.unobserved(station.id) && !(landing && flights.unavailable.has(station.id)));
+}
+
+function stationJourney(state: TransitState, position: Point, destination: Location, budget: number, walkingMinutes: number) {
   const { dataset } = state;
-  const entries = localStations(dataset, position.zone);
-  const arrivals = localStations(dataset, destination.zone);
-  const local = bestStationPair(state, position, destination, entries, arrivals, budget);
-  if (local) return local;
+  const board = (station: FlightPoint) => ({ station, walk: stationWalk(dataset, position, station) });
+  const land = (station: FlightPoint) => ({ station, walk: stationWalk(dataset, station, destination) });
+  const entries = localStations(dataset, position.zone).map(board);
+  const arrivals = localStations(dataset, destination.zone).map(land);
   const originContinent = dataset.zoneById.get(position.zone ?? 0)?.continent;
   const targetContinent = dataset.zoneById.get(destination.zone)?.continent;
-  if (originContinent == null || targetContinent == null) return null;
-  if (originContinent === targetContinent && (regionOf(position.zone) === 141) === (regionOf(destination.zone) === 141)) {
-    return null;
+  const sameLand = originContinent != null && originContinent === targetContinent &&
+    (regionOf(position.zone) === 141) === (regionOf(destination.zone) === 141);
+  if (sameLand && regionOf(position.zone) !== regionOf(destination.zone) && dataset.terrain && !position.estimated && located(position)) {
+    entries.push(...regionalTaxiAccess(state, position, false, walkingMinutes));
+    arrivals.push(...regionalTaxiAccess(state, destination, true, walkingMinutes));
+    return bestStationPair(state, position, entries, arrivals, budget, walkingMinutes);
   }
+  const local = bestStationPair(state, position, entries, arrivals, budget);
+  if (local || sameLand || originContinent == null || targetContinent == null) return local;
 
   // Across continents, walk to a reachable port when the local stations cannot connect.
   // Teldrassil and Darnassus need a boat to reach the Kalimdor mainland.
   const onLandmass = (continent: number, zone: number | null | undefined) =>
     dataset.flightPoints.filter(station => dataset.zoneById.get(station.zone)?.continent === continent
       && (regionOf(station.zone) === 141) === (regionOf(zone) === 141));
-  return bestStationPair(state, position, destination, onLandmass(originContinent, position.zone), onLandmass(targetContinent, destination.zone), budget);
+  return bestStationPair(state, position, onLandmass(originContinent, position.zone).map(board), onLandmass(targetContinent, destination.zone).map(land), budget);
 }
 
 interface FlightDiscovery {
@@ -2433,7 +2470,7 @@ function priceJourney(state: TransitState, from: Point, to: Location, walk: Jour
   if (!from.zone || (from.zone === to.zone && (!located(from) || walk.minutes <= 0.6 ||
     localStations(dataset, to.zone).length < 2))) return direct;
   if (!dataset.terrain && !dataset.flightById.size) return direct;
-  const legs = stationJourney(state, from, to, budget);
+  const legs = stationJourney(state, from, to, budget, walk.minutes);
   const originContinent = dataset.zoneById.get(from.zone)?.continent;
   const destinationContinent = dataset.zoneById.get(to.zone)?.continent;
   const needsCrossing = originContinent != null && destinationContinent != null && (originContinent !== destinationContinent ||
@@ -2528,7 +2565,7 @@ function moveTo(state: PlannerState, location: QuestStart, title?: string): void
           const start = legs[index].from;
           const end = legs[last].to;
           if (state.flights.unavailable.has(start.id)) learnFlightPoint(state, start);
-          const via = legs.slice(index, last).map((item) => shortFlightName(item.to.name));
+          const via = leg.fareAllowance == null ? legs.slice(index, last).map((item) => shortFlightName(item.to.name)) : [];
           const riding = rideMinutes(legs.slice(index, last + 1));
           const fare = transitFare(legs.slice(index, last + 1));
           if (state.character.moneyCopper != null && Number.isFinite(fare)) state.spentOnFlights += fare;
@@ -2548,7 +2585,9 @@ function moveTo(state: PlannerState, location: QuestStart, title?: string): void
             ...(index === 0 && boardingMode && { rideApproach: boardingMode.usesGroundMount, travelSpell: boardingMode.travelSpell }),
             flightTo: end.id,
             ...(leg.observedFare && { observedFare: true }),
-            ...(Number.isFinite(fare) && (leg.recordedItinerary || state.flights.forcedItinerary(legs, index, last)) && { fareCopper: fare }),
+            ...(Number.isFinite(fare) && (leg.fareAllowance != null
+              ? (state.character.moneyCopper != null && { fareCeilingCopper: fare })
+              : (leg.recordedItinerary || state.flights.forcedItinerary(legs, index, last)) && { fareCopper: fare })),
             arrival: walkOrigin(end),
             journeyDestination: last === legs.length - 1 ? location : undefined,
           });

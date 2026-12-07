@@ -159,7 +159,7 @@ try {
           report("addon export lost the vendor purchase amount");
       }
       if (character.moneyCopper != null) {
-        copper -= (card.vendorCopper ?? 0) + (card.fareCopper ?? 0) + Number(card.auctionPurchase === true);
+        copper -= (card.vendorCopper ?? 0) + (card.fareCeilingCopper ?? card.fareCopper ?? 0) + Number(card.auctionPurchase === true);
         if (copper < 0) report("bookings, purchases or training exceeded the purse at this step");
       } else if (card.vendorCopper != null) {
         copper = Math.max(0, copper - card.vendorCopper);
