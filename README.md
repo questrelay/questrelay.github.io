@@ -251,7 +251,10 @@ known source for a quest item. **Entrance** marks the entrance when it is the
 only recorded location. **Enlarge map** opens the full map for a closer look.
 Held quests also show live objectives, and **Locked**
 quests show their missing prerequisites. On a dungeon step, **Checklist**
-opens that run.
+opens that run. The compass and tracker show the unfinished objectives in
+your quest log. If one quest item remains after a run, you can watch its count
+and finish collecting it wherever it drops. The guide advances when all the
+planned quest work is complete, including after you leave the instance.
 
 When regenerating a guide in the app, expand a faction under **Compared with
 your saved guide** before saving. It shows how quests, kills, repeatable

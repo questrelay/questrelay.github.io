@@ -164,6 +164,10 @@ log[1] = {questID=1740,title=shared.questName,isComplete=false}
 rows[1740] = {{text="Soran'ruk Fragment: 2/3",finished=false},{text="Large Soran'ruk Fragment",finished=false}}
 fire("QUEST_LOG_UPDATE")
 assert(not state.done.shared, "grouped runs retain their additional fragment requirement")
+local pending = QuestRelay:DungeonRunProgress(shared)
+assert(#pending.rows == 1 and pending.rows[1].objective.label == "Soran'ruk Fragment"
+  and QuestRelay:ObjectiveCountText(pending.rows[1].objective) == "2/3" and not pending.title,
+  "a shared fragment shows only the live objective assigned to this dungeon")
 rows[1740][1] = {text="Soran'ruk Fragment: 3/3",finished=true}
 fire("QUEST_LOG_UPDATE")
 assert(state.done.shared and state.current == "fragments", "the separate collection card still checks the actual bags")

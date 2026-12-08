@@ -596,7 +596,7 @@ function QuestRelay:RefreshCompass()
   counter:SetText(string.format("Step %s / %d", tostring(index or "?"), #self:Steps()))
   counter:SetWidth(math.ceil(counter:GetStringWidth()) + 3)
 
-  local focused, other, quests = self:CompassObjectives(step)
+  local focused, other, quests, objectiveTitle = self:CompassObjectives(step)
   local multiple = #quests > 1
   local destination = self:NavigationStep(step)
   local boarding = destination.kind == "fly" or destination.kind == "transport"
@@ -614,12 +614,14 @@ function QuestRelay:RefreshCompass()
   local controlsBottom = 5 + math.max(prev:GetHeight(), nextButton:GetHeight())
   local contextWidth = textWidth(self.CompassContext, context)
 
-  local title = self:DisplayStepTitle(step, "Next step")
+  local title = objectiveTitle or self:DisplayStepTitle(step, "Next step")
   local headlineCount
   local killed, target, mobName = self:GrindKillProgress(step)
   if target then
     title = "Kill " .. mobName
     headlineCount = string.format("%d/%d", killed, target)
+  elseif objectiveTitle then
+    headlineCount = self:ObjectiveCountText(focused[1].objective)
   elseif #focused == 1 and focused[1].namedInTitle and not multiple and #(step.objectives or {}) <= 1
       and not title:find(" · ", 1, true) and not title:find(" and ", 1, true) then
     headlineCount = self:ObjectiveCountText(focused[1].objective)

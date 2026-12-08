@@ -499,9 +499,9 @@ end
 
 -- Query only quests planned for this run. Older clients may only expose log
 -- rows, so scan them once per tracker refresh and use titles for missing IDs.
-local function plannedQuestsHeld(self, rewards)
+local function plannedQuestsHeld(self, rewards, finished)
   local byId, byName, titlesWithoutId
-  local count = 0
+  local count, allAcquired = 0, true
   for _, reward in ipairs(rewards) do
     local held
     if reward.id and reward.id > 0 and C_QuestLog and C_QuestLog.IsOnQuest then
@@ -521,9 +521,10 @@ local function plannedQuestsHeld(self, rewards)
       if reward.id and reward.id > 0 then held = byId[reward.id] or titlesWithoutId[reward.name]
       else held = byName[reward.name] end
     end
-    if held then count = count + 1 end
+    if held then count = count + 1
+    elseif not finished[reward.id] then allAcquired = false end
   end
-  return count
+  return count, allAcquired
 end
 
 local function trackerData(self, guide, step)
@@ -557,19 +558,20 @@ local function trackerData(self, guide, step)
   data.next = self:NextSteps(5)
   if step.kind == "dungeon" and step.rewards and #step.rewards > 0 then
     data.rewards = step.rewards
-    local runState = self.TrackerExpanded and self:State()
-    data.finishedQuests = {}
+    local progress = self:DungeonRunProgress(step)
+    data.focused, data.finishedQuests = progress.rows, progress.finished
+    data.multipleQuests, data.combined = #progress.quests > 1, not progress.title
+    data.title = progress.title or data.title
     local money, questXp = 0, 0
     for _, reward in ipairs(data.rewards) do
       money = money + (reward.money or 0)
       questXp = questXp + (reward.xp or 0)
-      if runState and self:DungeonRunQuestComplete(step, reward, runState) then data.finishedQuests[reward.id] = true end
     end
     -- With insufficient room on the last XP bar, the order of future hand-ins
     -- determines their individual payouts. The live turn-in card can show each.
     data.showDungeonQuestXp = not data.xpLimit or questXp <= math.max(0, data.xpLimit - (step.xp or 0))
-    data.quest = string.format("%d/%d planned %s in your log", plannedQuestsHeld(self, data.rewards),
-      #data.rewards, #data.rewards == 1 and "quest" or "quests")
+    local held, allAcquired = plannedQuestsHeld(self, data.rewards, data.finishedQuests)
+    data.quest = string.format("%d/%d planned %s in your log", held, #data.rewards, #data.rewards == 1 and "quest" or "quests")
     -- The planner also lists these names in detail; the expanded reward rows
     -- supply them individually, with their XP and money.
     if data.detail:match("^%d+ quests?:") then
@@ -579,6 +581,9 @@ local function trackerData(self, guide, step)
       local prefix = summary .. " · "
       if data.detail == summary then data.detail = ""
       elseif data.detail:sub(1, #prefix) == prefix then data.detail = data.detail:sub(#prefix + 1) end
+    end
+    if allAcquired and data.detail:match("^pick up inside: ") then
+      data.detail = data.detail:match("^pick up inside: .- · (.*)$") or ""
     end
     if money > 0 then data.money = moneyText(money) end
   elseif self:DeliveryCount(step) then

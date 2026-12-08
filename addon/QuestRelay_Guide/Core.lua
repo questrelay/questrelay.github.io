@@ -1855,7 +1855,7 @@ local function selectedObjectives(refs, questID, objectives)
   return selected, useTitle
 end
 
-function QuestRelay:DungeonRunQuestComplete(step, reward, state, freshTurnIn)
+function QuestRelay:DungeonRunQuestComplete(step, reward, state, freshTurnIn, pending)
   local id = reward.id
   if not logId(id) then return false end
   if freshTurnIn == id then return true end
@@ -1897,37 +1897,87 @@ function QuestRelay:DungeonRunQuestComplete(step, reward, state, freshTurnIn)
       required = required + 1
     end
   end
-  if required == 0 then return false end
+  if required == 0 and not pending then return false end
   -- Split-location quests have named refs for the work due in this instance.
   -- Match their live identity even when the client moves an objective's slot.
   local rows = identifiedObjectives(self, id, self:QuestObjectives(id, index))
-  local selected = selectedObjectives(step.objectives, id, rows)
-  for row in pairs(selected) do
-    if row.done then required = required - 1 end
+  local selected = required > 0 and selectedObjectives(step.objectives, id, rows)
+  local quest
+  for _, row in ipairs(rows) do
+    if not selected or selected[row] then
+      if row.done then
+        if selected then required = required - 1 end
+      elseif pending then
+        local names = self.DungeonData and self.DungeonData.names
+        quest = quest or {id=id, name=info.title or reward.name or (names and names[id]) or tostring(id)}
+        pending[#pending + 1] = {quest=quest, objective=row}
+      end
+    end
   end
-  return required == 0
+  return selected and required == 0
 end
 
-function QuestRelay:DungeonRunQuestsComplete(step, state, freshTurnIn)
+local function hasRunQuests(self, step)
   if step.kind ~= "dungeon" or step.shoppingItem or not step.rewards or #step.rewards == 0 then return false end
   -- The planner also uses dungeon cards for raids with post-encounter work.
   local name = (step.title or ""):match("^Run (.+)$")
-  if not self.DungeonData or not self.DungeonData.dungeons[name]
-    or (step.dungeonId and self.InstanceDungeonNames[step.dungeonId] ~= name) then return false end
-  state = state or self:State()
+  return self.DungeonData and self.DungeonData.dungeons[name]
+    and (not step.dungeonId or (self.InstanceDungeonNames and self.InstanceDungeonNames[step.dungeonId] == name))
+end
+
+local function everyRunQuest(step, visit)
   local checked = {}
+  local function check(reward)
+    if checked[reward.id] then return true end
+    if not visit(reward) then return false end
+    if reward.id then checked[reward.id] = true end
+    return true
+  end
   for _, reward in ipairs(step.rewards) do
-    if not self:DungeonRunQuestComplete(step, reward, state, freshTurnIn) then return false end
-    checked[reward.id] = true
+    if not check(reward) then return false end
   end
   -- A fragment shared with another dungeon has its own reference on this run.
   for _, ref in ipairs(step.objectives or {}) do
-    if not checked[ref.quest] then
-      if not self:DungeonRunQuestComplete(step, {id=ref.quest}, state, freshTurnIn) then return false end
-      checked[ref.quest] = true
+    if not check({id=ref.quest}) then return false end
+  end
+  return (step.quest or 0) == 0 or check({id=step.quest, name=step.questName})
+end
+
+function QuestRelay:DungeonRunQuestsComplete(step, state, freshTurnIn)
+  if not hasRunQuests(self, step) then return false end
+  state = state or self:State()
+  return everyRunQuest(step, function(reward)
+    return self:DungeonRunQuestComplete(step, reward, state, freshTurnIn)
+  end)
+end
+
+function QuestRelay:DungeonRunProgress(step)
+  local progress = {rows={}, quests={}, finished={}}
+  local state = self:State()
+  local pending = hasRunQuests(self, step) and not (state and state.done[step.id]) and progress.rows or nil
+  local unfinished = 0
+  everyRunQuest(step, function(reward)
+    local start = #progress.rows
+    if self:DungeonRunQuestComplete(step, reward, state, nil, pending) then
+      progress.finished[reward.id] = true
+    else
+      unfinished = unfinished + 1
+      if #progress.rows > start then progress.quests[#progress.quests + 1] = progress.rows[start + 1].quest end
+    end
+    return true
+  end)
+  -- A final item can be gathered after the group leaves. Keep the dungeon
+  -- title when other quests or unverified split objectives still need attention.
+  if unfinished == 1 and #progress.rows == 1 and #(step.objectives or {}) == 0 then
+    local entry = progress.rows[1]
+    local row = entry.objective
+    if (row.kind == "item" or (row.identity and row.identity.item)) and row.label and row.label ~= ""
+      and row.have ~= nil and row.need and row.need > 0
+      and (next(progress.finished) or row.have > 0) then
+      progress.title = "Collect " .. row.label
     end
   end
-  return (step.quest or 0) == 0 or checked[step.quest] or self:DungeonRunQuestComplete(step, {id=step.quest}, state, freshTurnIn)
+  return progress
 end
 
 -- Keep objectives this instruction advances separate from the rest of the
@@ -2014,6 +2064,10 @@ function QuestRelay:StepObjectives(step)
 end
 
 function QuestRelay:CompassObjectives(step)
+  if step and step.kind == "dungeon" and step.rewards and #step.rewards > 0 then
+    local progress = self:DungeonRunProgress(step)
+    return progress.rows, {}, progress.quests, progress.title
+  end
   if step and step.kind == "reputation" and (step.killTargets or self:DeliveryCount(step)) then return self:StepObjectives(step) end
   if step and actionKinds[step.kind] and not step.shoppingItem then
     local hasQuest = (step.quest and step.quest > 0) or (step.questName and step.questName ~= "")
