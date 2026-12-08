@@ -58,6 +58,33 @@ local function compassText(parent, size, r, g, b, align)
   return font
 end
 
+local compassActions = {
+  { label = "Import route", open = function() QuestRelay:ShowImport() end },
+  { label = "Settings", open = function() QuestRelay:ShowSettings() end },
+}
+
+local function openCompassMenu()
+  local compass = QuestRelay.Compass
+  if GameTooltip and GameTooltip:IsOwned(compass) then GameTooltip:Hide() end
+  if MenuUtil and MenuUtil.CreateContextMenu then
+    MenuUtil.CreateContextMenu(compass, function(_, root)
+      for _, action in ipairs(compassActions) do root:CreateButton(action.label, action.open) end
+    end)
+  elseif UIDropDownMenu_Initialize and ToggleDropDownMenu then
+    if not compass.menu then
+      compass.menu = CreateFrame("Frame", "QuestRelayCompassMenu", compass, "UIDropDownMenuTemplate")
+      UIDropDownMenu_Initialize(compass.menu, function(_, level)
+        for _, action in ipairs(compassActions) do
+          local info = UIDropDownMenu_CreateInfo()
+          info.text, info.func, info.notCheckable = action.label, action.open, true
+          UIDropDownMenu_AddButton(info, level)
+        end
+      end, "MENU")
+    end
+    ToggleDropDownMenu(1, nil, compass.menu, "cursor", 0, 0)
+  end
+end
+
 local function navButton(frame, text, click)
   local button = CreateFrame("Button", nil, frame)
   button:SetSize(41, 22)
@@ -71,7 +98,10 @@ local function navButton(frame, text, click)
   label:SetText(text)
   button:SetScript("OnEnter", function() background:SetVertexColor(0.35, 0.30, 0.21, 0.9) end)
   button:SetScript("OnLeave", function() background:SetVertexColor(0.18, 0.22, 0.29, 0.6) end)
-  button:SetScript("OnClick", click)
+  button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  button:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then openCompassMenu() else click() end
+  end)
   return button
 end
 
@@ -86,22 +116,36 @@ function QuestRelay:CreateCompass()
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:EnableMouse(true)
-  frame:RegisterForClicks("LeftButtonUp")
+  frame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   frame:RegisterForDrag("LeftButton")
   applyBackdrop(frame)
-  local divider = frame:CreateTexture(nil, "ARTWORK")
+  local route = CreateFrame("Frame", nil, frame)
+  route:SetAllPoints(frame)
+  frame.route = route
+  local empty = CreateFrame("Frame", nil, frame)
+  empty:SetAllPoints(frame)
+  empty.title = compassText(empty, 13, 0.98, 0.96, 0.91)
+  empty.hint = compassText(empty, 12, 0.79, 0.83, 0.89)
+  empty:Hide()
+  frame.empty = empty
+  local divider = route:CreateTexture(nil, "ARTWORK")
   divider:SetTexture("Interface\\Buttons\\WHITE8X8")
   divider:SetVertexColor(0.55, 0.50, 0.40, 0.35)
   divider:SetWidth(1)
   frame.divider = divider
   self:RestorePosition(frame, "compassPoint")
   frame:SetScale(QuestRelayDB.settings.compassScale or 1)
-  frame:SetScript("OnClick", function(_, button)
-    if button == "LeftButton" then QuestRelay:RestoreStepWaypoint() end
+  frame:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      openCompassMenu()
+    elseif button == "LeftButton" and not self.empty:IsShown() then
+      QuestRelay:RestoreStepWaypoint()
+    end
   end)
   frame:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("Click to track the current guide step", 1, 0.82, 0.3)
+    if self.displayedStep then GameTooltip:AddLine("Click to track the current guide step.", 1, 0.82, 0.3) end
+    GameTooltip:AddLine("Right-click for Import route and Settings.", 0.8, 0.85, 0.95)
     if not QuestRelayDB.settings.locked then GameTooltip:AddLine("Drag to move the compass.", 0.8, 0.85, 0.95) end
     GameTooltip:Show()
   end)
@@ -121,36 +165,37 @@ function QuestRelay:CreateCompass()
   end)
 
   -- A round dark disc with the player arrow on it, turned towards the target.
-  local disc = frame:CreateTexture(nil, "BACKGROUND")
+  local disc = route:CreateTexture(nil, "BACKGROUND")
   disc:SetTexture("Interface\\AddOns\\QuestRelay_Guide\\Media\\Disc")
   self.CompassDisc = disc
 
-  local arrow = frame:CreateTexture(nil, "ARTWORK")
+  local arrow = route:CreateTexture(nil, "ARTWORK")
   arrow:SetTexture("Interface\\AddOns\\QuestRelay_Guide\\Media\\Arrow")
   arrow:SetPoint("CENTER", disc, "CENTER", 0, 0)
   self.CompassArrow = arrow
 
-  local distance = compassText(frame, 13, 0.96, 0.91, 0.80)
+  local distance = compassText(route, 13, 0.96, 0.91, 0.80)
   self.CompassDistance = distance
 
-  local direction = compassText(frame, 11, 0.69, 0.75, 0.83)
+  local direction = compassText(route, 11, 0.69, 0.75, 0.83)
   direction:SetPoint("TOPLEFT", distance, "BOTTOMLEFT", 0, -1)
   self.CompassDirection = direction
 
-  self.CompassContext = compassText(frame, 11, 0.83, 0.75, 0.59)
-  local count = compassText(frame, 11, 0.69, 0.75, 0.83, "RIGHT")
+  self.CompassContext = compassText(route, 11, 0.83, 0.75, 0.59)
+  local count = compassText(route, 11, 0.69, 0.75, 0.83, "RIGHT")
   count:SetWordWrap(false)
   self.CompassCount = count
 
-  self.CompassPrev = navButton(frame, "Prev", function() QuestRelay:Prev() end)
-  self.CompassNext = navButton(frame, "Next", function() QuestRelay:Next() end)
+  self.CompassPrev = navButton(route, "Prev", function() QuestRelay:Prev() end)
+  self.CompassNext = navButton(route, "Next", function() QuestRelay:Next() end)
   self.CompassNext:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -5)
   self.CompassPrev:SetPoint("RIGHT", self.CompassNext, "LEFT", -3, 0)
   count:SetPoint("RIGHT", self.CompassPrev, "LEFT", -10, 0)
 
-  local scroll = CreateFrame("ScrollFrame", "QuestRelayCompassScroll", frame, "UIPanelScrollFrameTemplate")
+  local scroll = CreateFrame("ScrollFrame", "QuestRelayCompassScroll", route, "UIPanelScrollFrameTemplate")
   local body = CreateFrame("Frame", nil, scroll)
   scroll:SetScrollChild(body)
+  scroll:EnableMouse(false) -- Let clicks and drags on the objective text reach the compass.
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(view, delta)
     view:SetVerticalScroll(math.max(0, math.min(view:GetVerticalScrollRange(), view:GetVerticalScroll() - delta * 32)))
@@ -500,6 +545,18 @@ local function compassHint(step)
   end
 end
 
+local function showImportPrompt(self, widthLimit)
+  local frame, empty = self.Compass, self.Compass.empty
+  local title, hint = "No route imported", "Right-click here and choose Import route."
+  frame.route:Hide()
+  empty:Show()
+  local width = math.min(widthLimit, 24 + math.max(textWidth(empty.title, title), textWidth(empty.hint, hint)))
+  local inner = math.max(1, width - 24)
+  local y = 9 + self.PlaceText(empty.title, empty, 12, 9, inner, title) + 3
+  local height = y + self.PlaceText(empty.hint, empty, 12, y, inner, hint) + 9
+  frame:SetSize(width, height)
+end
+
 function QuestRelay:RefreshCompass()
   local frame = self.Compass
   if not frame then return end
@@ -515,17 +572,25 @@ function QuestRelay:RefreshCompass()
   end
   local step = self:CurrentStep()
   if not step then
-    frame.navigationStep = nil
+    frame.navigationStep, frame.displayedStep = nil, nil
     self:ClearNavigationWaypoint()
-    frame:Hide()
-    return
+    if #self:Steps() > 0 then
+      frame:Hide() -- Finished guides have no remaining destination.
+      return
+    end
   end
   frame:Show()
 
   refreshCompassFonts(self)
-  local index = self:StepIndex(step.id)
   local scale = frame:GetScale()
   local widthLimit = math.max(1, math.min(self:CompassWidth(), UIParent:GetWidth() / scale - 12))
+  if not step then
+    showImportPrompt(self, widthLimit)
+    return
+  end
+  frame.empty:Hide()
+  frame.route:Show()
+  local index = self:StepIndex(step.id)
   local counter = self.CompassCount
   counter:SetWidth(0)
   counter:SetText(string.format("Step %s / %d", tostring(index or "?"), #self:Steps()))

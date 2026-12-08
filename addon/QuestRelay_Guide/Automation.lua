@@ -1231,7 +1231,7 @@ function QuestRelay:Init()
   if guide then
     self:Print("|cffffffff" .. (guide.name or "Guide") .. "|r loaded.")
   else
-    self:Print("No guide loaded yet. Use the Profile or Import buttons in the Quest Relay window.")
+    self:Print("No route imported. Type /qr import or right-click the compass and choose Import route.")
   end
 end
 

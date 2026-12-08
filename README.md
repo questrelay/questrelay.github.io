@@ -258,6 +258,10 @@ your saved guide** before saving. It shows how quests, kills, repeatable
 deliveries and farms changed the planned finish. Older guides can contain
 unattributed or estimated payouts.
 
+Right-click the top compass and choose **Import route** to paste a guide from
+the planner, or **Settings** to open the addon settings. The compass shows this
+shortcut when your character has no route.
+
 The compass fits the current step and centers the arrow and distance
 beside the objectives. In **Tools → Settings → Compass**, **Maximum width** sets how wide
 the panel can grow, and **Compass size** scales the whole panel. **Center panel

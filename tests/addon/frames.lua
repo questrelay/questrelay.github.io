@@ -63,6 +63,10 @@ end
 function api:SetScript(event, callback) self.scripts[event] = callback end
 function api:GetScript(event) return self.scripts[event] end
 function api:RunScript(event, ...) if self.scripts[event] then return self.scripts[event](self, ...) end end
+function api:RegisterForClicks(...)
+  self.clicks = {}
+  for _, click in ipairs({...}) do self.clicks[click] = true end
+end
 function api:SetShown(show) self.shown = not not show end
 function api:Show() self.shown = true end
 function api:Hide() self.shown = false end
@@ -93,7 +97,7 @@ function api:SetFrameLevel(value) self.frameLevel = value end
 for _, method in ipairs({
   "SetAllPoints", "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor", "SetBlendMode",
   "SetFrameStrata", "SetClampedToScreen", "SetMovable", "EnableMouse", "RegisterForDrag",
-  "RegisterForClicks", "RegisterEvent", "SetFixedFrameStrata", "SetHighlightTexture", "SetTextInsets",
+  "RegisterEvent", "SetFixedFrameStrata", "SetHighlightTexture", "SetTextInsets",
   "SetJustifyV", "SetWordWrap", "SetNonSpaceWrap", "SetStatusBarTexture", "SetStatusBarColor",
   "EnableMouseWheel", "UpdateScrollChildRect", "SetOrientation", "SetValueStep", "SetObeyStepOnDrag",
   "SetMultiLine", "SetAutoFocus", "SetFocus", "HighlightText", "SetFontObject", "SetMaxLetters",
