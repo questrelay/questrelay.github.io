@@ -271,9 +271,11 @@ the panel can grow, and **Compass size** scales the whole panel. **Center panel
 on screen** keeps it horizontally centered at your chosen height. Turn this off
 to restore your manual horizontal placement.
 
-When you dual-wield, hover a **One-Hand** weapon to compare it with each equipped
-weapon. The **Main hand** and **Off hand** rows show the percentage change in gear
-score for each spec. Enable **Show stat changes on item tooltips** in the Gear
+Hover an item to see its gear-score changes by spec under the **Quest Relay**
+heading. The white slot label shows which equipment you would replace. When
+you dual-wield, a **One-Hand** weapon has separate **Main hand** and **Off hand**
+rows. A two-handed weapon has one **Both hands** row.
+Enable **Show stat changes on item tooltips** in the Gear
 settings to see the individual stat gains and losses under each row. To import a
 Pawn scale, open **Tools → Settings → Gear weights** or type `/qr weights`.
 

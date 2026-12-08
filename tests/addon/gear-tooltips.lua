@@ -7,6 +7,7 @@ GameTooltip = {HookScript=function(_, event, callback)
   tooltipHook = callback
 end}
 function UnitClass() return "Warrior", "WARRIOR" end
+INVTYPE_FINGER = "Finger"
 
 local dps, str, hit, ap = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT", "ITEM_MOD_STRENGTH_SHORT",
   "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_ATTACK_POWER_SHORT"
@@ -38,7 +39,7 @@ end
 
 dofile("addon/QuestRelay_Guide/Gear.lua")
 local function tooltipFor(link, isEquipped, displayedDps)
-  local lines = {}
+  local lines, whiteLabels = {}, {}
   local function add(text)
     lines[#lines + 1] = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
   end
@@ -49,9 +50,12 @@ local function tooltipFor(link, isEquipped, displayedDps)
     NumLines=function() return displayedDps and 1 or 0 end,
     IsEquippedItem=isEquipped,
     AddLine=function(_, text) add(text) end,
-    AddDoubleLine=function(_, left, right) add(left .. "  " .. right) end,
+    AddDoubleLine=function(_, left, right, r, g, b)
+      whiteLabels[left] = r == 1 and g == 1 and b == 1
+      add(left .. "  " .. right)
+    end,
   })
-  return table.concat(lines, "\n")
+  return table.concat(lines, "\n"), whiteLabels
 end
 local function handRow(text, label)
   for line in text:gmatch("[^\n]+") do
@@ -60,7 +64,8 @@ local function handRow(text, label)
   return ""
 end
 
-local text = tooltipFor(loot)
+local text, labels = tooltipFor(loot)
+assert(text:find("^Quest Relay\nMain hand") and labels["Main hand"] and labels["Off hand"])
 assert(handRow(text, "Main hand"):find("Arms %-10%%.*Fury %-10%%.*Protection %-10%%"),
   "the main-hand row must score Firebreather against Tooth of Eranikus for every spec: " .. text)
 assert(handRow(text, "Off hand"):find("Arms %-6%%.*Fury %-6%%.*Protection %-2%%"),
@@ -71,6 +76,13 @@ text = tooltipFor(loot)
 assert(handRow(text, "Main hand"):find("Fury %-10%%") and handRow(text, "Off hand"):find("Fury %+76%%"),
   "the same drop can be a downgrade in the main hand and an upgrade in the off hand")
 equipment[17] = sword
+for _, example in ipairs({
+  {tooth, "Main hand"}, {"dagger", "Off hand"}, {"staff", "Both hands"}, {"shield", "Off hand"}, {"ring", "Finger"},
+}) do
+  text, labels = tooltipFor(example[1], function() return false end)
+  assert(text:find("Quest Relay\n" .. example[2] .. "  Arms", 1, true) == 1 and labels[example[2]],
+    "a single comparison needs its own heading and white slot label: " .. text)
+end
 assert(tooltipFor("axe"):find("Fury %+15%%") and not tooltipFor("axe"):find("Off hand",1,true))
 assert(tooltipFor("dagger"):find("Fury %+21%%") and not tooltipFor("dagger"):find("Main hand",1,true))
 assert(tooltipFor("staff"):find("Fury %-35%%"), "a two-hander replaces the pair in one comparison")
@@ -78,7 +90,8 @@ assert(not tooltipFor("staff"):find("Off hand",1,true))
 for _, off in ipairs({"shield", "frill", false}) do
   equipment[17] = off or nil
   text = tooltipFor(loot)
-  assert(text:find("Fury %-10%%") and not text:find("Off hand",1,true), "only a second weapon enables two rows")
+  assert(text:find("^Quest Relay\nMain hand") and text:find("Fury %-10%%") and not text:find("Off hand",1,true),
+    "a one-hand drop also gets a separate main-hand row when no second weapon is equipped")
 end
 equipment[17] = sword
 assert(tooltipFor(sword) == "", "the equipped off-hand comparison tooltip should stay uncluttered")
@@ -93,6 +106,17 @@ assert(handRow(text, "Main hand"):find("Fury %-12%%") and handRow(text, "Off han
   "newly imported per-hand DPS weights apply to both the drop and its baseline: " .. text)
 QuestRelayDB.settings.weightsBySpec = nil
 QuestRelayDB.settings.gearAttributes = true
+text = tooltipFor("staff")
+assert(text:find("Both hands.-\n    .-%-6 Strength.-%-22 Attack Power.-%-1 Hit.-%-17%.1 DPS"),
+  "details under Both hands must include both equipped weapons: " .. text)
+equipment[17] = "shield"
+assert(tooltipFor("staff"):find("%-8 Strength, %-1 Hit, %+12%.9 DPS"), "two-hand details include a replaced shield")
+equipment[17] = nil
+assert(tooltipFor("staff"):find("%-6 Strength, %-1 Hit, %+12%.9 DPS"), "an empty off hand contributes no stats")
+equipment[17] = sword
+text = tooltipFor("axe")
+assert(text:find("^Quest Relay\nMain hand.-\n    .-%-6 Strength") and not text:find("Quest Relay", 2, true),
+  "optional stat details belong under the matching hand without a second heading")
 text = tooltipFor(loot)
 assert(text:find("Main hand.-%-6 Strength.-%-1 Hit.-%-1%.9 DPS.-Off hand.-%-22 Attack Power.-%+5%.2 DPS"),
   "optional stat changes must use the weapon in their own row: " .. text)

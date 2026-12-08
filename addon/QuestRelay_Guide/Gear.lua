@@ -32,6 +32,11 @@ local SLOTS = {
 local MAIN_HAND, OFF_HAND = 16, 17
 local HAND_LABEL = { [MAIN_HAND] = "Main hand", [OFF_HAND] = "Off hand" }
 local BOTH_HANDS = { MAIN_HAND, OFF_HAND }
+local SLOT_LABEL = {
+  INVTYPE_2HWEAPON = "Both hands",
+  INVTYPE_SHIELD = HAND_LABEL[OFF_HAND],
+  INVTYPE_HOLDABLE = HAND_LABEL[OFF_HAND],
+}
 
 local WEAPON_SLOTS = {
   INVTYPE_WEAPON = true,
@@ -647,6 +652,10 @@ local function equippedBaseline(self, slots, specKey, hand)
   return lowest, baseline
 end
 
+local function displacedOffHand(equipLoc)
+  if equipLoc == "INVTYPE_2HWEAPON" then return GetInventoryItemLink("player", OFF_HAND) end
+end
+
 -- A tooltip can compare a particular hand. Single-score callers keep their
 -- usual baseline, including both equipped items when replacing them with a 2H.
 function QuestRelay:ItemUpgrade(link, specKey, hand)
@@ -657,10 +666,8 @@ function QuestRelay:ItemUpgrade(link, specKey, hand)
   if not newScore then return nil end
   local current = equippedBaseline(self, slots, specKey, hand)
   if not current then return nil end
-  if equipLoc == "INVTYPE_2HWEAPON" then
-    local off = GetInventoryItemLink("player", OFF_HAND)
-    current = current + (off and self:ItemScore(off, specKey) or 0)
-  end
+  local off = displacedOffHand(equipLoc)
+  if off then current = current + (self:ItemScore(off, specKey) or 0) end
   local gain = newScore - current
   return gain, current > 0 and gain / current or nil
 end
@@ -673,15 +680,19 @@ local function comparisonStat(link, stats, key)
 end
 
 function QuestRelay:ItemDeltas(link, hand)
-  local slots = SLOTS[equipLocation(link)]
+  local equipLoc = equipLocation(link)
+  local slots = SLOTS[equipLoc]
   if not slots then return nil end
   local _, worn = equippedBaseline(self, slots, self:ActiveSpec(), hand)
   local newStats = GetItemStats and GetItemStats(link) or {}
   local oldStats = worn and GetItemStats and GetItemStats(worn) or {}
+  local off = displacedOffHand(equipLoc)
+  local offStats = off and GetItemStats and GetItemStats(off) or {}
   local parts = {}
   for _, key in ipairs(DELTA_ORDER) do
     local before, after = comparisonStat(worn, oldStats, key), comparisonStat(link, newStats, key)
-    local delta = before and after and (after - before)
+    local other = comparisonStat(off, offStats, key)
+    local delta = before and after and other and (after - before - other)
     if delta and delta ~= 0 then
       local format = delta % 1 == 0 and "%+d %s" or "%+.1f %s"
       parts[#parts + 1] = string.format(format, delta, STAT_LABELS[key] or key)
@@ -791,8 +802,7 @@ function QuestRelay:HitCapWarning()
   return nil
 end
 
-local function tooltipHands(link)
-  local equipLoc = equipLocation(link)
+local function tooltipHands(equipLoc)
   if equipLoc == "INVTYPE_WEAPON" then
     local off = GetInventoryItemLink("player", OFF_HAND)
     if off and GetInventoryItemLink("player", MAIN_HAND) and MELEE_WEAPON_SLOTS[equipLocation(off)] then
@@ -840,35 +850,28 @@ local function addUpgradeLine(tooltip)
     return
   end
   local specs = QuestRelay:ClassSpecs()
-  local hands = tooltipHands(link)
-  local dual = hands == BOTH_HANDS
+  local equipLoc = equipLocation(link)
+  local hands = tooltipHands(equipLoc)
   local added = false
   for index = 1, hands and #hands or 1 do
     local hand = hands and hands[index]
     local scores = tooltipScores(link, specs, hand)
     if scores then
-      if dual then
-        if not added then tooltip:AddLine("Quest Relay") end
-        tooltip:AddDoubleLine(HAND_LABEL[hand], scores, 1, 1, 1, 1, 1, 1)
-      else
-        local label = hand and (HAND_LABEL[hand] .. "  ") or ""
-        tooltip:AddLine("Quest Relay  " .. label .. scores)
-      end
+      if not added then tooltip:AddLine("Quest Relay") end
+      local label = HAND_LABEL[hand] or SLOT_LABEL[equipLoc] or _G[equipLoc] or "Gear score"
+      tooltip:AddDoubleLine(label, scores, 1, 1, 1, 1, 1, 1)
       added = true
       if settings.gearAttributes then
         local deltas = QuestRelay:ItemDeltas(link, hand)
         if deltas then
-          if dual then
-            tooltip:AddLine("    " .. deltas, 0.8, 0.8, 0.8, true)
-          else
-            tooltip:AddLine("Quest Relay  |cffe3bc64" .. QuestRelay:ActiveSpecLabel() .. ":|r  " .. deltas)
-          end
+          local prefix = hand and "" or (QuestRelay:ActiveSpecLabel() .. ":  ")
+          tooltip:AddLine("    " .. prefix .. deltas, 0.8, 0.8, 0.8, true)
         end
       end
     end
   end
   local warning = added and settings.gearHitCap and QuestRelay:HitCapWarning()
-  if warning then tooltip:AddLine("Quest Relay  |cffffd100" .. warning .. "|r") end
+  if warning then tooltip:AddLine(warning, 1, 0.82, 0) end
 end
 
 if TooltipDataProcessor and Enum and Enum.TooltipDataType then
