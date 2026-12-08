@@ -1,0 +1,114 @@
+-- Drive the item-tooltip hook with a warrior's two equipped weapons.
+QuestRelay = {}
+QuestRelayDB = {settings={}}
+local tooltipHook
+GameTooltip = {HookScript=function(_, event, callback)
+  assert(event == "OnTooltipSetItem")
+  tooltipHook = callback
+end}
+function UnitClass() return "Warrior", "WARRIOR" end
+
+local dps, str, hit, ap = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT", "ITEM_MOD_STRENGTH_SHORT",
+  "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_ATTACK_POWER_SHORT"
+local loot, tooth, sword = "Firebreather", "Tooth of Eranikus", "Vanquisher's Sword"
+local items = {
+  [loot] = {"INVTYPE_WEAPON", {[dps]=35.2}},
+  [tooth] = {"INVTYPE_WEAPONMAINHAND", {[dps]=37.1, [str]=6, [hit]=1}},
+  [sword] = {"INVTYPE_WEAPON", {[dps]=30, [ap]=22}},
+  dagger = {"INVTYPE_WEAPONOFFHAND", {[dps]=45}},
+  wornDagger = {"INVTYPE_WEAPONOFFHAND", {[dps]=20}},
+  axe = {"INVTYPE_WEAPONMAINHAND", {[dps]=45}},
+  staff = {"INVTYPE_2HWEAPON", {[dps]=50}},
+  shield = {"INVTYPE_SHIELD", {[str]=2}},
+  frill = {"INVTYPE_HOLDABLE", {[str]=2}},
+  ring = {"INVTYPE_FINGER", {[str]=5}},
+  weakerRing = {"INVTYPE_FINGER", {[str]=4}},
+  strongerRing = {"INVTYPE_FINGER", {[str]=8}},
+}
+local equipment = {[16]=tooth, [17]=sword}
+function GetItemInfo(link)
+  local item = items[link]
+  if item then return link, link, nil, 0, nil, nil, nil, nil, item[1] end
+end
+function GetItemStats(link) return items[link] and items[link][2] end
+function GetInventoryItemLink(unit, slot)
+  assert(unit == "player")
+  return equipment[slot]
+end
+
+dofile("addon/QuestRelay_Guide/Gear.lua")
+local function tooltipFor(link, isEquipped, displayedDps)
+  local lines = {}
+  local function add(text)
+    lines[#lines + 1] = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  end
+  GearTestTooltipTextLeft1 = {GetText=function() return "(" .. tostring(displayedDps) .. " damage per second)" end}
+  tooltipHook({
+    GetItem=function() return link, link end,
+    GetName=function() return "GearTestTooltip" end,
+    NumLines=function() return displayedDps and 1 or 0 end,
+    IsEquippedItem=isEquipped,
+    AddLine=function(_, text) add(text) end,
+    AddDoubleLine=function(_, left, right) add(left .. "  " .. right) end,
+  })
+  return table.concat(lines, "\n")
+end
+local function handRow(text, label)
+  for line in text:gmatch("[^\n]+") do
+    if line:find(label, 1, true) and line:find("Arms", 1, true) then return line end
+  end
+  return ""
+end
+
+local text = tooltipFor(loot)
+assert(handRow(text, "Main hand"):find("Arms %-10%%.*Fury %-10%%.*Protection %-10%%"),
+  "the main-hand row must score Firebreather against Tooth of Eranikus for every spec: " .. text)
+assert(handRow(text, "Off hand"):find("Arms %-6%%.*Fury %-6%%.*Protection %-2%%"),
+  "the off-hand row must score it against Vanquisher's Sword: " .. text)
+
+equipment[17] = "wornDagger"
+text = tooltipFor(loot)
+assert(handRow(text, "Main hand"):find("Fury %-10%%") and handRow(text, "Off hand"):find("Fury %+76%%"),
+  "the same drop can be a downgrade in the main hand and an upgrade in the off hand")
+equipment[17] = sword
+assert(tooltipFor("axe"):find("Fury %+15%%") and not tooltipFor("axe"):find("Off hand",1,true))
+assert(tooltipFor("dagger"):find("Fury %+21%%") and not tooltipFor("dagger"):find("Main hand",1,true))
+assert(tooltipFor("staff"):find("Fury %-35%%"), "a two-hander replaces the pair in one comparison")
+assert(not tooltipFor("staff"):find("Off hand",1,true))
+for _, off in ipairs({"shield", "frill", false}) do
+  equipment[17] = off or nil
+  text = tooltipFor(loot)
+  assert(text:find("Fury %-10%%") and not text:find("Off hand",1,true), "only a second weapon enables two rows")
+end
+equipment[17] = sword
+assert(tooltipFor(sword) == "", "the equipped off-hand comparison tooltip should stay uncluttered")
+assert(handRow(tooltipFor(sword, function() return false end), "Off hand"):find("Fury 0%%"),
+  "a second copy in loot can be compared even when its link matches an equipped weapon")
+assert(tooltipFor(tooth, function() return true end) == "")
+local pawn = QuestRelay:ParsePawnScale('( Pawn: v1: "Hands": MainHandDps=2, OffHandDps=0, AttackPower=1, Strength=1 )')
+QuestRelayDB.settings.pawnScales = {Hands=pawn}
+QuestRelayDB.settings.weightsBySpec = {WARRIOR={fury="Hands"}}
+text = tooltipFor(loot)
+assert(handRow(text, "Main hand"):find("Fury %-12%%") and handRow(text, "Off hand"):find("Fury %-100%%"),
+  "newly imported per-hand DPS weights apply to both the drop and its baseline: " .. text)
+QuestRelayDB.settings.weightsBySpec = nil
+QuestRelayDB.settings.gearAttributes = true
+text = tooltipFor(loot)
+assert(text:find("Main hand.-%-6 Strength.-%-1 Hit.-%-1%.9 DPS.-Off hand.-%-22 Attack Power.-%+5%.2 DPS"),
+  "optional stat changes must use the weapon in their own row: " .. text)
+items[loot][2][dps], items[tooth][2][dps], items[sword][2][dps] = nil, nil, nil
+tooltipFor(tooth, nil, 37.1)
+tooltipFor(sword, nil, 30)
+text = tooltipFor(loot, nil, 35.2)
+assert(handRow(text, "Main hand"):find("Fury %-10%%") and handRow(text, "Off hand"):find("Fury %-6%%"),
+  "a tooltip DPS reading remains usable when weapon speed is unavailable")
+assert(text:find("Main hand.-%-1%.9 DPS.-Off hand.-%+5%.2 DPS"),
+  "clients that expose weapon DPS only on the tooltip should also show the two DPS changes")
+
+equipment[11], equipment[12] = "strongerRing", "weakerRing"
+text = tooltipFor("ring")
+assert(text:find("Arms %+25%%") and text:find("%+1 Strength") and not text:find("Off hand",1,true),
+  "the normal ring comparison uses the weaker ring")
+QuestRelayDB.settings.gearTooltips = false
+assert(tooltipFor(loot) == "")
+print("One-hand loot tooltips compare both equipped weapons for every spec")

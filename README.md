@@ -269,8 +269,14 @@ The compass fits the current step and centers the arrow and distance
 beside the objectives. In **Tools → Settings → Compass**, **Maximum width** sets how wide
 the panel can grow, and **Compass size** scales the whole panel. **Center panel
 on screen** keeps it horizontally centered at your chosen height. Turn this off
-to restore your manual horizontal placement. To import a Pawn scale, open
-**Tools → Settings → Gear weights** or type `/qr weights`.
+to restore your manual horizontal placement.
+
+When you dual-wield, hover a **One-Hand** weapon to compare it with each equipped
+weapon. The **Main hand** and **Off hand** rows show the percentage change in gear
+score for each spec. Enable **Show stat changes on item tooltips** in the Gear
+settings to see the individual stat gains and losses under each row. To import a
+Pawn scale, open **Tools → Settings → Gear weights** or type `/qr weights`.
+
 The gold outer ring marks your current world-map pin. When a guide has a terrain
 path, the compass points to the next turn and shows the distance to it. The
 world map shows your remaining walk in gold and upcoming walks in blue.
