@@ -86,6 +86,8 @@ import { ownedFarmTool } from "./questFarmTools";
 import { InvalidRouteError, QUEST_LOG_CAPACITY, validateRoute } from "./routeValidation";
 import { canAcquireItem, canBuyQuestItem, vendorPurchaseCopper, vendorPurchaseStanding, vendorPurchaseUnits, canDoUnmappedInstanceObjective, canFightNpc, canLootNpc, canPickChestLock, canPickPocket, combatNpcLevel, dungeonContainsArea, eligibleItemLocations, hasLootEvidence, isKillObjective, minimumFightLevel, objectiveFightLevel, questStarterObjective, type CombatMode } from "./combat";
 import { prerequisiteOrders } from "./reputationPrerequisites";
+import { advanceLocalPickups } from "./questPickups";
+import { prerequisiteTurnInsMet } from "./questOfferRelations";
 import { orderReputationQuests, type ReputationQuestStop } from "./reputationOrder";
 
 const MAX_STEPS = 6000;
@@ -1051,6 +1053,13 @@ function finishGuide(state: PlannerState, options: PlanOptions): Guide {
     failure = finishTravel(state);
   }
   if (failure) throw new InvalidRouteError(`Quest Relay rejected an invalid route. ${failure}`);
+  const earlyQuestPickups = !options.replay || options.replay.earlyQuestPickups === true;
+  if (earlyQuestPickups) {
+    const steps = advanceLocalPickups(dataset, request.character, state.index, state.steps);
+    if (steps !== state.steps && !validateRoute(dataset, request.character, state.index, steps, state.importedDeadlines, state.evaluatedAt)) {
+      state.steps = steps;
+    }
+  }
   addHammerfallReminder(state.dataset, state.steps);
   addArrivalRidingDirections(state.dataset, state.steps);
   const summary = summarize(state);
@@ -1063,6 +1072,7 @@ function finishGuide(state: PlannerState, options: PlanOptions): Guide {
     replayRecipe = { version: 1, dataVersion: dataset.meta.dataVersion, dataBuiltAt: dataset.meta.builtAt,
       terrain: Boolean(dataset.terrain), evaluatedAt: state.evaluatedAt, preferences: request.preferences,
       ...(state.compareZoneVisits && {compareZoneVisits: true}),
+      ...(earlyQuestPickups && { earlyQuestPickups: true }),
       startingFlightPoint: request.startingFlightPoint, exactDungeonStops, reputationSeed: options.reputationSeed,
       preserveDeficits: options.preserveDeficits && [...options.preserveDeficits], actions: actions.reverse(), lockQuestOrder: state.lockQuestOrder };
   }
@@ -5032,14 +5042,7 @@ function conflictsWithLog(state: PlannerState, quest: Quest): boolean {
 function pickupPrerequisitesMet(state: PlannerState, quest: Quest): boolean {
   // The active log is direct evidence of acceptance even if the profile
   // lacks completion history for an earlier quest or an old quest ID.
-  if (state.inLog.has(quest.id)) return true;
-  if (!quest.preAll.every(id => state.done.has(id))) return false;
-  if (quest.preCount !== undefined) {
-    let count = 0;
-    for (const id of new Set(quest.preAny)) if (state.done.has(id)) count++;
-    return count >= quest.preCount;
-  }
-  return !quest.preAny.length || quest.preAny.some(id => state.done.has(id));
+  return state.inLog.has(quest.id) || prerequisiteTurnInsMet(quest, state.done);
 }
 
 function isQuestAvailable(state: PlannerState, quest: Quest, deferred = false, summoning = false): boolean {

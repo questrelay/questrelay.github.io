@@ -1,4 +1,12 @@
-import type { Dataset } from "./types";
+import type { Dataset, Quest } from "./types";
+
+export function prerequisiteTurnInsMet(quest: Quest, done: ReadonlySet<number>): boolean {
+  if (!quest.preAll.every(id => done.has(id))) return false;
+  if (quest.preCount === undefined) return !quest.preAny.length || quest.preAny.some(id => done.has(id));
+  let count = 0;
+  for (const id of new Set(quest.preAny)) if (done.has(id)) count++;
+  return count >= quest.preCount;
+}
 
 export function questOfferRelations(dataset: Dataset) {
   const exclusiveWith = new Map<number, Set<number>>();

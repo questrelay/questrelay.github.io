@@ -990,6 +990,8 @@ export interface RouteReplayRecipe {
   preferences: PlanPreferences;
   exactDungeonStops: boolean;
   compareZoneVisits?: boolean;
+  /** Reproduce earlier guides with their original pickup order when absent. */
+  earlyQuestPickups?: true;
   reputationSeed?: number;
   preserveDeficits?: [number, number][];
   lockQuestOrder?: true;

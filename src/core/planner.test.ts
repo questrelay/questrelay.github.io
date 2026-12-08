@@ -2851,6 +2851,47 @@ describe("anytime optimizer", () => {
 });
 
 describe("quest log", () => {
+  it("takes an independent quest before leaving a shared giver for a different camp", async () => {
+    const data = dataset();
+    const giver = npc(11548, 12, 50, 50, "Loh'atu");
+    const fieldQuest = (id: number, name: string, x: number) => quest({ id, name, level: 1, zone: 12,
+      start: giver, end: giver, objectives: [{ i: 1, type: "creature", target: id, name: "Target", amount: 2,
+        text: null, locations: [{ zone: 12, x, y: 50 }] }] });
+    const first = fieldQuest(5535, "Spiritual Unrest", 60);
+    first.xp = 700;
+    const second = fieldQuest(5536, "A Land Filled with Hatred", 78);
+    data.quests = [first, second];
+    data.questById = new Map(data.quests.map(q => [q.id, q]));
+    data.children.clear();
+    data.meta.xpTable = Array(61).fill(10000);
+    const route = (occupied: number) => planRoute(data, {
+      character: { ...character, zone: 12, x: 50, y: 50,
+        questLog: Array.from({ length: occupied }, (_, i) => ({ title: `Occupied ${i}` })) },
+      preferences: { ...preferences, targetLevel: 2 },
+    });
+    const orders = (guide: Guide) => guide.steps.filter(s => s.questId).map(s => [s.kind, s.questId]);
+    const together = await route(38);
+    expect(orders(together).slice(0, 2)).toEqual([["accept", first.id], ["accept", second.id]]);
+    expect(orders(together).filter(([kind]) => kind === "turnin")).toEqual([["turnin", first.id], ["turnin", second.id]]);
+    const request = { character: together.character, preferences: together.preferences };
+    expect((await planRoute(data, request, { replay: together.replayRecipe })).steps).toEqual(together.steps);
+    const legacy = await planRoute(data, request, { replay: { ...together.replayRecipe!, earlyQuestPickups: undefined } });
+    expect(orders(legacy).slice(0, 2)).toEqual([["accept", first.id], ["kill", first.id]]);
+    expect(together.steps.at(-1)?.time).toBe(legacy.steps.at(-1)?.time);
+    expect(orders(await route(39)).slice(0, 4)).toEqual([
+      ["accept", first.id], ["kill", first.id], ["turnin", first.id], ["accept", second.id],
+    ]);
+    second.preAny = [first.id];
+    expect(orders(await route(0)).slice(0, 4)).toEqual([
+      ["accept", first.id], ["kill", first.id], ["turnin", first.id], ["accept", second.id],
+    ]);
+    second.preAny = [];
+    second.timeLimit = 3600;
+    expect(orders(await route(0)).slice(0, 4)).toEqual([
+      ["accept", first.id], ["kill", first.id], ["turnin", first.id], ["accept", second.id],
+    ]);
+  });
+
   it("uses the last quest-log slot for one overlapping pickup at a time", async () => {
     const data = dataset();
     const first = data.quests[0];
