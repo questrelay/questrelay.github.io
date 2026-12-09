@@ -12,6 +12,7 @@ end
 time = os.time
 function GetTime() return 500 end
 function UnitName() return "Test warrior" end
+function GetRealmName() return "Forever" end
 function UnitLevel() return 53 end
 DEFAULT_CHAT_FRAME = { AddMessage = function() end }
 function QuestRelay:UpdateProfile() end
@@ -20,7 +21,7 @@ local run = {id="s81", kind="dungeon", title="Run " .. temple, zone=8, zoneName=
   rewards={{id=3373,name=essence}, {id=1445,name=temple}, {id=1446,name=prophet}},
   detail="3 quests: " .. essence .. ", " .. temple .. ", " .. prophet .. " · pick up inside: " .. essence}
 local handin = {id="s83", kind="turnin", title="Turn in: " .. temple, quest=1445, questName=temple}
-QuestRelayGuides = {Test={id="run", name="Test", steps={run,handin}}}
+QuestRelayGuides = {Test={id="run", name="Test", character={name="Test warrior",realm="Forever"}, steps={run,handin}}}
 QuestRelayActive = "Test"
 local fetishes, collapsed, hasHead = 9, false, true
 local function fetishRow()

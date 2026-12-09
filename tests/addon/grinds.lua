@@ -37,7 +37,9 @@ time = function() return 100 end
 GetTime = function() return now end
 GetRealmName = function() return "Realm" end
 UnitName = function(unit) return unit == "player" and player end
-UnitGUID = function(unit) return unit == "player" and ("Player-1-" .. player) or group[unit] end
+local ids = {Newby="Player-1-A1", Alt="Player-1-B2"}
+UnitGUID = function(unit) return unit == "player" and ids[player] or group[unit] end
+for _, id in pairs(ids) do QuestRelayDB.activeByCharacter[id] = QuestRelayActive end
 GetNumSubgroupMembers = function() return 1 end
 local function mob(id, spawn) return "Creature-0-1-0-1-" .. id .. "-" .. spawn end
 local function count(n, required)

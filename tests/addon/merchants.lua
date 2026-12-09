@@ -160,8 +160,9 @@ assert(repairs == 1 and #messages == 1 and messages[1]:match("Repairing"), "use 
 -- Merchant visits use the real selected guide and live progress. The player
 -- can also repair manually with Blizzard's own button during the same visit.
 time = os.time
+function UnitGUID(unit) if unit == "player" then return "Player-1-ABCD" end end
 local function useGuide(steps)
-  local guide = { name="Route costs", id="reserves", steps=steps }
+  local guide = { name="Route costs", id="reserves", character={playerGuid="Player-1-ABCD"}, steps=steps }
   QuestRelayGuides = { [guide.name] = guide }
   QuestRelayActive = guide.name
   local state = QuestRelay:State()
@@ -250,7 +251,7 @@ shopping.npc, shopping.shoppingItem = 123, {id=42,bagTarget=5}
 shopping.vendorPurchase = {npcId=123,itemId=42,bagTarget=5}
 useGuide({shopping})
 local merchant = 123
-UnitGUID = function(unit) return unit == "npc" and ("Creature-0-1-0-0-"..merchant.."-1") end
+UnitGUID = function(unit) return unit == "player" and "Player-1-ABCD" or unit == "npc" and ("Creature-0-1-0-0-"..merchant.."-1") end
 GetMerchantNumItems = function() return 1 end
 GetMerchantItemID = function() return 42 end
 local stock = {name="Cloth",price=25,stackCount=2,numAvailable=-1}

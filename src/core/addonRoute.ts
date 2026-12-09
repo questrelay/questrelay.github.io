@@ -1,4 +1,4 @@
-import { createProgress, defaultPreferences, emptyCharacter, makeId, STANDINGS } from "./guide";
+import { createProgress, defaultPreferences, emptyCharacter, isPlayerGuid, makeId, STANDINGS } from "./guide";
 import { isRecord, readGuideFile } from "./guideFile";
 import type { Guide, GuideProgress, GuideStep, GuideSummary, ZoneSummary } from "./types";
 
@@ -52,7 +52,9 @@ function recordPlayer(guide: Guide, progress: GuideProgress, player: unknown): v
   const name = player.name.trim();
   const realm = typeof player.realm === "string" ? player.realm.trim() : undefined;
   const planned = guide.character;
-  const different = name.toLowerCase() !== planned.name.trim().toLowerCase() ||
+  const different = isPlayerGuid(planned.playerGuid) && isPlayerGuid(player.playerGuid)
+    ? planned.playerGuid.toLowerCase() !== player.playerGuid.toLowerCase()
+    : name.toLowerCase() !== planned.name.trim().toLowerCase() ||
     (realm && planned.realm && realm.toLowerCase() !== planned.realm.trim().toLowerCase()) ||
     (whole(player.race, 1) && planned.race > 0 && player.race !== planned.race) ||
     (whole(player.class, 1) && planned.class > 0 && player.class !== planned.class);
@@ -70,6 +72,7 @@ function legacyGuide(route: AddonRoute, metadata: Record<string, unknown> | unde
   const character = emptyCharacter(whole(identity.race, 1) ? identity.race : 0, whole(identity.class, 1) ? identity.class : 0, route.startLevel);
   character.name = typeof identity.name === "string" && identity.name.trim() ? identity.name : "Unknown character";
   if (typeof identity.realm === "string" && identity.realm.trim()) character.realm = identity.realm;
+  if (isPlayerGuid(identity.playerGuid)) character.playerGuid = identity.playerGuid;
   const zones = new Map<number, ZoneSummary>(), quests = new Set<number>();
   const xpBreakdown: GuideSummary["xpBreakdown"] = {quests: 0, mobs: 0, exploration: 0, dungeons: 0};
   let reachedLevel = route.startLevel, totalXp = 0, dungeons = 0;

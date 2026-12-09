@@ -21,6 +21,13 @@ function route(): Guide {
   };
 }
 
+it("writes the character ID alongside a desktop guide even when Forever supplies no realm", () => {
+  const guide = route();
+  guide.character.realm = "";
+  guide.character.playerGuid = "Player-6801-00ABCDEF";
+  expect(guideToLua([guide], guide.id)).toContain('character = { name = "Rider", realm = "", playerGuid = "Player-6801-00ABCDEF" }');
+});
+
 it("retains elective training options and skill goals across both addon transports", () => {
   const guide = route();
   guide.preferences.routineClassTraining = true;
@@ -143,6 +150,11 @@ it("keeps the guide character's XP separate when another character plays the exp
     playedBy:{name:identity.name, realm:identity.realm, level:identity.level, xp:identity.xp}});
   const sameName = {...identity, name: "RIDER", realm:"lights forge", race:6, class:1};
   expect(readAddonRoute(withProgress(encodeGuideText(original,true), {completed:[],identity:sameName})).progress?.playedBy).toBeUndefined();
+  original.character.playerGuid = "Player-1-ABCD";
+  const namesake = {...sameName, playerGuid: "Player-1-EF01"};
+  const progress = {completed:[], identity:namesake};
+  expect(readAddonRoute(withProgress(encodeGuideText(original,true), progress)).progress?.playedBy?.level).toBe(53);
+  expect(readAddonRoute(withProgress(encodeGuideText(original), progress)).guide.character.playerGuid).toBe(namesake.playerGuid);
 });
 
 it("protects restored progress from older character syncs when the addon supplied a UTC capture time", () => {

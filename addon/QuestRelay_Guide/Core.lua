@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.75"
+QuestRelay.VERSION = "0.0.88"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -84,11 +84,11 @@ local function importLibrary(characterKey, create)
   return libraries[characterKey]
 end
 
-local function importedGuide(library, key)
-  return (library and library.guides[key]) or QuestRelayDB.imported[key]
+local function importedGuide(library, key, previousLibrary)
+  return (library and library.guides[key]) or (previousLibrary and previousLibrary.guides[key]) or QuestRelayDB.imported[key]
 end
 
-local function guideMatchesCharacter(guide, characterKey)
+local function matchesStoredName(guide, characterKey)
   local owner = guide and guide.character
   if not owner or not owner.name or owner.name == "" then return true end
   if not characterKey then return false end
@@ -120,7 +120,9 @@ function QuestRelay:InitDB()
   for characterKey, selection in pairs(QuestRelayDB.activeByCharacter) do
     local key = type(selection) == "string" and selection or (type(selection) == "table" and selection.imported and selection.key)
     local guide = key and QuestRelayDB.imported[key]
-    if guide and not guide.progressAssigned and QuestRelayDB.progress[guide.id or key] and guideMatchesCharacter(guide, characterKey) then
+    local library = importLibrary(characterKey)
+    if guide and not guide.progressAssigned and not (library and library.guides[key])
+        and QuestRelayDB.progress[guide.id or key] and matchesStoredName(guide, characterKey) then
       copyImportProgress(guide, importLibrary(characterKey, true))
       migrated[guide] = true
     end
@@ -152,8 +154,9 @@ function QuestRelay:GuideKeys()
       if not seen[name] then keys[#keys + 1], seen[name] = name, true end
     end
   end
-  local library = self:CharacterImports()
+  local library, previous = self:CharacterImports()
   add(library and library.guides)
+  add(previous and previous.guides)
   add(QuestRelayDB.imported)
   add(QuestRelayGuides)
   table.sort(keys)
@@ -167,17 +170,102 @@ function QuestRelay:CharacterKey()
   return name .. "-" .. realm
 end
 
+local function validPlayerGuid(guid)
+  return not (issecretvalue and issecretvalue(guid)) and type(guid) == "string" and guid:match("^Player%-%d+%-%x+$")
+end
+
+function QuestRelay:PlayerGuid()
+  if UnitGUID then return validPlayerGuid(UnitGUID("player")) end
+end
+
+function QuestRelay:GuidePlayerKey()
+  if UnitGUID then return self:PlayerGuid() end
+  local key = self:CharacterKey()
+  if key and key:sub(-1) ~= "-" then return key end
+end
+
 -- Forever can report an empty realm. Two characters on different realms can
 -- then share a name, so their observed taxi networks need the player GUID.
 function QuestRelay:FlightCharacterKey()
   local key = self:CharacterKey()
   if not key or key:sub(-1) ~= "-" then return key end
-  local guid = UnitGUID and UnitGUID("player")
-  if not (issecretvalue and issecretvalue(guid)) and type(guid) == "string" and guid:match("^Player%-%d+%-%x+$") then return guid end
+  return self:PlayerGuid()
 end
 
 function QuestRelay:CharacterImports(create)
-  return importLibrary(self:CharacterKey(), create)
+  local key, oldKey = self:GuidePlayerKey(), self:CharacterKey()
+  if not key then return end
+  local previous = oldKey ~= key and importLibrary(oldKey)
+  return importLibrary(key, create), previous
+end
+
+-- Locate a direct property of a JSON object. Older desktop guides keep the
+-- player GUID inside a large snapshot. Skip strings and nested objects so a
+-- taxi observation or another character in the replay cannot supply the ID.
+local function jsonField(json, object, field)
+  if not object or json:sub(object, object) ~= "{" then return end
+  local cursor, depth = object + 1, 1
+  while depth > 0 do
+    local pos = json:find('[{}%[%]"]', cursor)
+    if not pos then return end
+    local token = json:sub(pos, pos)
+    if token == '"' then
+      local last = json:find('[\\"]', pos + 1)
+      while last and json:sub(last, last) == "\\" do last = json:find('[\\"]', last + 2) end
+      if not last then return end
+      if depth == 1 and last - pos == #field + 1 and json:sub(pos + 1, last - 1) == field then
+        local value = json:match("^%s*:%s*()", last + 1)
+        if value then return value end
+      end
+      cursor = last + 1
+    else
+      depth = depth + ((token == "{" or token == "[") and 1 or -1)
+      cursor = pos + 1
+    end
+  end
+end
+
+local cachedOwners = setmetatable({}, {__mode = "k"})
+local function snapshotGuid(guide)
+  local snapshot = guide.plannerSnapshot
+  if type(snapshot) ~= "string" then return end
+  if cachedOwners[guide] ~= nil then return cachedOwners[guide] or nil end
+  local object = snapshot:match("^%s*(){")
+  -- Only pre-upgrade imports need to open the planner's compressed metadata.
+  if not object and snapshot:sub(1, 5) == "QRZ2:" then
+    local encoded = snapshot:match("%.([%w()]+)$")
+    local lib = encoded and LibStub and LibStub("LibDeflate", true)
+    local packed = lib and lib:DecodeForPrint(encoded)
+    snapshot = packed and lib:DecompressDeflate(packed) or ""
+    object = snapshot:match("^%s*%[%s*1%s*,%s*(){")
+  end
+  local character = jsonField(snapshot, object, "character")
+  local value = jsonField(snapshot, character, "playerGuid")
+  local guid = value and snapshot:match('^"(Player%-%d+%-%x+)"', value)
+  cachedOwners[guide] = guid or false
+  return guid
+end
+
+-- true = identified owner, false = another character, nil = manual choice needed.
+local function guideOwnership(guide, playerKey, nameKey)
+  local owner = guide.character
+  local guid = validPlayerGuid(owner and owner.playerGuid) or snapshotGuid(guide)
+  if guid then return guid:lower() == playerKey:lower() end
+  if not owner or not owner.name or owner.name == "" then return nil end
+  if not matchesStoredName(guide, nameKey) then return false end
+  if owner.realm and owner.realm ~= "" then return true end
+end
+
+-- Move a pre-GUID personal import and its marks together. A blank realm and
+-- shared first name are insufficient to do this without an owner or /qr use.
+local function adoptImport(previous, library, guide)
+  local name, key = guide.name, guide.id or guide.name
+  if previous and previous.guides[name] == guide and not library.guides[name] then
+    library.guides[name], previous.guides[name] = guide, nil
+    if previous.progress[key] then
+      library.progress[key], previous.progress[key] = previous.progress[key], nil
+    end
+  end
 end
 
 function QuestRelay:GuideCharacterKey(guide)
@@ -187,14 +275,30 @@ function QuestRelay:GuideCharacterKey(guide)
 end
 
 function QuestRelay:GuideMatchesPlayer(guide)
-  return guideMatchesCharacter(guide, self:CharacterKey())
+  local key = self:GuidePlayerKey()
+  if not key or not guide then return false end
+  local library, previous = self:CharacterImports()
+  local nameKey = self:CharacterKey()
+  if (library and library.guides[guide.name] == guide) or (previous and nameKey:sub(-1) ~= "-" and previous.guides[guide.name] == guide) then
+    return true, true
+  end
+  local owner = guideOwnership(guide, key, nameKey)
+  return owner ~= false, owner == true
+end
+
+function QuestRelay:PersonalCopyOfActiveImport(guide, library)
+  self:State()
+  local copy = {}
+  copyDefaults(copy, guide)
+  library.guides[guide.name] = copy
+  return copy
 end
 
 -- Commands show the display name. Add a qualifier only when another guide
 -- has the same name; reserve real names before assigning any such labels.
 function QuestRelay:GuideChoices()
   local choices, counts, reserved = {}, {}, {}
-  local library = self:CharacterImports()
+  local library, previous = self:CharacterImports()
   local function add(key, guide, imported)
     if not guide then return end
     local name = guide.name or key
@@ -203,7 +307,7 @@ function QuestRelay:GuideChoices()
     choices[#choices + 1] = {key=key, name=name, guide=guide, imported=imported}
   end
   for _, key in ipairs(self:GuideKeys()) do
-    add(key, importedGuide(library, key), true)
+    add(key, importedGuide(library, key, previous), true)
     add(key, QuestRelayGuides and QuestRelayGuides[key], false)
   end
   for _, entry in ipairs(choices) do
@@ -371,16 +475,29 @@ end
 
 function QuestRelay:GetGuide()
   if not QuestRelayDB then return nil end
-  local playerKey = self:CharacterKey()
+  local playerKey, nameKey = self:GuidePlayerKey(), self:CharacterKey()
+  if not playerKey then return nil end
   local library = importLibrary(playerKey)
+  local previous = nameKey ~= playerKey and importLibrary(nameKey)
+  local namedRealm = nameKey and nameKey:sub(-1) ~= "-"
 
   local written = QuestRelayGuides or {}
-  local function prepare(guide, imported)
-    if not guide or not guideMatchesCharacter(guide, playerKey) then return nil end
+  local function prepare(guide, imported, explicit)
+    if not guide then return end
+    local personal = imported and ((library and library.guides[guide.name] == guide)
+      or (namedRealm and previous and previous.guides[guide.name] == guide))
+    if not personal then
+      local owner = guideOwnership(guide, playerKey, nameKey)
+      if owner == false or (not owner and not explicit) then return end
+    end
+    if imported and previous and previous.guides[guide.name] == guide then
+      library = library or importLibrary(playerKey, true)
+      adoptImport(previous, library, guide)
+    end
     repairLootWaypoints(guide)
     if imported then
       local disk = written[guide.name]
-      if disk and disk.name == guide.name and guideMatchesCharacter(disk, playerKey) then
+      if disk and disk.name == guide.name and guideOwnership(disk, playerKey, nameKey) ~= false then
         repairLootWaypoints(disk)
         inheritRouteData(guide, disk)
       else
@@ -388,7 +505,7 @@ function QuestRelay:GetGuide()
         if aliases then
           for _, alias in ipairs(aliases) do
             disk = written[alias]
-            if disk and guideMatchesCharacter(disk, playerKey) then
+            if disk and guideOwnership(disk, playerKey, nameKey) ~= false then
               repairLootWaypoints(disk)
               if inheritRouteData(guide, disk) then break end
             end
@@ -398,69 +515,66 @@ function QuestRelay:GetGuide()
     end
     return guide
   end
-  local function legacy(key)
-    if key then return prepare(importedGuide(library, key), true) or prepare(written[key]) end
-  end
-
   -- A manual /qr use choice wins for this character.
-  local manual = playerKey and QuestRelayDB.activeByCharacter[playerKey]
+  local selections = QuestRelayDB.activeByCharacter
+  local manual = selections[playerKey]
+  local explicit = manual ~= nil
+  if not manual and nameKey and nameKey ~= playerKey then
+    manual = selections[nameKey]
+    explicit = namedRealm
+  end
   local guide
   if type(manual) == "table" then
     if manual.imported then
-      guide = prepare(importedGuide(library, manual.key), true)
+      guide = prepare(importedGuide(library, manual.key, previous), true, explicit)
     else
       local disk = written[manual.key]
       if manual.libraryId and (not disk or disk.libraryId ~= manual.libraryId) then
         disk = nil
         for key, entry in pairs(written) do
-          if entry.libraryId == manual.libraryId then disk, manual.key = entry, key; break end
+          if entry.libraryId == manual.libraryId then
+            disk, manual = entry, {key=key, libraryId=entry.libraryId}
+            break
+          end
         end
       end
-      guide = prepare(disk)
+      guide = prepare(disk, false, explicit)
     end
   elseif manual then
     local oldWritten = written[manual]
-    guide = prepare(importedGuide(library, manual), true)
-      or (oldWritten and (not oldWritten.libraryId or oldWritten.name == manual) and prepare(oldWritten))
+    guide = prepare(importedGuide(library, manual, previous), true, explicit)
+      or (oldWritten and (not oldWritten.libraryId or oldWritten.name == manual) and prepare(oldWritten, false, explicit))
     if not guide then
       -- An older selection stored a title; a desktop write can turn that
       -- title into several entries. Resolve it for this character.
       local current = written[QuestRelayActive]
-      if current and current.name == manual then guide = prepare(current) end
+      if current and current.name == manual then guide = prepare(current, false, explicit) end
       if not guide then
         for _, key in ipairs(self:GuideKeys()) do
           local candidate = written[key]
-          if candidate and candidate.name == manual then guide = prepare(candidate); if guide then break end end
+          if candidate and candidate.name == manual then guide = prepare(candidate, false, explicit); if guide then break end end
         end
       end
     end
-    if guide and guide.libraryId then
-      QuestRelayDB.activeByCharacter[playerKey] = { key=manual, libraryId=guide.libraryId }
-    end
+    if guide and guide.libraryId then manual = { key=manual, libraryId=guide.libraryId } end
   end
-  if guide then return guide end
+  if guide then
+    selections[playerKey] = manual
+    return guide
+  end
 
   -- Then the app's active guide, when it belongs to this character.
   local active = written[QuestRelayActive]
-  if active and active.libraryId then guide = prepare(active) else guide = legacy(QuestRelayActive) end
+  if active and active.libraryId then guide = prepare(active)
+  elseif QuestRelayActive then guide = prepare(importedGuide(library, QuestRelayActive, previous), true) or prepare(active) end
   if guide then return guide end
 
   -- Otherwise pick the guide written for this character.
   local keys = self:GuideKeys()
   for _, name in ipairs(keys) do
-    local imported, desktop = importedGuide(library, name), written[name]
-    if self:GuideCharacterKey(imported) and prepare(imported, true) then return imported end
-    if self:GuideCharacterKey(desktop) and prepare(desktop) then return desktop end
+    guide = prepare(importedGuide(library, name, previous), true) or prepare(written[name])
+    if guide then return guide end
   end
-
-  -- Finally, a guide without character data (older imports) stays usable everywhere.
-  for _, name in ipairs(keys) do
-    local candidate = legacy(name)
-    if candidate and self:GuideCharacterKey(candidate) == nil then
-      return candidate
-    end
-  end
-  return nil
 end
 
 function QuestRelay:GuideKey(guide)
@@ -474,16 +588,25 @@ function QuestRelay:State()
   local key = self:GuideKey(guide)
   if not key then return nil end
   local records = QuestRelayDB.progress
-  local library = self:CharacterImports()
+  local library, previous = self:CharacterImports(true)
   local legacy = QuestRelayDB.imported and QuestRelayDB.imported[guide.name] == guide
-  if legacy then library = library or self:CharacterImports(true) end
   if library and (legacy or library.guides[guide.name] == guide) then
     records = library.progress
+    if legacy and previous and previous.progress[key] and not records[key] then
+      records[key], previous.progress[key] = previous.progress[key], nil
+    end
     -- Unselected legacy imports have no recorded owner. Preserve the
     -- old position for the first character who actually follows one.
     if legacy and not guide.progressAssigned then
       copyImportProgress(guide, library)
       guide.progressAssigned = true
+    end
+  elseif library then
+    library.desktopProgress = library.desktopProgress or {}
+    records = library.desktopProgress
+    local old = QuestRelayDB.progress[key]
+    if old and not records[key] and not QuestRelayDB.imported[key] then
+      records[key], QuestRelayDB.progress[key] = old, nil
     end
   end
   local progress = records[key]

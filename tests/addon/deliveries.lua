@@ -31,6 +31,8 @@ local heading = {id="intro",kind="reputation",quest=0,title="Level 60 reputation
   detail="41,900 / 42,000 reputation."}
 local guide = {id="donations",name="Stormwind donations",steps={heading,first,{id="later",kind="travel"},nextVisit}}
 QuestRelayGuides, QuestRelayActive = {[guide.name]=guide},guide.name
+QuestRelayDB.activeByCharacter["Donor-Realm"] = guide.name
+QuestRelayDB.activeByCharacter["Alt-Realm"] = guide.name
 local function count(step, have, needed)
   local progress, target = QuestRelay:DeliveryProgress(step)
   assert(progress == have and target == needed, tostring(progress).."/"..tostring(target))

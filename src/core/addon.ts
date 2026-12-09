@@ -3,7 +3,7 @@ import { version as appVersion } from "../../package.json";
 import { deflateSync, Inflate, inflateSync, strToU8 } from "fflate";
 import type { CharacterProfile, Dataset, Guide, GuideProgress, GuideStep, QuestLogEntry } from "./types";
 import { STEP_KINDS } from "./types";
-import { makeId, sanitizeProfile, stepTravelDetail } from "./guide";
+import { isPlayerGuid, makeId, sanitizeProfile, stepTravelDetail } from "./guide";
 import { decodeBundleItems } from "./questBundleItems";
 import { checkedWalkPath } from "./addonWalks";
 import { checkedFarmInfo } from "./addonFarms";
@@ -563,7 +563,9 @@ export function guideToLua(guides: Guide[], activeId: string | null, progress?: 
     lines.push(`    libraryId = ${luaString(guide.id)},`);
     lines.push(`    id = ${luaString(guide.routeRevision ? guide.id + "/" + guide.routeRevision : guide.id)},`);
     lines.push("    stepDataVersion = 1,");
-    lines.push(`    character = { name = ${luaString(guide.character.name)}, realm = ${luaString(guide.character.realm ?? "")} },`);
+    const playerGuid = guide.character.playerGuid;
+    const ownerId = isPlayerGuid(playerGuid) ? `, playerGuid = ${luaString(playerGuid)}` : "";
+    lines.push(`    character = { name = ${luaString(guide.character.name)}, realm = ${luaString(guide.character.realm ?? "")}${ownerId} },`);
     lines.push(`    startLevel = ${luaNumber(guide.summary.startLevel)},`);
     lines.push(`    targetLevel = ${luaNumber(guide.summary.targetLevel)},`);
     const resume = guide.editedCopy && progress?.[guide.id]?.currentStepId;
@@ -633,7 +635,7 @@ export const DATA_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
 Guides.lua
 `;
 
-export const GUIDE_ADDON_VERSION = "0.0.87";
+export const GUIDE_ADDON_VERSION = "0.0.88";
 
 export const GUIDE_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
 ## Title: Quest Relay Guide

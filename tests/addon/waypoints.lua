@@ -6,6 +6,7 @@ dofile("addon/QuestRelay_Guide/Commands.lua")
 assert(SLASH_QUESTRELAY1 == "/qr" and SLASH_QUESTRELAY2 == "/questrelay")
 assert(SLASH_QUESTRELAY3 == nil, "Only the two Quest Relay commands should be registered")
 time = os.time
+function UnitGUID(unit) if unit == "player" then return "Player-1-ABCD" end end
 QuestRelay:InitDB()
 function QuestRelay:Print() end
 function QuestRelay:RefreshAll() end
@@ -22,7 +23,7 @@ local header = "QR1~Test~1~60\n"
 local row = "s1~travel~1~Badlands~~~0~~Go to Badlands~"
 for pass = 1, 2 do
   assert(QuestRelay:ImportGuideString(header .. row))
-  local guide = QuestRelayDB.imported.Test
+  local guide = QuestRelay:GetGuide()
   local step = guide.steps[1]
   assert(step.x == nil and step.y == nil, "Missing waypoint became a fabricated destination")
   assert(QuestRelay:StepPositionOnMap(step, 1) == nil)
@@ -33,7 +34,7 @@ end
 
 local escortRow = "e1~explore~33~Stranglethorn Vale~~~97331~Zimmix's Great Escape~Escort Zimmix Sputterspark to safety~~0~0~0~0~~0~97331:1:Escort Zimmix Sputterspark to safety"
 assert(QuestRelay:ImportGuideString(header .. escortRow))
-local escort = QuestRelayDB.imported.Test.steps[1]
+local escort = QuestRelay:GetGuide().steps[1]
 assert(escort.objectives[1].quest == 97331 and escort.objectives[1].index == 1)
 assert(escort.x == nil and escort.y == nil and QuestRelay:BearingTo(escort) == nil)
 assert(QuestRelay:StepPositionOnMap(escort, 1) == nil and not QuestRelay:SetWaypoint(escort) and added == 0,
@@ -177,7 +178,7 @@ TomTom=nil
 QuestRelay.MapForZone=nativeMapForZone
 QuestRelay.mapIndex={Feralas=QuestRelay.ZoneMaps[357]}
 assert(QuestRelay:ImportGuideString("QR1~Old route~1~60\ns1~turnin~~Feralas~76.18~43.83~4120~The Strength of Corruption~Turn in: The Strength of Corruption~To Talo Thornhoof"))
-local handin=QuestRelayDB.imported["Old route"].steps[1]
+local handin=QuestRelay:GetGuide().steps[1]
 assert(handin.zone==0 and handin.zoneName=="Feralas")
 assert(not QuestRelay:SetWaypoint(handin) and native==other, "name-only outdoor steps must respect the instance boundary")
 local _,_,_,why=QuestRelay:BearingTo(handin)

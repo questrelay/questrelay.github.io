@@ -23,6 +23,8 @@ local function fire(event, ...)
 end
 
 time = os.time
+function UnitName() return "Traveler" end
+function GetRealmName() return "Forever" end
 QuestRelay:InitDB()
 QuestRelay.Frame = CreateFrame("Frame")
 function QuestRelay:Print() end
@@ -91,7 +93,7 @@ QuestRelay.Ticker:RunScript("OnUpdate", 1)
 assert(not QuestRelay:IsDone("flight"), "standing at the boarding point must leave the flight pending")
 
 -- A guide stuck on the old version must recover after an addon reload at the inn.
-QuestRelayDB.progress["Booty Bay route"] = nil
+QuestRelay:CharacterImports().progress["Booty Bay route"] = nil
 assert(QuestRelay:ImportGuideString(guide))
 place, x, y = "", nil, nil
 fire("PLAYER_ENTERING_WORLD")
@@ -101,7 +103,7 @@ QuestRelay.Ticker:RunScript("OnUpdate", 1)
 assert(QuestRelay:IsDone("return") and QuestRelay:CurrentStep().id == "bind",
   "once position is available the existing hearth step should recover without another cast")
 
-QuestRelayDB.progress["Booty Bay route"] = nil
+QuestRelay:CharacterImports().progress["Booty Bay route"] = nil
 assert(QuestRelay:ImportGuideString(guide))
 region, place, x, y = "Badlands", "Booty Bay", nil, nil
 fire("ZONE_CHANGED_NEW_AREA")
@@ -122,8 +124,6 @@ assert(not QuestRelay:IsDone("return"), "a zone-only destination still needs evi
 local savedBind = [[QR1~Confirm the inn~46~60
 s2117~hearth~33~Stranglethorn Vale~27.04~77.31~0~~Set hearthstone: Booty Bay~Bind at the inn in Stranglethorn Vale, then return to the route
 s775~fly~33~Stranglethorn Vale~26.82~77~0~~Fly to Thorium Point~From Booty Bay via Kargath · about 8 min~0~~75]]
-function UnitName() return "Traveler" end
-function GetRealmName() return "Forever" end
 local function open(label)
   assert(QuestRelay:ImportGuideString(savedBind:gsub("Confirm the inn",label)))
   assert(QuestRelay:CurrentStep().id=="s2117")

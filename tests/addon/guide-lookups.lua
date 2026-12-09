@@ -75,6 +75,7 @@ assert(qr:Progress() == 1 and qr:CurrentStep() == steps[1])
 -- and legacy clipboard imports. Legacy numeric IDs retain their original type.
 local replacement = { name = guide.name, steps = { { id = 3 }, { id = 2 }, { id = 2 } } }
 QuestRelayDB.imported[guide.name] = replacement
+QuestRelayDB.activeByCharacter[qr:GuidePlayerKey()] = guide.name
 assert(qr:StepById(2) == replacement.steps[2] and qr:StepById("2") == nil)
 assert(qr:State() ~= state and qr:FirstUndone() == replacement.steps[1])
 replacement.steps = { { id = 2 }, { id = 1 }, { id = 3 } }

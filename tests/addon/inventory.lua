@@ -260,6 +260,7 @@ do
   oldShared.detail = "For The Sleeper Has Awakened and Mist"
   QuestRelayGuides = {escort={name="escort",steps={shared,oldShared,accept,escort,trip,handin}}}
   QuestRelayActive = "escort"
+  QuestRelayDB.activeByCharacter[QuestRelay:GuidePlayerKey()] = QuestRelayActive
   local state = QuestRelay:State()
   state.done = {shared=true,["old-shared"]=true,accept=true,escort=true,journey=true}
   state.current = handin.id

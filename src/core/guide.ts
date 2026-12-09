@@ -672,6 +672,10 @@ function sanitizeItemCounts(values?: Record<number, number>): Record<number, num
     /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) && Number.isSafeInteger(count) && count > 0));
 }
 
+export function isPlayerGuid(value: unknown): value is string {
+  return typeof value === "string" && /^Player-\d+-[0-9a-f]+$/i.test(value);
+}
+
 export function sanitizeProfile(profile: Partial<CharacterProfile>, dataset: Dataset): CharacterProfile {
   const taxiMenu = verifiedTaxiMenu(dataset, profile);
   const flierRank = profile.frequentFlierRank ?? taxiMenu?.flierRank;
@@ -681,7 +685,7 @@ export function sanitizeProfile(profile: Partial<CharacterProfile>, dataset: Dat
   return {
     name: profile.name?.trim() || "Imported character",
     realm: profile.realm,
-    playerGuid: typeof profile.playerGuid === "string" && /^Player-\d+-[0-9a-f]+$/i.test(profile.playerGuid) ? profile.playerGuid : undefined,
+    playerGuid: isPlayerGuid(profile.playerGuid) ? profile.playerGuid : undefined,
     race,
     class: cls,
     level,

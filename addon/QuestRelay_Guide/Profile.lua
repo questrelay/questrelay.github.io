@@ -74,6 +74,8 @@ function QuestRelay:GuideExportProgress(guide)
   local level = UnitLevel and UnitLevel("player")
   if name and race and race > 0 and class and class > 0 and level and level > 0 then
     local identity = { '"name":' .. jsonString(name), '"race":' .. race, '"class":' .. class, '"level":' .. level }
+    local guid = self:PlayerGuid()
+    if guid then identity[#identity + 1] = '"playerGuid":' .. jsonString(guid) end
     local realm = GetRealmName and GetRealmName()
     local xp = UnitXP and UnitXP("player")
     if realm then identity[#identity + 1] = '"realm":' .. jsonString(realm) end

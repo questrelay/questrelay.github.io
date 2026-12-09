@@ -10,6 +10,8 @@ end
 dofile("addon/QuestRelay_Guide/Automation.lua")
 CreateFrame = create
 QuestRelay:InitDB()
+local playerGuid = "Player-1-ABCD"
+function UnitGUID(unit) if unit == "player" then return playerGuid end end
 QuestRelay.Frame = CreateFrame("Frame")
 local id, guideQuest, holdings, money, standing, shift = 4449, 100, {}, 0, {}, false
 local accept, selected = 0, 0
@@ -62,6 +64,7 @@ do
   local route = {name="Westbrook",id="westbrook",steps=steps}
   time = os.time
   QuestRelayGuides, QuestRelayActive = {[route.name]=route}, route.name
+  QuestRelayDB.activeByCharacter[playerGuid] = route.name
   id=11; holdings[782]=8
   allowed(false)
   guideQuest=11; allowed(false); guideQuest=100 -- browsing ahead still leaves the real introduction open
@@ -145,7 +148,7 @@ do
     "inferred ordering keeps its existing automatic guard without adding a manual warning")
   local originalStep, originalPrint, originalGuid = QuestRelay.CurrentStep, QuestRelay.Print, UnitGUID
   local notices, raw = {}, "Creature-0-1-2-3-1374-000001"
-  UnitGUID = function(unit) return unit == "npc" and raw end
+  UnitGUID = function(unit) return unit == "player" and playerGuid or unit == "npc" and raw end
   function QuestRelay:Print(message) notices[#notices+1] = message end
   local earlier={id="early",kind="turnin",quest=315,questName="The Perfect Stout",npc=1374}
   local lead={id="lead",kind="accept",quest=415,questName="Rejold's New Brew",npc=1378}
@@ -153,6 +156,7 @@ do
   local offer={id="later",kind="accept",quest=413,questName="Shimmer Stout",npc=1374}
   local route={name="Early offer",id="early-offer",steps={earlier,lead,handin,offer}}
   QuestRelayGuides, QuestRelayActive = {[route.name]=route},route.name
+  QuestRelayDB.activeByCharacter[playerGuid] = route.name
   local current=earlier
   function QuestRelay:CurrentStep() return current end
   id=offer.quest
@@ -194,8 +198,8 @@ do
   assert(#notices==0,"an unidentified quest page must not display a reminder")
   GetQuestID=getID
   local npcGUID=UnitGUID
-  UnitGUID=function() return secret end;detail()
-  UnitGUID=function() error("npc unavailable") end;detail()
+  UnitGUID=function(unit) return unit == "player" and playerGuid or secret end;detail()
+  UnitGUID=function(unit) if unit == "player" then return playerGuid end; error("npc unavailable") end;detail()
   assert(#notices==0,"an unidentified NPC must not display a reminder")
   UnitGUID=npcGUID
   local inaccessible = setmetatable({}, {__index=function() error("restricted offer field") end})

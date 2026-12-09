@@ -176,42 +176,43 @@ assert(#focused == 0 and #other == 0 and #entries == 0)
 
 time = function() return 0 end
 QuestRelay.Print = function() end
+function UnitGUID(unit) if unit == "player" then return "Player-1-ABCD" end end
 QuestRelay:InitDB()
 local row = "s1~collect~3~Badlands~20~10~1~Quest~Collect~For Quest~0~0~0~0~~0"
 local header = "QR1~Objective test~1~60\n"
 local countedHeader = "QR1~Objective test~1~60~1\n"
 assert(QuestRelay:ImportGuideString(header .. row .. "~1:2,2:1:Fang%2c 100%25"))
-local imported = QuestRelayDB.imported["Objective test"]
+local imported = QuestRelay:GetGuide()
 assert(imported.steps[1].objectives[2].quest == 2)
 assert(imported.steps[1].objectives[2].name == "Fang, 100%")
 assert(QuestRelay:EncodeGuideText(imported):match("~1:2,2:1:Fang%%2c 100%%25$"))
 assert(QuestRelay:ImportGuideString(header .. row))
-assert(not QuestRelayDB.imported["Objective test"].steps[1].objectives)
-assert(not QuestRelayDB.imported["Objective test"].steps[1].level)
+assert(not QuestRelay:GetGuide().steps[1].objectives)
+assert(not QuestRelay:GetGuide().steps[1].level)
 assert(QuestRelay:ImportGuideString(header .. row .. "~~56~54"))
-imported = QuestRelayDB.imported["Objective test"]
+imported = QuestRelay:GetGuide()
 assert(imported.steps[1].level == 56 and imported.steps[1].minCombatLevel == 54)
 assert(QuestRelay:EncodeGuideText(imported):match("~~56~54$"))
 assert(QuestRelay:ImportGuideString(header .. row .. "~~~~4389:4:3"))
-imported = QuestRelayDB.imported["Objective test"]
+imported = QuestRelay:GetGuide()
 local shopping = imported.steps[1].shoppingItem
 assert(shopping and shopping.id == 4389 and shopping.bagTarget == 4 and shopping.quantity == 3)
 assert(QuestRelay:EncodeGuideText(imported):match("~~~~4389:4:3$"))
 shopping.perObjectiveCredit = 2
 local exchange = QuestRelay:EncodeGuideText(imported)
 assert(QuestRelay:ImportGuideString(exchange))
-assert(QuestRelayDB.imported["Objective test"].steps[1].shoppingItem.perObjectiveCredit == 2)
+assert(QuestRelay:GetGuide().steps[1].shoppingItem.perObjectiveCredit == 2)
 local grind = "s2~reputation~33~Stranglethorn Vale~32~60~0~~Grind 660 Foreman Cozzle~~0~0~0~4723~Foreman Cozzle~0"
 assert(QuestRelay:ImportGuideString(header .. grind .. "~~~~~660"))
-imported = QuestRelayDB.imported["Objective test"]
+imported = QuestRelay:GetGuide()
 local target = imported.steps[1]
 assert(target.killTarget == 660 and target.npc == 4723 and target.npcName == "Foreman Cozzle")
 assert(QuestRelay:EncodeGuideText(imported):match("~~~~~660$"))
 assert(QuestRelay:ImportGuideString(header .. grind))
-assert(QuestRelayDB.imported["Objective test"].steps[1].killTarget == nil)
+assert(QuestRelay:GetGuide().steps[1].killTarget == nil)
 local camp = "s3~reputation~33~Stranglethorn Vale~42~18~0~~Farm the camp~~0~0~0~0~~0~~~~~~4723:1:Foreman Cozzle,674:5:Miner%2c 100%25"
 assert(QuestRelay:ImportGuideString(header .. camp))
-imported = QuestRelayDB.imported["Objective test"]
+imported = QuestRelay:GetGuide()
 local mobs = imported.steps[1].killTargets
 assert(mobs and #mobs == 2 and mobs[1].npc == 4723 and mobs[2].name == "Miner, 100%" and mobs[2].count == 5)
 assert(QuestRelay:EncodeGuideText(imported) == countedHeader .. camp)
@@ -219,20 +220,20 @@ assert(not imported.steps[1].reputationTarget and not imported.steps[1].killGrou
 for _, points in ipairs({7245, -750, 0}) do
   local tracked = camp .. "~21:" .. points .. ":Booty Bay%3a 100%25%2c A%7eB"
   assert(QuestRelay:ImportGuideString(header .. tracked))
-  imported = QuestRelayDB.imported["Objective test"]
+  imported = QuestRelay:GetGuide()
   local rep = imported.steps[1].reputationTarget
   assert(rep and rep.faction == 21 and rep.points == points and rep.name == "Booty Bay: 100%, A~B")
   assert(QuestRelay:EncodeGuideText(imported) == countedHeader .. tracked)
 end
 for _, invalid in ipairs({"21::Booty Bay", "0:10:Booty Bay", "21:42000.5:Booty Bay", "21:43000:Booty Bay"}) do
   assert(QuestRelay:ImportGuideString(header .. camp .. "~" .. invalid))
-  imported = QuestRelayDB.imported["Objective test"]
+  imported = QuestRelay:GetGuide()
   assert(not imported.steps[1].reputationTarget and #imported.steps[1].killTargets == 2)
 end
 local trackedCamp = countedHeader .. camp .. "~21:7245:Booty Bay%3a 100%25"
 local groupedCamp = trackedCamp .. "~12:4723:4724,2.5:674:675"
 assert(QuestRelay:ImportGuideString(groupedCamp))
-imported = QuestRelayDB.imported["Objective test"]
+imported = QuestRelay:GetGuide()
 local groups = imported.steps[1].killGroups
 assert(groups and #groups == 2, "shared guides preserve the farm reward groups")
 assert(groups[1].repPerKill == 12 and groups[1].npcs[2] == 4724)
@@ -241,35 +242,35 @@ assert(QuestRelay:EncodeGuideText(imported) == groupedCamp)
 LibDeflate = dofile("addon/QuestRelay_Guide/Libs/LibDeflate/LibDeflate.lua")
 local packed = QuestRelay:EncodeGuide()
 assert(packed:sub(1, 5) == "QRZ1:" and QuestRelay:ImportGuideString(packed))
-assert(QuestRelay:EncodeGuideText(QuestRelayDB.imported["Objective test"]) == groupedCamp)
+assert(QuestRelay:EncodeGuideText(QuestRelay:GetGuide()) == groupedCamp)
 for _, invalid in ipairs({"0:1", "-2:1", "1e400:1", "0x10:1", "2.5:0", "2.5:9007199254740992",
     "2.5:1.5", "2.5:", "2.5:1:", "2.5:1,,12:2", "2.5:1:1", "2.5:1,12:1", "12:1,junk:2"}) do
   assert(QuestRelay:ImportGuideString(trackedCamp .. "~" .. invalid))
-  imported = QuestRelayDB.imported["Objective test"]
+  imported = QuestRelay:GetGuide()
   assert(not imported.steps[1].killGroups and QuestRelay:EncodeGuideText(imported) == trackedCamp,
     "malformed groups are discarded as a whole: " .. invalid)
 end
 imported.steps[1].killGroups = {{repPerKill = 2.5, npcs = {1, 2}}, {repPerKill = 12, npcs = {2}}}
 assert(QuestRelay:EncodeGuideText(imported) == trackedCamp, "overlapping group metadata must not be shared")
 assert(QuestRelay:ImportGuideString(trackedCamp .. "~1e-7:9007199254740991"))
-imported = QuestRelayDB.imported["Objective test"]
+imported = QuestRelay:GetGuide()
 assert(imported.steps[1].killGroups[1].repPerKill == 1e-7)
 assert(QuestRelay:ImportGuideString(QuestRelay:EncodeGuideText(imported)))
-assert(QuestRelayDB.imported["Objective test"].steps[1].killGroups[1].npcs[1] == 9007199254740991)
+assert(QuestRelay:GetGuide().steps[1].killGroups[1].npcs[1] == 9007199254740991)
 local legacyTitle = "Level 60 reputation: Orgrimmar → Exalted"
 local dungeonPrefix = header .. "d1~dungeon~3~Badlands~20~10~0~~Run Uldaman~" .. string.rep("~",18)
 local planned = "2418:2450:550:Power Stones%2c 100%25%3a Ready%7eset,2278:0:-1000:The Platinum Discs"
 assert(QuestRelay:ImportGuideString(dungeonPrefix .. planned))
-local run = QuestRelayDB.imported["Objective test"].steps[1]
+local run = QuestRelay:GetGuide().steps[1]
 assert(run.rewards and run.rewards[1].id == 2418 and run.rewards[1].name == "Power Stones, 100%: Ready~set"
   and run.rewards[1].xp == 2450 and run.rewards[1].money == 550 and run.rewards[2].money == -1000)
-assert(QuestRelay:EncodeGuideText(QuestRelayDB.imported["Objective test"]):match("([^~]+)$") == planned)
+assert(QuestRelay:EncodeGuideText(QuestRelay:GetGuide()):match("([^~]+)$") == planned)
 assert(QuestRelay:ImportGuideString(QuestRelay:EncodeGuide()))
-assert(QuestRelayDB.imported["Objective test"].steps[1].rewards[2].id == 2278)
+assert(QuestRelay:GetGuide().steps[1].rewards[2].id == 2278)
 for _,invalid in ipairs({"", "0:4:3:Title", "1:-2:0:Title", "1:0:garbage:Title", "1:0:0:",
   "1:0:0:Title,1:0:0:Other", "9007199254740992:0:0:Overflow", "1:0:0:One,broken"}) do
   assert(QuestRelay:ImportGuideString(dungeonPrefix .. invalid))
-  run = QuestRelayDB.imported["Objective test"].steps[1]
+  run = QuestRelay:GetGuide().steps[1]
   assert(not run.rewards and run.title == "Run Uldaman")
 end
 local milestone = row:gsub("collect", "reputation"):gsub("~Collect~", "~" .. legacyTitle .. "~")
@@ -330,6 +331,7 @@ do
     } }
   end
   QuestRelayActive = "Desktop route"
+  QuestRelayDB.activeByCharacter[QuestRelay:GuidePlayerKey()] = QuestRelayActive
   QuestRelayGuides = { [QuestRelayActive] = written("original", true, false) }
   assert(QuestRelay:CurrentStep().id == "s2", "writing desktop progress starts the guide at the first outstanding action")
   QuestRelay:MarkDone("s3", true)

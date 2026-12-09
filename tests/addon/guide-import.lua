@@ -108,6 +108,77 @@ QuestRelayDB, QuestRelayGuides, QuestRelayActive = nil, {}, nil
 QuestRelay:InitDB()
 local herbs = "QR1~Gathering~10~20\ns1~collect~12~Elwynn Forest~40~50~0~~Collect Peacebloom~"
 local wolves = herbs:gsub("Collect Peacebloom", "Collect Wolf Meat")
+do
+  local oldDB, oldGuides, oldActive = QuestRelayDB, QuestRelayGuides, QuestRelayActive
+  local oldPlayer, oldRealm, oldGUID = player, realm, UnitGUID
+  local warrior, alt = "Player-6801-00ABCDEF", "Player-6801-00112233"
+  local guid = alt
+  player, realm = "Newby", ""
+  function UnitGUID(unit) if unit == "player" then return guid end end
+  local snapshot = '{"replay":{"character":{"playerGuid":"'..alt..'"}},"character":{"name":"Newby","realm":"","taxiMenu":{"playerGuid":"'..alt..'"},"playerGuid":"'..warrior..'"}}'
+  local disk={id="warrior/r1",libraryId="warrior",name="Warrior",character={name="Newby",realm=""},
+    plannerSnapshot=snapshot,steps={{id="s1"},{id="s2"}}}
+  local anonymous={name="Old route",steps={{id="old"}}}
+  QuestRelayDB={imported={["Old route"]=anonymous,Warrior={name="Warrior",steps={{id="other"}}}},
+    progress={["warrior/r1"]={current="s2",done={s1=true}}}}
+  QuestRelayGuides, QuestRelayActive = {Warrior=disk}, "Warrior"
+  QuestRelay:InitDB()
+  assert(QuestRelay:GetGuide()==nil, "a same-name Forever alt must not follow the warrior or an unassigned old import")
+  local firstMessage=#messages+1
+  QuestRelay:PrintGuideList()
+  for i=firstMessage,#messages do assert(not messages[i]:find("Newby-",1,true), "/qr list must hide the other character's desktop guide") end
+  QuestRelay:UseGuide("Warrior")
+  assert(not QuestRelay:GetGuide(), "another character's named desktop guide cannot be selected")
+  guid=warrior
+  assert(QuestRelay:GetGuide()==disk and QuestRelay:CurrentStep().id=="s2" and QuestRelay:IsDone("s1"),
+    "recover the original guide's owner and exact saved progress")
+  guid=nil
+  assert(not QuestRelay:GetGuide(), "wait for a stable identity during login")
+  guid=alt
+  assert(QuestRelay:ImportGuideString(herbs))
+  local altCopy=QuestRelay:GetGuide()
+  QuestRelay:MarkDone("s1",true)
+  guid=warrior
+  assert(QuestRelay:GetGuide()==disk and QuestRelay:ImportGuideString(wolves) and not QuestRelay:IsDone("s1"))
+  guid=alt
+  assert(QuestRelay:GetGuide()==altCopy and QuestRelay:IsDone("s1"), "namesakes retain separate clipboard guides and cursors")
+  guid=nil
+  assert(not QuestRelay:ImportGuideString(wolves), "an import before character identification must not become account-wide")
+
+  local template={name="Shared trip",id="same revision",steps={{id="a"},{id="b"}}}
+  QuestRelayGuides, QuestRelayActive = {trip=template}, "trip"
+  guid=alt
+  QuestRelay:UseGuide("Shared trip")
+  QuestRelay:MarkDone("a",true)
+  guid=warrior
+  QuestRelay:UseGuide("Shared trip")
+  assert(QuestRelay:GetGuide()==template and not QuestRelay:IsDone("a"), "explicitly sharing an unassigned desktop guide keeps separate marks")
+  guid=alt
+  assert(QuestRelay:IsDone("a"))
+
+  local lib=LibStub("LibDeflate")
+  local function pack(text) return lib:EncodeForPrint(lib:CompressDeflate(text)) end
+  local body=pack(herbs).."."..pack("[1,"..snapshot..",[],[]]")
+  local oldImport={name="Gathering",steps={{id="s1"},{id="s2"}},plannerSnapshot=string.format("QRZ2:%08x:%s",lib:Adler32(body),body)}
+  local oldMarks={done={s1=true},current="s2",grindKills={["Newby-"]={s1=3}}}
+  QuestRelayDB={importsByCharacter={["Newby-"]={guides={Gathering=oldImport}, progress={Gathering=oldMarks}}},
+    activeByCharacter={["Newby-"]={key="Gathering",imported=true}}}
+  QuestRelayGuides, QuestRelayActive = {}, nil
+  QuestRelay:InitDB()
+  assert(not QuestRelay:GetGuide(), "logging in on the alt first must not claim an old name-keyed clipboard guide")
+  guid=warrior
+  assert(QuestRelay:GetGuide()==oldImport and QuestRelay:State()==oldMarks and QuestRelay:CurrentStep().id=="s2")
+  guid=alt
+  assert(not QuestRelay:GetGuide(), "only the identified owner inherits the old clipboard selection")
+  local loose={name="Unassigned",steps={{id="s1"}}}
+  QuestRelayDB.importsByCharacter["Newby-"].guides.Unassigned=loose
+  assert(not QuestRelay:GetGuide())
+  QuestRelay:UseGuide("Unassigned")
+  assert(QuestRelay:GetGuide()==loose and QuestRelay:CharacterImports().guides.Unassigned==loose,
+    "recover an older guide without identity by explicitly selecting it")
+  QuestRelayDB, QuestRelayGuides, QuestRelayActive = oldDB, oldGuides, oldActive
+  player, realm, UnitGUID = oldPlayer, oldRealm, oldGUID
+end
 player = "Arin"
 assert(QuestRelay:ImportGuideString(herbs))
 local herbGuide, herbState = QuestRelay:GetGuide(), QuestRelay:State()
@@ -354,3 +425,5 @@ do
   assert(state.done.w1 and state.current == "w2", "updated planner data must keep local progress")
 end
 print("Compact clipboard imports verify both streams, keep the planner copy and preserve progress")
+UnitGUID = function(unit) if unit == "player" then return "Player-1-ABCDEF" end end
+assert(unpackGuide():find('"playerGuid":"Player-1-ABCDEF"',1,true), "export the actual player's ID even for a guide from another character")

@@ -273,8 +273,7 @@ function QuestRelay:EncodeGuide()
 end
 
 local function selectGuide(relay, key, imported)
-  QuestRelayDB.active = key
-  local characterKey = relay:CharacterKey()
+  local characterKey = relay:GuidePlayerKey()
   if characterKey then
     local disk = not imported and QuestRelayGuides and QuestRelayGuides[key]
     QuestRelayDB.activeByCharacter[characterKey] = { key=key, imported=imported, libraryId=disk and disk.libraryId }
@@ -304,6 +303,10 @@ local function unpackGuideClipboard(deflate, text, prefix)
 end
 
 function QuestRelay:ImportGuideString(text)
+  if not self:GuidePlayerKey() then
+    self:Print("Your character is still loading. Try importing again in a moment.")
+    return false
+  end
   if not text or text == "" then
     self:Print("Paste a guide string first.")
     return false
@@ -460,8 +463,12 @@ function QuestRelay:ImportGuideString(text)
     return false
   end
   local library = self:CharacterImports(true)
-  local guides = library and library.guides or QuestRelayDB.imported
-  local previous = guides[name] or QuestRelayDB.imported[name]
+  local guides = library.guides
+  local previous = guides[name]
+  if not previous then
+    local active = self:GetGuide()
+    previous = guides[name] or (active and active == QuestRelayDB.imported[name] and active)
+  end
   -- Saved guides can gain walking geometry or corrected loot pins after import.
   -- Keep a fingerprint of the original clipboard text across those upgrades.
   local lib = getDeflate()
@@ -478,6 +485,11 @@ function QuestRelay:ImportGuideString(text)
       (itinerarySignature and itinerarySignature == previous.itinerarySignature) or
       self:EncodeGuideText(previous, true) == self:EncodeGuideText(guide, true, nil, previous.steps))
   if same then
+    if previous ~= guides[name] then
+      -- An older account-wide import can be explicitly selected by several
+      -- characters. Keep this player's marks and give them their own rows.
+      previous = self:PersonalCopyOfActiveImport(previous, library)
+    end
     -- Refresh metadata on matching steps while keeping the player's completion marks.
     if guide.plannerSnapshot then previous.plannerSnapshot = guide.plannerSnapshot end
     if guide.editedCopy then previous.editedCopy = true end
@@ -505,7 +517,7 @@ function QuestRelay:ImportGuideString(text)
     guide.importSignature = signature
     guide.itinerarySignature = itinerarySignature
     guides[name] = guide
-    local progress = library and library.progress or QuestRelayDB.progress
+    local progress = library.progress
     local initial = { done = {}, started = time() }
     -- New edited copies may carry an explicit cursor and non-contiguous marks.
     -- A matching reimport always keeps the character's own progress above.
@@ -538,17 +550,17 @@ end
 
 function QuestRelay:PrintGuideList()
   local choices = self:GuideChoices()
-  if #choices == 0 then
-    self:Print("No guides. Use /qr import or write one from the app.")
-    return
-  end
   local active = self:GetGuide()
-  self:Print("Guides:")
+  local listed = false
   for _, entry in ipairs(choices) do
-    local character = entry.guide.character and entry.guide.character.name
-    local marker = entry.guide == active and "|cffe3bc64* |r" or "  "
-    self:Print(marker .. entry.label .. (character and entry.name == entry.label and (" |cff9aa4b2(" .. character .. ")|r") or ""))
+    if self:GuideMatchesPlayer(entry.guide) then
+      if not listed then self:Print("Guides:"); listed = true end
+      local character = entry.guide.character and entry.guide.character.name
+      local marker = entry.guide == active and "|cffe3bc64* |r" or "  "
+      self:Print(marker .. entry.label .. (character and entry.name == entry.label and (" |cff9aa4b2(" .. character .. ")|r") or ""))
+    end
   end
+  if not listed then self:Print("No guides. Use /qr import or write one from the app.") end
 end
 
 function QuestRelay:UseGuide(name)
@@ -556,15 +568,20 @@ function QuestRelay:UseGuide(name)
     self:Print("Usage: /qr use <guide name>")
     return
   end
+  if not self:GuidePlayerKey() then
+    self:Print("Your character is still loading. Try selecting a guide again in a moment.")
+    return
+  end
   local query = name:lower()
   local choices = self:GuideChoices()
-  local found, rank, ambiguous, other = nil, 0, false, 0
+  local found, identified, rank, ambiguous, other = nil, false, 0, false, 0
   for _, entry in ipairs(choices) do
     local label = entry.label:lower()
     local match = label == query and 3 or entry.name:lower() == query and 2 or label:find(query, 1, true) and 1 or 0
     if match > 0 then
-      if self:GuideMatchesPlayer(entry.guide) then
-        if match > rank then found, rank, ambiguous = entry, match, false
+      local matches, owned = self:GuideMatchesPlayer(entry.guide)
+      if matches then
+        if match > rank then found, identified, rank, ambiguous = entry, owned, match, false
         elseif match == rank then ambiguous = true end
       elseif match > other then other = match end
     end
@@ -573,7 +590,7 @@ function QuestRelay:UseGuide(name)
     self:Print("This guide belongs to another character.")
     return
   end
-  if ambiguous then
+  if ambiguous or (found and other == rank and not identified) then
     self:Print("Several guides match. Use /qr list, then /qr use followed by the full listed name.")
     return
   end

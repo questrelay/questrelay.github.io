@@ -5,6 +5,7 @@ SlashCmdList = {}
 dofile("addon/QuestRelay_Guide/Commands.lua")
 dofile("addon/QuestRelay_Guide/Walking.lua")
 time = os.time
+function UnitGUID(unit) if unit == "player" then return "Player-1-ABCD" end end
 QuestRelay:InitDB()
 function QuestRelay:Print() end
 function QuestRelay:RefreshAll() end
@@ -30,18 +31,18 @@ local stop = { id = "stop", kind = "accept", x = 30, y = 70, zoneName = "West" }
 local guide = { name = "Terrain", steps = { step, boat, stop } }
 local plain = QuestRelay:EncodeGuideText(guide)
 assert(QuestRelay:ImportGuideString(plain))
-local copied = QuestRelayDB.imported.Terrain
+local copied = QuestRelay:GetGuide()
 assert(copied.steps[2].walkPath == path and copied.steps[2].arrivalPath == arrival,
   "the boarding and landing walks must survive the desktop-compatible row format")
 LibDeflate = dofile("addon/QuestRelay_Guide/Libs/LibDeflate/LibDeflate.lua")
 local packed = QuestRelay:EncodeGuide()
 assert(packed:sub(1, 5) == "QRZ1:" and QuestRelay:ImportGuideString(packed))
-assert(QuestRelayDB.imported.Terrain.steps[2].arrivalPath == arrival)
+assert(QuestRelay:GetGuide().steps[2].arrivalPath == arrival)
 local prefix = "WAY1~Old~1~60\na~travel~1~East~20~20~0~~Walk~"
-assert(QuestRelay:ImportGuideString(prefix) and not QuestRelayDB.imported.Old.steps[1].walkPath)
+assert(QuestRelay:ImportGuideString(prefix) and not QuestRelay:GetGuide().steps[1].walkPath)
 local archived = LibDeflate:EncodeForPrint(LibDeflate:CompressDeflate(prefix))
 assert(QuestRelay:ImportGuideString("WAYZ1:" .. archived))
-assert(QuestRelay:EncodeGuideText(QuestRelayDB.imported.Old):match("^QR1~"))
+assert(QuestRelay:EncodeGuideText(QuestRelay:GetGuide()):match("^QR1~"))
 assert(not QuestRelay:ImportGuideString(prefix:gsub("^WAY1", "OTHER1")))
 local header, row = plain:match("([^\n]+)\n([^\n]+)")
 header = header:gsub("~%d+$", "~1") -- Each malformed-field fixture contains only its first step.
@@ -49,7 +50,7 @@ row = row:sub(1, #row - #path)
 for _, bad in ipairs({ "1416:0,0;1,1", "1415:1,2", "1415:1,2;", "1415:1,2;;3,4", "1415:1,2;3,-4",
     "1415:1,2;100001,0", "1415:1e2,2;1,4", "1415:" .. string.rep("0,0;", 2048) .. "0,0" }) do
   assert(QuestRelay:ImportGuideString(header .. "\n" .. row .. bad .. "~" .. arrival))
-  local imported = QuestRelayDB.imported.Terrain.steps[1]
+  local imported = QuestRelay:GetGuide().steps[1]
   assert(imported.walkPath == nil and imported.arrivalPath == arrival, "one malformed field invalidated a usable landing")
 end
 local map, edge = QuestRelay:DecodeWalk("1415:0,0;100000,100000")
@@ -191,6 +192,7 @@ target(island, .1, .25)
 local oldCopy = {name="Saved", steps={{id="s1",kind="travel",x=12,y=34,title="Reach the bridge"}}}
 local diskCopy = {name="Saved",id="desktop-id",steps={{id="s1",kind="travel",x=12,y=34,title="Reach the bridge",walkPath=path}}}
 QuestRelayDB.imported.Saved, QuestRelayGuides, QuestRelayActive = oldCopy, {Saved=diskCopy}, "Saved"
+QuestRelayDB.activeByCharacter[QuestRelay:GuidePlayerKey()] = "Saved"
 assert(QuestRelay:GetGuide() == oldCopy and oldCopy.steps[1].walkPath == path and not oldCopy.id,
   "an old import should retain its progress identity and receive the matching terrain")
 oldCopy = {name="Saved", steps={{id="s1",kind="travel",x=12,y=34,title="Reach the bridge",walkPath=arrival}}}
@@ -226,6 +228,7 @@ local function oldCrystalGuide()
 end
 local copiedGuide, writtenGuide = oldCrystalGuide(), oldCrystalGuide()
 QuestRelayDB.imported.Mining, QuestRelayGuides.Mining, QuestRelayActive = copiedGuide, writtenGuide, "Mining"
+QuestRelayDB.activeByCharacter[QuestRelay:GuidePlayerKey()] = "Mining"
 local progress = {current=2,done={s82=true},browsing=true}
 QuestRelayDB.progress.Mining = progress
 local function checkCrystalGuide(guide)
@@ -238,7 +241,7 @@ local function checkCrystalGuide(guide)
   assert(steps[1].walkPath == path and steps[4].walkPath == path and steps[4].arrivalPath == arrival)
 end
 checkCrystalGuide(QuestRelay:GetGuide())
-assert(QuestRelay:GetGuide() == copiedGuide and QuestRelay:State() == progress and progress.current == 2 and progress.done.s82)
+assert(QuestRelay:GetGuide() == copiedGuide and QuestRelay:State().current == progress.current and QuestRelay:State().done.s82)
 QuestRelayDB.imported.Mining = nil
 checkCrystalGuide(QuestRelay:GetGuide())
 local currentGuide = oldCrystalGuide()
