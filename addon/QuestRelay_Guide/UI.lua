@@ -1540,11 +1540,22 @@ local function lootNames(detail)
   return names
 end
 
-local function addLootMarkers(byName, byId, ids, permitted)
+local function addLootMarkers(byName, byId, ids, permitted, planned)
   local names = QuestRelay.ObjectiveMarkerNames or {}
   for _, id in ipairs(ids or {}) do
     local name = names[id]
-    if name and permitted[name] then addNpcMarker(byName, byId, "collect", name, id) end
+    if name and (not permitted or permitted[name] or (planned and planned[id])) then
+      addNpcMarker(byName, byId, "collect", name, id)
+    end
+  end
+end
+
+local function addObjectiveLoot(byName, byId, targets, sources, zone, planned)
+  for area, ids in pairs(targets.drops or {}) do
+    -- The text names the planned camp. Other verified sources in the same
+    -- zone can advance this objective too, including on a shared kill step.
+    local permitted = area ~= zone and sources or nil
+    addLootMarkers(byName, byId, ids, permitted, planned)
   end
 end
 
@@ -1560,7 +1571,7 @@ local function indexCombatObjectives(self, step, byName, byId)
       addLootMarkers(byName, byId, items and items[bag.id], sources)
       for _, ref in ipairs(step.objectives or {}) do
         local targets = self:ObjectiveMarkerTarget(ref)
-        if targets and targets.item == bag.id then addLootMarkers(byName, byId, targets, sources) end
+        if targets and targets.item == bag.id then addObjectiveLoot(byName, byId, targets, sources) end
       end
     end
     return true
@@ -1583,7 +1594,7 @@ local function indexCombatObjectives(self, step, byName, byId)
     local targets = self:ObjectiveMarkerTarget(ref)
     if targets and targets.kill then
       planned[targets.kill] = targets.name
-    elseif targets and #targets > 0 then
+    elseif targets and targets.item then
       watchesBags = true
     end
   end
@@ -1601,17 +1612,17 @@ local function indexCombatObjectives(self, step, byName, byId)
         local name = liveKillName(step, objective) or objective.label
         targets = self:ObjectiveMarkerTarget({quest=row.quest.id, index=objective.index, name=name})
       end
-      if direct and (id or not targets or not targets.kill) then
+      if targets and targets.item then
+        addObjectiveLoot(byName, byId, targets, sources, tonumber(step.zone), planned)
+        local items = self.ObjectiveMarkerItemDrops
+        addLootMarkers(byName, byId, items and items[targets.item], sources)
+        if direct and id and #rows == 1 and #(step.objectives or {}) <= 1 then
+          addNpcMarker(byName, byId, step.kind, stepNpcName(step), id)
+        end
+      elseif direct and (id or not targets or not targets.kill) then
         addNpcMarker(byName, byId, step.kind, stepNpcName(step), id)
       elseif targets and targets.kill then
         addNpcMarker(byName, byId, "kill", targets.name, targets.kill)
-      elseif targets then
-        for _, npc in ipairs(targets) do
-          if planned[npc] then addNpcMarker(byName, byId, "collect", planned[npc], npc) end
-        end
-        addLootMarkers(byName, byId, targets, sources)
-        local items = self.ObjectiveMarkerItemDrops
-        addLootMarkers(byName, byId, items and items[targets.item], sources)
       elseif step.kind == "kill" then
         local name = liveKillName(step, objective)
         if name then addNpcMarker(byName, byId, "kill", name, nil) end
@@ -1671,13 +1682,15 @@ function QuestRelay:NpcMarkerKind(unit)
   local guid = safeUnitGuid(unit)
   if guid and (guid:match("^Player%-") or guid:match("^Pet%-")) then return nil end
   local id = npcIdFromGuid(guid)
-  if id and index.byId[id] then return index.byId[id].kind end
-  local name = safeUnitName(unit)
-  if not name then return nil end
-  local ok, key = pcall(string.lower, name)
-  if not ok or not key then return nil end
-  local entry = index.byName[key]
-  if entry and (not id or not entry.id) then return entry.kind end
+  local entry = id and index.byId[id]
+  if not entry then
+    local name = safeUnitName(unit)
+    entry = name and index.byName[name:lower()]
+    if not entry or (id and entry.id) then return nil end
+  end
+  if entry.kind == "collect" and UnitCanAttack and not UnitCanAttack("player", unit)
+      and not (UnitIsDead and UnitIsDead(unit)) then return nil end
+  return entry.kind
 end
 
 function QuestRelay:ApplyNpcMarker(frame, kind)

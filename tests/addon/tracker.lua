@@ -105,7 +105,7 @@ do
   for _, detail in ipairs({"Use the quest item", "Buy from a vendor", "Loot from another mob or Venture Co. Strip Miner · Quest: Farm",
                            "For two quests · Loot from Venture Co. Strip Miner or another mob", "For two quests · Skin Venture Co. Strip Miner"}) do
     step = {id=detail,kind="collect",npc=674,npcName="Venture Co. Strip Miner",detail=detail}
-    assert(not QuestRelay:NpcMarkerKind("target"), "only an explicit single-creature loot source gets this marker")
+    assert(not QuestRelay:NpcMarkerKind("target"), "without an objective ID, only the explicit single-creature loot source gets marked")
   end
   -- The combined Dizzy's Eye/Snuff stop survives handing in Keep An Eye Out first.
   local oldCompleted = C_QuestLog.IsQuestFlaggedCompleted
@@ -192,6 +192,37 @@ do
     local actual = QuestRelay:NpcMarkerKind("target")
     assert(actual == kind, ("%s (%d) on %s: expected %s, got %s"):format(name, id, step.title, tostring(kind), tostring(actual)))
   end
+  -- A saved Hinterlands stop names the Skylord even though other gryphons
+  -- drop the feathers still needed after the owlbeasts and plume are done.
+  step = {id="s94", kind="kill", zone=47, quest=7829, questName="Hunt the Savages", npc=0,
+    title="Kill Savage Owlbeast ×20 · Collect Long Elegant Feather ×10 and Skylord Plume ×1",
+    detail="For Another Message to the Wildhammer and Hunt the Savages and Avenging the Fallen · Loot from Razorbeak Skylord",
+    objectives={{quest=7829,index=1,name="Savage Owlbeast"}, {quest=7842,index=1,name="Long Elegant Feather"},
+                {quest=7830,index=1,name="Skylord Plume"}}}
+  quests[2], quests[3], quests[4] = {questID=7829,title=step.questName},
+    {questID=7842,title="Another Message to the Wildhammer"}, {questID=7830,title="Avenging the Fallen"}
+  live[7829] = {{text="Savage Owlbeast slain",type="monster",numFulfilled=20,numRequired=20}}
+  live[7842] = {{text="Long Elegant Feather",type="item",numFulfilled=7,numRequired=10}}
+  live[7830] = {{text="Skylord Plume",type="item",numFulfilled=1,numRequired=1}}
+  units.nameplate1, units.nameplate2, units.nameplate3 = {2658,"Razorbeak Gryphon"}, {2659,"Razorbeak Skylord"}, {2929,"Savage Owlbeast"}
+  units.target = units.nameplate1
+  updateQuestCredit()
+  assert(marked(plates.nameplate1) and marked(TargetFrame), "the alternative Razorbeak Gryphon gets a feather diamond at 7/10")
+  assert(marked(plates.nameplate2) and not marked(plates.nameplate3), "the Skylord also drops feathers; the finished owlbeast does not")
+  expectMarker(999, "Razorbeak Gryphon", nil)
+  expectMarker(2474, "Kurdros", nil) -- a feather source in Hillsbrad
+  local canAttack = UnitCanAttack
+  UnitCanAttack = function() return false end
+  expectMarker(2657, "Trained Razorbeak", nil)
+  UnitCanAttack = canAttack
+  live[7842][1].numFulfilled, live[7830][1].numFulfilled = 10, 0
+  updateQuestCredit()
+  assert(not marked(plates.nameplate1) and marked(plates.nameplate2), "only the Skylord remains for the missing plume")
+  live[7830][1].numFulfilled = 1
+  updateQuestCredit()
+  assert(not marked(plates.nameplate2), "all loot diamonds clear when both items are complete")
+  quests[2], quests[3], quests[4], live[7829], live[7842], live[7830] = nil, nil, nil, nil, nil, nil
+
   -- At this stop the head drops from a third creature with no kill counter.
   step = {id="s17", kind="kill", quest=679, questName="Call to Arms", npc=0,
     title="Kill Boulderfist Shaman ×15 and Lord ×10 · Collect Or'Kalar's Head ×1",
@@ -220,6 +251,10 @@ do
   expectMarker(7855, "Southsea Pirate", "collect")
   expectMarker(999, "Southsea Pirate", nil)
   expectMarker(7858, "Southsea Swashbuckler", nil)
+  step.zone, step.npc, step.npcName = 440, 7855, "Southsea Pirate"
+  step.detail = "Loot from Southsea Pirate · Quest: Pirate Hats Ahoy!"
+  QuestRelay:InvalidateNpcMarkers()
+  expectMarker(7858, "Southsea Swashbuckler", "collect")
   live[8365][1].numFulfilled = 20
   QuestRelay:InvalidateNpcMarkers()
   expectMarker(7855, "Southsea Pirate", nil)
@@ -238,6 +273,12 @@ do
   quests[2] = {questID=8251,title=step.questName}
   live[8251] = {{text="Glittering Dust",type="item",numFulfilled=3,numRequired=10}}
   expectMarker(8581, "Blood Elf Defender", "collect")
+  local recorded = QuestRelay.ObjectiveMarkerTargets[8251][1]
+  QuestRelay.ObjectiveMarkerTargets[8251][1] = {name=recorded.name, item=recorded.item}
+  step.npc, step.npcName = 8581, "Blood Elf Defender"
+  QuestRelay:InvalidateNpcMarkers()
+  expectMarker(8581, "Blood Elf Defender", "collect") -- explicit source in a guide with newer loot evidence
+  QuestRelay.ObjectiveMarkerTargets[8251][1] = recorded
   quests[2], live[8251] = nil, nil
 
   -- Repeatable batches are gathered before taking a fresh quest. They have

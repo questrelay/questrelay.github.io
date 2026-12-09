@@ -16,8 +16,11 @@ try {
     "QuestRelay.ObjectiveMarkerTargets = {"];
   for (const [quest, entries] of Object.entries(rows)) {
     const fields = Object.entries(entries).map(([index, row]) => {
-      const ids = row.kill ? `kill=${row.kill}` : `item=${row.item},${row.drops.join(",")}`;
-      if (row.drops) for (const npc of row.drops) npcs.add(npc);
+      const zones = Object.entries(row.dropsByZone ?? {}).map(([zone, drops]) => {
+        for (const npc of drops) npcs.add(npc);
+        return `[${zone}]={${drops.join(",")}}`;
+      });
+      const ids = row.kill ? `kill=${row.kill}` : `item=${row.item},drops={${zones.join(",")}}`;
       const text = row.text ? `text=${JSON.stringify(row.text)},` : "";
       return `[${index}]={name=${JSON.stringify(row.name)},${text}${ids}}`;
     });

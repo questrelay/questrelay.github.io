@@ -346,6 +346,10 @@ do
   assert(QuestRelay:BagItems()[4589] == 4, "the separate reagent-slot count also identifies carried storage")
   NUM_REAGENTBAG_SLOTS = nil
   assert(QuestRelay:BagItems()[4589] == 1, "a Classic client without a reagent slot can use bag 5 for its bank")
+  Enum.BagIndex.CharacterBankTab_1 = 6
+  NUM_TOTAL_EQUIPPED_BAG_SLOTS, NUM_REAGENTBAG_SLOTS = 4, 0
+  assert(QuestRelay:BagItems()[4589] == 4, "Forever's explicit reagent container precedes the bank even if the slot totals report four")
+  NUM_TOTAL_EQUIPPED_BAG_SLOTS, NUM_REAGENTBAG_SLOTS = nil, nil
   C_Container, NUM_BAG_SLOTS, Enum = previous, regular, enums
 end
 

@@ -460,13 +460,19 @@ function QuestRelay:BagItems(countsOnly)
   local freeSlots = not countsOnly and getFree and 0 or nil
   local regularBags = NUM_BAG_SLOTS or 4
   local lastBag = NUM_TOTAL_EQUIPPED_BAG_SLOTS or (regularBags + (NUM_REAGENTBAG_SLOTS or 0))
-  local keyring = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or KEYRING_CONTAINER or (GetKeyRingSize and -2)
+  local bagIndex = Enum and Enum.BagIndex
+  local reagentBag = bagIndex and bagIndex.ReagentBag
+  -- Forever's carried reagent bag comes before its first character bank tab.
+  if reagentBag == regularBags + 1 and bagIndex.CharacterBankTab_1 == reagentBag + 1 then
+    lastBag = math.max(lastBag, reagentBag)
+  end
+  local keyring = (bagIndex and bagIndex.Keyring) or KEYRING_CONTAINER or (GetKeyRingSize and -2)
   local hasKeyring = type(keyring) == "number" and keyring < 0
   for index = 0, lastBag + (hasKeyring and 1 or 0) do
     local bag = index > lastBag and keyring or index
     local count = slots(bag)
     if not count or (bag == 0 and count == 0) then return nil end
-    if freeSlots and index <= regularBags and count > 0 then
+    if freeSlots and index <= regularBags and bag ~= reagentBag and count > 0 then
       local ok, free, family = pcall(getFree, bag)
       if not ok or type(free) ~= "number" or free < 0 or free > count or (bag ~= 0 and type(family) ~= "number") then
         freeSlots = nil
