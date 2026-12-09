@@ -423,7 +423,11 @@ test("Create my first guide imports a compressed addon route from the character 
     dofile("addon/QuestRelay_Guide/Core.lua"); dofile("addon/QuestRelay_Guide/Profile.lua"); dofile("addon/QuestRelay_Guide/Commands.lua")
     function QuestRelay:Print() end; function QuestRelay:RefreshAll() end
     QuestRelay:InitDB()
-    assert(QuestRelay:ImportGuideString(io.read("*a")))
+    local text = io.read("*a")
+    assert(not QuestRelay:ImportGuideString(text), "wait for the player's character before saving an import")
+    function UnitGUID(unit) if unit == "player" then return "Player-1-ABCD" end end
+    function UnitName() return "Warrior" end
+    assert(QuestRelay:ImportGuideString(text))
     local state = QuestRelay:State(); state.done["0"] = true; state.current = "1"
     function QuestRelay:ShowTextWindow(_, text) io.write(text) end
     SlashCmdList.QUESTRELAY("export")
