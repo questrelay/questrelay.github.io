@@ -1443,14 +1443,15 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
     end
   elseif event == "BAG_UPDATE" or event == "BAG_UPDATE_DELAYED" then
     QuestRelay.bagCountTime = nil
-    if event == "BAG_UPDATE_DELAYED" and QuestRelay.NpcMarkerCache and QuestRelay.NpcMarkerCache.watchesBags then
+    local settled = event == "BAG_UPDATE_DELAYED"
+    if settled and QuestRelay.NpcMarkerCache and QuestRelay.NpcMarkerCache.watchesBags then
       QuestRelay:InvalidateNpcMarkers()
       QuestRelay:RefreshNpcMarkers()
     end
     local step = QuestRelay.Frame and QuestRelay:CurrentStep()
-    if step and ((step.shoppingItem and (event == "BAG_UPDATE" or QuestRelay:BundleItems(step))) or testedSample(step)
-        or (event == "BAG_UPDATE_DELAYED" and step.kind == "dungeon" and step.rewards)) then
-      QuestRelay:CheckCurrentObjectives(event == "BAG_UPDATE_DELAYED")
+    if step and ((step.shoppingItem and (not settled or QuestRelay:BundleItems(step))) or testedSample(step)
+        or (settled and ((step.kind == "dungeon" and step.rewards) or QuestRelay:TracksQuestMaterials(step)))) then
+      QuestRelay:CheckCurrentObjectives(settled)
       if QuestRelay.Frame:IsVisible() then QuestRelay:RefreshUI() end
       if QuestRelay.Compass and QuestRelay.Compass:IsVisible() then QuestRelay:RefreshCompass() end
     end

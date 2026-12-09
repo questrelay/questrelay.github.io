@@ -297,7 +297,9 @@ It uses your character's money and skips the repair if you can't afford the full
 To turn it off, uncheck **Repair equipment at vendors** under **Tools → Settings → Automation**.
 
 For fights, the tracker shows the minimum level when your character is below it.
-The compass resumes directions when you reach that level. Shopping stops show
+The compass resumes directions when you reach that level. The tracker and
+compass count quest materials in your equipped reagent bag, including on steps
+that combine kills and collections. Shopping stops show
 how many items you have in your bags for all planned deliveries. If your client
 cannot read the bag count, check the quantity and press **Done**.
 

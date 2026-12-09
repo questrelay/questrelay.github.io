@@ -1667,6 +1667,17 @@ end
 
 local actionKinds = { kill = true, collect = true, use = true, talk = true, explore = true }
 
+-- A kill step can display a material counter from a second quest.
+function QuestRelay:TracksQuestMaterials(step)
+  if not actionKinds[step.kind] or step.shoppingItem or not self.ObjectiveIdentities then return false end
+  for _, quest in ipairs(self:StepQuestEntries(step)) do
+    for _, objective in pairs(self.ObjectiveIdentities[quest.id] or {}) do
+      if objective.item then return true end
+    end
+  end
+  return false
+end
+
 -- Older shared cards name their quests in the first part of the detail.
 function QuestRelay:StepOnlyForQuest(step, id)
   if step.quest ~= id then return false end

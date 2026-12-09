@@ -326,6 +326,30 @@ do
 end
 
 do
+  local previous, regular, enums = C_Container, NUM_BAG_SLOTS, Enum
+  NUM_BAG_SLOTS, NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4, 5
+  Enum = { BagIndex = { ReagentBag = 5 } }
+  C_Container = {
+    GetContainerNumSlots = function(bag)
+      assert(bag >= 0 and bag <= 5, "bank containers must stay out of carried inventory")
+      return (bag == 0 or bag == 5) and 4 or 0
+    end,
+    GetContainerItemInfo = function(bag, slot)
+      if slot == 1 then return {itemID=4589, stackCount=bag == 5 and 3 or 1} end
+    end,
+    GetContainerNumFreeSlots = function() return 3, 0 end,
+  }
+  local held, room = QuestRelay:BagItems()
+  assert(held[4589] == 4 and QuestRelay:BagItemCount(4589) == 4, "sum the reagent bag and ordinary bags once each")
+  assert(room == 3, "a reagent bag's empty slots cannot hold general quest loot")
+  NUM_TOTAL_EQUIPPED_BAG_SLOTS, NUM_REAGENTBAG_SLOTS = nil, 1
+  assert(QuestRelay:BagItems()[4589] == 4, "the separate reagent-slot count also identifies carried storage")
+  NUM_REAGENTBAG_SLOTS = nil
+  assert(QuestRelay:BagItems()[4589] == 1, "a Classic client without a reagent slot can use bag 5 for its bank")
+  C_Container, NUM_BAG_SLOTS, Enum = previous, regular, enums
+end
+
+do
   local savedClass, savedTrade = UnitClass, C_TradeSkillUI
   local savedNum, savedLine, savedOpen, savedClose = GetNumSkillLines, GetSkillLineInfo, ExpandSkillHeader, CollapseSkillHeader
   local open = false

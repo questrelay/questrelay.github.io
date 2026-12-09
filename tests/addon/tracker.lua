@@ -1138,3 +1138,44 @@ do
   QuestRelay:MarkAccept(822)
   assert(not progress.done.delivery and not progress.done.next, "one turn-in or a log update must not consume future keg deliveries")
 end
+
+-- A real mixed Hinterlands step. The only feathers are in the equipped reagent bag.
+do
+  step = {id="s94", kind="kill", quest=7829, questName="Hunt the Savages", title="Kill Savage Owlbeast ×20 · Collect Long Elegant Feather ×10 and Skylord Plume ×1",
+    objectives={{quest=7829,index=1,name="Savage Owlbeast"}, {quest=7842,index=1,name="Long Elegant Feather"}, {quest=7830,index=1,name="Skylord Plume"}}}
+  quests = {{questID=7829,title=step.questName}, {questID=7842,title="Another Message to the Wildhammer"}, {questID=7830,title="Avenging the Fallen"}}
+  live = {
+    [7829]={{text="Savage Owlbeast slain",type="monster",numFulfilled=20,numRequired=20,finished=true}},
+    [7842]={{text="Long Elegant Feather",type="item",numFulfilled=4,numRequired=10}},
+    [7830]={{text="Skylord Plume",type="item",numFulfilled=1,numRequired=1}},
+  }
+  state = {done={}}
+  function QuestRelay:CurrentStep() return step end
+  function QuestRelay:Steps() return {step} end
+  function QuestRelay:State() return state end
+  local feathers = 4
+  NUM_BAG_SLOTS, NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4, 5
+  C_Container = {
+    GetContainerNumSlots=function(bag) return (bag == 0 or bag == 5) and 1 or 0 end,
+    GetContainerItemInfo=function(bag)
+      return bag == 5 and {itemID=4589,stackCount=feathers} or {itemID=19025,stackCount=1}
+    end,
+  }
+  eventFrame:RunScript("OnEvent", "QUEST_LOG_UPDATE")
+  assert(visible("4/10") and find(QuestRelay.Compass, "4/10"), "both trackers show feathers already in the reagent bag")
+  feathers = 8
+  eventFrame:RunScript("OnEvent", "BAG_UPDATE_DELAYED")
+  assert(visible("8/10") and find(QuestRelay.Compass, "8/10"), "looting updates both trackers on the bag event alone")
+  assert(not state.done[step.id], "completed owlbeasts and plume do not complete the missing feathers")
+  feathers = 10
+  live[7829][1].numFulfilled, live[7829][1].finished = 19, false
+  eventFrame:RunScript("OnEvent", "BAG_UPDATE_DELAYED")
+  assert(not state.done[step.id], "ten feathers do not substitute for a missing owlbeast")
+  live[7829][1].numFulfilled, live[7829][1].finished = 20, true
+  feathers = 9
+  eventFrame:RunScript("OnEvent", "BAG_UPDATE_DELAYED")
+  assert(visible("9/10") and not state.done[step.id], "removing a feather updates the remaining requirement")
+  feathers = 10
+  eventFrame:RunScript("OnEvent", "BAG_UPDATE_DELAYED")
+  assert(state.done[step.id], "the last feather advances the mixed step when all three objectives are covered")
+end
