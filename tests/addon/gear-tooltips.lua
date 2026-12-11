@@ -1,4 +1,4 @@
--- Drive the item-tooltip hook with a warrior's two equipped weapons.
+-- Drive the item-tooltip hook with a warrior's equipped gear.
 QuestRelay = {}
 QuestRelayDB = {settings={}}
 local tooltipHook
@@ -7,10 +7,11 @@ GameTooltip = {HookScript=function(_, event, callback)
   tooltipHook = callback
 end}
 function UnitClass() return "Warrior", "WARRIOR" end
-INVTYPE_FINGER = "Finger"
+INVTYPE_NECK = "Neck"
 
 local dps, str, hit, ap = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT", "ITEM_MOD_STRENGTH_SHORT",
   "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_ATTACK_POWER_SHORT"
+local sta = "ITEM_MOD_STAMINA_SHORT"
 local loot, tooth, sword = "Firebreather", "Tooth of Eranikus", "Vanquisher's Sword"
 local items = {
   [loot] = {"INVTYPE_WEAPON", {[dps]=35.2}},
@@ -22,9 +23,13 @@ local items = {
   staff = {"INVTYPE_2HWEAPON", {[dps]=50}},
   shield = {"INVTYPE_SHIELD", {[str]=2}},
   frill = {"INVTYPE_HOLDABLE", {[str]=2}},
+  neck = {"INVTYPE_NECK", {[str]=2}},
   ring = {"INVTYPE_FINGER", {[str]=5}},
   weakerRing = {"INVTYPE_FINGER", {[str]=4}},
   strongerRing = {"INVTYPE_FINGER", {[str]=8}},
+  trinket = {"INVTYPE_TRINKET", {[str]=4, [sta]=4}},
+  strengthTrinket = {"INVTYPE_TRINKET", {[str]=8}},
+  staminaTrinket = {"INVTYPE_TRINKET", {[sta]=8}},
 }
 local equipment = {[16]=tooth, [17]=sword}
 function GetItemInfo(link)
@@ -77,7 +82,7 @@ assert(handRow(text, "Main hand"):find("Fury %-10%%") and handRow(text, "Off han
   "the same drop can be a downgrade in the main hand and an upgrade in the off hand")
 equipment[17] = sword
 for _, example in ipairs({
-  {tooth, "Main hand"}, {"dagger", "Off hand"}, {"staff", "Both hands"}, {"shield", "Off hand"}, {"ring", "Finger"},
+  {tooth, "Main hand"}, {"dagger", "Off hand"}, {"staff", "Both hands"}, {"shield", "Off hand"}, {"neck", "Neck"},
 }) do
   text, labels = tooltipFor(example[1], function() return false end)
   assert(text:find("Quest Relay\n" .. example[2] .. "  Arms", 1, true) == 1 and labels[example[2]],
@@ -130,9 +135,28 @@ assert(text:find("Main hand.-%-1%.9 DPS.-Off hand.-%+5%.2 DPS"),
   "clients that expose weapon DPS only on the tooltip should also show the two DPS changes")
 
 equipment[11], equipment[12] = "strongerRing", "weakerRing"
+text, labels = tooltipFor("ring")
+assert(labels["Ring top"] and labels["Ring bot"], "both physical ring slots need white labels: " .. text)
+assert(text == "Quest Relay\nRing top  Arms -38%  Fury -38%  Protection -38%\n    -3 Strength" ..
+  "\nRing bot  Arms +25%  Fury +25%  Protection +25%\n    +1 Strength", text)
+
+equipment[13], equipment[14] = "strengthTrinket", "staminaTrinket"
+text, labels = tooltipFor("trinket")
+assert(labels["Trinket top"] and labels["Trinket bot"], "both physical trinket slots need white labels")
+assert(text == "Quest Relay\nTrinket top  Arms -25%  Fury -25%  Protection +50%\n    -4 Strength, +4 Stamina" ..
+  "\nTrinket bot  Arms +50%  Fury +50%  Protection -25%\n    +4 Strength, -4 Stamina", text)
+assert(QuestRelay:ItemUpgrade("trinket", "arms") == 2 and QuestRelay:ItemUpgrade("trinket", "protection") == 2,
+  "quest reward choices should still score the best replacement for the selected spec")
+
+equipment[11], equipment[14] = nil, nil
 text = tooltipFor("ring")
-assert(text:find("Arms %+25%%") and text:find("%+1 Strength") and not text:find("Off hand",1,true),
-  "the normal ring comparison uses the weaker ring")
+assert(text:find("Ring top  Empty slot\n    +5 Strength\nRing bot  Arms +25%", 1, true), text)
+QuestRelayDB.settings.gearAttributes = false
+text = tooltipFor("trinket")
+assert(text:find("Trinket top  Arms -25%  Fury -25%  Protection +50%\nTrinket bot  Empty slot", 1, true), text)
+assert(not text:find("Strength", 1, true), "stat details can be turned off for both slots")
+assert(tooltipFor("weakerRing", function() return false end):find("Ring bot  Arms 0%", 1, true),
+  "an identical ring in loot compares evenly with the equipped copy")
 QuestRelayDB.settings.gearTooltips = false
-assert(tooltipFor(loot) == "")
-print("One-hand loot tooltips compare both equipped weapons for every spec")
+assert(tooltipFor(loot) == "" and tooltipFor("ring") == "" and tooltipFor("trinket") == "")
+print("Gear tooltips compare each equipped hand, ring and trinket slot for every spec")

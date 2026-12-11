@@ -279,6 +279,9 @@ Hover an item to see its gear-score changes by spec under the **Quest Relay**
 heading. The white slot label shows which equipment you would replace. When
 you dual-wield, a **One-Hand** weapon has separate **Main hand** and **Off hand**
 rows. A two-handed weapon has one **Both hands** row.
+Rings show **Ring top** and **Ring bot**, and trinkets show **Trinket top** and
+**Trinket bot**. Each row compares the item with the equipment in that position
+on your character sheet. An unused position shows **Empty slot**.
 Enable **Show stat changes on item tooltips** in the Gear
 settings to see the individual stat gains and losses under each row. To import a
 Pawn scale, open **Tools → Settings → Gear weights** or type `/qr weights`.

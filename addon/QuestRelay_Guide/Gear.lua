@@ -30,12 +30,19 @@ local SLOTS = {
 }
 
 local MAIN_HAND, OFF_HAND = 16, 17
-local HAND_LABEL = { [MAIN_HAND] = "Main hand", [OFF_HAND] = "Off hand" }
+local INVENTORY_SLOT_LABEL = {
+  [11] = "Ring top",
+  [12] = "Ring bot",
+  [13] = "Trinket top",
+  [14] = "Trinket bot",
+  [MAIN_HAND] = "Main hand",
+  [OFF_HAND] = "Off hand",
+}
 local BOTH_HANDS = { MAIN_HAND, OFF_HAND }
 local SLOT_LABEL = {
   INVTYPE_2HWEAPON = "Both hands",
-  INVTYPE_SHIELD = HAND_LABEL[OFF_HAND],
-  INVTYPE_HOLDABLE = HAND_LABEL[OFF_HAND],
+  INVTYPE_SHIELD = INVENTORY_SLOT_LABEL[OFF_HAND],
+  INVTYPE_HOLDABLE = INVENTORY_SLOT_LABEL[OFF_HAND],
 }
 
 local WEAPON_SLOTS = {
@@ -592,7 +599,7 @@ local function weaponWeights(weights, equipLoc, class, hand)
   return dpsWeight, speedWeight
 end
 
-function QuestRelay:ItemScore(link, specKey, hand)
+function QuestRelay:ItemScore(link, specKey, slot)
   local weights = self:WeightsFor(specKey or self:ActiveSpec())
   if not link or not weights then return nil end
   local base = GetItemStats and GetItemStats(link)
@@ -600,7 +607,7 @@ function QuestRelay:ItemScore(link, specKey, hand)
   if base then for key, value in pairs(base) do stats[key] = value end end
   local _, _, _, itemLevel, _, _, _, _, equipLoc = GetItemInfo(link)
   local isWeapon = equipLoc and WEAPON_SLOTS[equipLoc]
-  local dpsWeight, speedWeight = weaponWeights(weights, equipLoc, classFile(), hand)
+  local dpsWeight, speedWeight = weaponWeights(weights, equipLoc, classFile(), slot)
   local speed
   if isWeapon then
     local hasDps = stats[DPS] and stats[DPS] > 0
@@ -637,11 +644,11 @@ local function equipLocation(link)
   if link then return select(9, GetItemInfo(link)) end
 end
 
-local function equippedBaseline(self, slots, specKey, hand)
-  if hand then
-    local worn = GetInventoryItemLink("player", hand)
+local function equippedBaseline(self, slots, specKey, selectedSlot)
+  if selectedSlot then
+    local worn = GetInventoryItemLink("player", selectedSlot)
     if not worn then return 0 end
-    return self:ItemScore(worn, specKey, hand), worn
+    return self:ItemScore(worn, specKey, selectedSlot), worn
   end
   local lowest, baseline
   for _, slot in ipairs(slots) do
@@ -656,15 +663,15 @@ local function displacedOffHand(equipLoc)
   if equipLoc == "INVTYPE_2HWEAPON" then return GetInventoryItemLink("player", OFF_HAND) end
 end
 
--- A tooltip can compare a particular hand. Single-score callers keep their
+-- A tooltip can compare a particular slot. Single-score callers keep their
 -- usual baseline, including both equipped items when replacing them with a 2H.
-function QuestRelay:ItemUpgrade(link, specKey, hand)
+function QuestRelay:ItemUpgrade(link, specKey, slot)
   local equipLoc = equipLocation(link)
   local slots = SLOTS[equipLoc]
   if not slots then return nil end
-  local newScore = self:ItemScore(link, specKey, hand)
+  local newScore = self:ItemScore(link, specKey, slot)
   if not newScore then return nil end
-  local current = equippedBaseline(self, slots, specKey, hand)
+  local current = equippedBaseline(self, slots, specKey, slot)
   if not current then return nil end
   local off = displacedOffHand(equipLoc)
   if off then current = current + (self:ItemScore(off, specKey) or 0) end
@@ -679,11 +686,11 @@ local function comparisonStat(link, stats, key)
   return stats[key] or 0
 end
 
-function QuestRelay:ItemDeltas(link, hand)
+function QuestRelay:ItemDeltas(link, slot)
   local equipLoc = equipLocation(link)
   local slots = SLOTS[equipLoc]
   if not slots then return nil end
-  local _, worn = equippedBaseline(self, slots, self:ActiveSpec(), hand)
+  local _, worn = equippedBaseline(self, slots, self:ActiveSpec(), slot)
   local newStats = GetItemStats and GetItemStats(link) or {}
   local oldStats = worn and GetItemStats and GetItemStats(worn) or {}
   local off = displacedOffHand(equipLoc)
@@ -802,31 +809,32 @@ function QuestRelay:HitCapWarning()
   return nil
 end
 
-local function tooltipHands(equipLoc)
+local function tooltipSlots(equipLoc)
   if equipLoc == "INVTYPE_WEAPON" then
     local off = GetInventoryItemLink("player", OFF_HAND)
     if off and GetInventoryItemLink("player", MAIN_HAND) and MELEE_WEAPON_SLOTS[equipLocation(off)] then
       return BOTH_HANDS
     end
     return SLOTS.INVTYPE_WEAPONMAINHAND
-  elseif equipLoc == "INVTYPE_WEAPONMAINHAND" or equipLoc == "INVTYPE_WEAPONOFFHAND" then
+  elseif equipLoc == "INVTYPE_WEAPONMAINHAND" or equipLoc == "INVTYPE_WEAPONOFFHAND"
+      or equipLoc == "INVTYPE_FINGER" or equipLoc == "INVTYPE_TRINKET" then
     return SLOTS[equipLoc]
   end
 end
 
-local function tooltipScores(link, specs, hand)
+local function tooltipScores(link, specs, slot)
   local parts = {}
   for _, spec in ipairs(specs) do
-    local gain, share = QuestRelay:ItemUpgrade(link, spec.key, hand)
+    local gain, share = QuestRelay:ItemUpgrade(link, spec.key, slot)
     if gain then
-      local percent = percentText(share) or (hand and share and "<1%") or ""
+      local percent = percentText(share) or (slot and share and "<1%") or ""
       local text
       if gain > 0 then
         text = "|cff40ff40+" .. percent .. "|r"
       elseif gain < 0 then
         text = "|cffff6060-" .. percent .. "|r"
       else
-        text = hand and "|cffffd1000%|r" or "|cffffd100=|r"
+        text = slot and "|cffffd1000%|r" or "|cffffd100=|r"
       end
       parts[#parts + 1] = "|cffe3bc64" .. spec.label .. "|r " .. text
     end
@@ -851,20 +859,21 @@ local function addUpgradeLine(tooltip)
   end
   local specs = QuestRelay:ClassSpecs()
   local equipLoc = equipLocation(link)
-  local hands = tooltipHands(equipLoc)
+  local slots = tooltipSlots(equipLoc)
   local added = false
-  for index = 1, hands and #hands or 1 do
-    local hand = hands and hands[index]
-    local scores = tooltipScores(link, specs, hand)
+  for index = 1, slots and #slots or 1 do
+    local slot = slots and slots[index]
+    local scores = tooltipScores(link, specs, slot)
     if scores then
       if not added then tooltip:AddLine("Quest Relay") end
-      local label = HAND_LABEL[hand] or SLOT_LABEL[equipLoc] or _G[equipLoc] or "Gear score"
+      local label = INVENTORY_SLOT_LABEL[slot] or SLOT_LABEL[equipLoc] or _G[equipLoc] or "Gear score"
+      if slots and #slots == 2 and not GetInventoryItemLink("player", slot) then scores = "Empty slot" end
       tooltip:AddDoubleLine(label, scores, 1, 1, 1, 1, 1, 1)
       added = true
       if settings.gearAttributes then
-        local deltas = QuestRelay:ItemDeltas(link, hand)
+        local deltas = QuestRelay:ItemDeltas(link, slot)
         if deltas then
-          local prefix = hand and "" or (QuestRelay:ActiveSpecLabel() .. ":  ")
+          local prefix = slot and "" or (QuestRelay:ActiveSpecLabel() .. ":  ")
           tooltip:AddLine("    " .. prefix .. deltas, 0.8, 0.8, 0.8, true)
         end
       end
