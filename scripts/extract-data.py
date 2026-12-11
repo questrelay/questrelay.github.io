@@ -70,6 +70,7 @@ import reviewed_paladin
 import reviewed_pickpockets
 import reviewed_escorts
 import forever_direct_exchanges
+import forever_contact_handins
 import forever_quest_xp
 import forever_quest_money
 import forever_chain_gates
@@ -1495,6 +1496,7 @@ def main() -> None:
     with (HERE / "forever-loot-quest-levels.csv").open(encoding="utf-8", newline="") as source:
         packet_levels = {(int(row["quest"]), int(row["minimum"])): int(row["level"]) for row in csv.DictReader(source)}
     direct_exchanges = forever_direct_exchanges.load()
+    contact_handins = forever_contact_handins.load()
     recorded_xp = forever_quest_xp.load()
     recorded_money = forever_quest_money.load()
     zone_levels: dict[int, list[int]] = defaultdict(list)
@@ -1920,11 +1922,12 @@ def main() -> None:
         reviewed_focus_items.apply(q, r)
         reviewed_vendor_offers.apply_quest(q)
         forever_direct_exchanges.apply(q, direct_exchanges)
-        if q.get("instantTurnIn") and (r["special_flags"] or 0) & 1:
-            q["repeatableExchange"] = True
         forever_quest_xp.apply(q, r["xp_observed"], questxp, recorded_xp)
         forever_quest_money.apply(q, recorded_money)
         for variant in reviewed_pickpockets.quest_variants(q, quest_ids):
+            forever_contact_handins.apply(variant, contact_handins)
+            if variant.get("instantTurnIn") and (r["special_flags"] or 0) & 1:
+                variant["repeatableExchange"] = True
             quests.append(variant)
             zone = variant["zone"]
             if zone and zone in zones_raw and min_level <= qlevel <= 62:

@@ -24,6 +24,62 @@ async function route(id: number, race: number, level: number, profile: Partial<C
     dungeons: selected, mandatoryDungeons: selected } })).steps;
 }
 
+async function dalsonFarm(race: number, profile: Partial<CharacterProfile> = {}) {
+  const ids = [5058, 5059, 5060];
+  const quests = ids.map(id => world.questById.get(id)!);
+  const dataset = { ...world, quests, questById: new Map(quests.map(q => [q.id, q])), dungeons: [],
+    dungeonById: new Map(), repeatables: [], mobReputation: [] };
+  const character = { ...emptyCharacter(race, 1, 55), zone: 28, x: 48, y: 50, bagItems: {}, ...profile };
+  const guide = await planRoute(dataset, { character, preferences: defaultPreferences(56) });
+  return guide.steps.filter(s => s.questId && ids.includes(s.questId));
+}
+
+it.each([1, 6])("reads the diary and unlocks each Dalson object with its own key for race %i", async race => {
+  const steps = await dalsonFarm(race);
+  expect(steps.map(s => [s.kind, s.questId, s.shoppingItem?.id])).toEqual([
+    ["turnin", 5058, undefined], ["collect", 5059, 12738], ["turnin", 5059, undefined],
+    ["collect", 5060, 12739], ["turnin", 5060, undefined],
+  ]);
+  expect(steps[0]).toMatchObject({ x: 47.8, y: 50.67 });
+  expect(steps[1]).toMatchObject({ npcId: 10816, shoppingItem: { bagTarget: 1 } });
+  expect(steps[2]).toMatchObject({ x: 48.11, y: 49.65 });
+  expect(steps[3]).toMatchObject({ npcId: 10836, x: 48.11, y: 49.65, shoppingItem: { bagTarget: 1 } });
+  expect(steps[4]).toMatchObject({ x: 47.35, y: 49.63, detail: expect.stringMatching(/upstairs/i) });
+  expect(steps.filter(s => s.kind === "turnin").map(s => s.xp ?? 0)).toEqual([0, 0, 7050]);
+});
+
+it("uses a carried Dalson key and can release Farmer Dalson again on a later visit", async () => {
+  const key = await dalsonFarm(6, { bagItems: { 12738: 1 } });
+  expect(key.map(s => [s.kind, s.questId])).toEqual([["turnin", 5059], ["collect", 5060], ["turnin", 5060]]);
+  const cabinet = await dalsonFarm(6, { bagItems: { 12739: 1 } });
+  expect(cabinet.map(s => [s.kind, s.questId])).toEqual([["turnin", 5060]]);
+  const returned = await dalsonFarm(6, { questsDone: [5058, 5059] });
+  expect(returned.filter(s => s.kind === "collect").map(s => [s.npcId, s.shoppingItem?.id])).toEqual([[10816, 12738], [10836, 12739]]);
+  expect(returned.at(-1)).toMatchObject({ kind: "turnin", questId: 5060 });
+});
+
+it("takes a carried Hippogryph Egg straight to the Egg-O-Matic", async () => {
+  const steps = (await route(2741, 1, 47, { bagItems: { 8564: 1 } })).filter(s => s.questId === 2741);
+  expect(steps.map(s => s.kind)).toEqual(["turnin"]);
+  expect(steps[0]).toMatchObject({ zone: 440, x: 52.39, y: 26.97, detail: expect.stringContaining("Egg-O-Matic") });
+});
+
+it("allows Nafien to take carried feathers before Grazle unlocks fresh feather drops", async () => {
+  const visits = async (questsDone: number[], feathers: number) => (await route(8467, 6, 55,
+    { questsDone, bagItems: { 21377: feathers } })).filter(s => s.questId === 8467);
+  expect(await visits([8461], 4)).toEqual([]);
+  expect((await visits([8461], 5)).map(s => s.kind)).toEqual(["turnin"]);
+  expect((await visits([8460, 8461], 4)).map(s => s.kind)).toEqual(["collect", "turnin"]);
+});
+
+it("distinguishes direct object and NPC exchanges from normal offers at the same contacts", () => {
+  for (const id of [1193, 2952, 2953, 4083, 4381, 4382, 4383, 4384, 4385, 4386, 5218, 5221, 5224, 5227,
+    8466, 8467, 8469, 80001, 91736]) expect(world.questById.get(id)?.instantTurnIn, String(id)).toBe(true);
+  expect(world.questById.get(2953)).toMatchObject({ rewardMoney: -300, xp: 0 });
+  expect(world.questById.get(2951)?.instantTurnIn).not.toBe(true);
+  expect(world.questById.get(8461)?.instantTurnIn).not.toBe(true);
+});
+
 it("routes an unopened Aged Envelope through Benedict, the chest, or the player's bags", async () => {
   const pickup = async (profile: Partial<CharacterProfile>) => (await route(830, 2, 9, profile)).find(s => s.kind === "accept");
   expect(await pickup({})).toMatchObject({ npcId: 3192, detail: expect.stringMatching(/Defeat Lieutenant Benedict.*key.*Benedict's Chest.*Aged Envelope/) });

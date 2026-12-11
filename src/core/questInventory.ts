@@ -35,9 +35,10 @@ export function questsNamed(dataset: Dataset, title: string, character: QuestOwn
 export function carriedQuestId(dataset: Dataset, entry: QuestLogEntry, character: QuestOwner & { questsDone?: readonly number[] }): number | undefined {
   if (entry.questId && Number.isSafeInteger(entry.questId) && entry.questId > 0) return entry.questId;
   if (entry.reportedQuestId) return; // Preserve conflicting legacy evidence across reloads.
-  const named = questsNamed(dataset, entry.title, character).filter(q => !q.instantTurnIn);
-  if (named.length === 1) return named[0].id;
-  const done = named.length > 1 && character.questsDone?.length ? mandatoryQuestHistory(dataset, character.questsDone) : null;
+  const variants = questsNamed(dataset, entry.title, character);
+  const named = variants.filter(q => !q.instantTurnIn);
+  if (!named.length || variants.length === 1) return named[0]?.id;
+  const done = character.questsDone?.length ? mandatoryQuestHistory(dataset, character.questsDone) : null;
   const matches = done ? named.filter(q => !done.has(q.id) || !dataset.meta.oneTimeSharedTitleIds?.includes(q.id)) : named;
   if (entry.objectives?.length) {
     const matchingRows = matches.filter(quest => entry.objectives!.every(row => {

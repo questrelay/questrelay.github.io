@@ -69,7 +69,7 @@ ENCOUNTERS = {
     (4023, 10575): (9461, None, "Ask Cyrus to begin the challenge and loot the Frenzied Black Drake"),
     (4292, 11510): (9684, 172619, "Place the meat on the flat rock, add the pheromones and defeat Lar'korwi"),
     (4507, 11835): (10041, 174792, "Use the lure at the hatchery crystal, defeat the guards and loot the Gorishi Hive Queen"),
-    (5060, 12739): (10836, 175925, "Unlock the outhouse and take the Dalson Cabinet Key from Farmer Dalson"),
+    (5060, 12739): (10836, 175925, "Defeat Farmer Dalson and loot the Dalson Cabinet Key"),
     (5088, 12925): (10882, 175944, "Use the Incendia Powder at the Sacred Fire of Life and loot Arikara's skin"),
     (5781, 14613): (11886, 177240, "Disturb the Loose Dirt Mound at the Undercroft, then loot Mercutio Filthgorger"),
     (6027, 15803): (12369, 177673, "Place the Gem of the Serpent on the statue and take the book from Lord Kragaru"),
@@ -283,8 +283,17 @@ def apply(quest, row, spawns):
         hunt = next(o for o in quest["objectives"] if o["target"] == 12339)
         hunt["instruction"] = "Follow the road north from Tyr's Hand and intercept Demetria with her escort."
         quest["orderedObjectives"] = True
+    # CMaNGOS loot condition 1336 and VMaNGOS condition 75 both check for
+    # the rewarded diary before the Wandering Skeleton drops the outhouse key.
+    if qid == 5058:
+        quest["end"].update(actionTitle="Read Mrs. Dalson's Diary", instruction="Read the diary on the barn floor at Dalson's Tears and finish its dialogue.")
     if qid == 5059:
-        quest["end"]["instruction"] = "The key releases Farmer Dalson. Defeat him now and keep his cabinet key."
+        quest["summonsLootFor"] = 5060
+        if 5058 not in quest["preAll"]:
+            quest["preAll"].append(5058)
+        quest["end"].update(actionTitle="Unlock the Outhouse", instruction="Use the Dalson Outhouse Key behind the barn to release Farmer Dalson.")
+    if qid == 5060:
+        quest["end"].update(actionTitle="Open the Locked Cabinet", instruction="Use the Dalson Cabinet Key upstairs in the farmhouse at Dalson's Tears.")
     if qid == 96222:
         # Keep the Forever quest's original log indices and collect the mouthpiece first.
         quest["objectives"].sort(key=lambda obj: obj["target"] != 6074)
@@ -345,8 +354,10 @@ def apply(quest, row, spawns):
         elif qid == 5060:
             # 5059 is repeatable. A previous completion does not keep Farmer
             # Dalson spawned. A fresh outhouse key guarantees access again.
-            o["exchangeInput"] = {"id": 12738, "perItem": 1}
-            o["instruction"] = "If Farmer Dalson is already out, defeat him now. Otherwise take an outhouse key from the Wandering Skeleton and open the outhouse."
+            o["exchangeInput"] = {"id": 12738, "perItem": 1, "locations": [
+                {**p, "source": "npc", "sourceId": 10816} for p in spawns[("npc", 10816)]
+            ], "instruction": "If Farmer Dalson is already outside, skip this spare key. Otherwise loot the Wandering Skeleton to reopen the outhouse."}
+            o["instruction"] = "Fight Farmer Dalson as he comes out behind the barn. If he has gone, use an outhouse key to release him again."
         elif qid == 96222:
             o["instruction"] = "If the horn consumes the mouthpiece and the quest still asks for one, recover another from the Maraudine."
         elif qid == 4292:

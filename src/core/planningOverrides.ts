@@ -92,6 +92,12 @@ export function applyPlanningOverrides(dataset: Dataset, character: CharacterPro
 
   const quests = dataset.quests.map((quest) => {
     let next = quest;
+    // The diary enables the outhouse key drop. A key already in the bag
+    // also survives a relog that loses the repeatable outhouse quest flag.
+    if ((quest.id === 5059 && character.bagItems?.[12738]) || (quest.id === 5060 && character.bagItems?.[12739])) {
+      next = { ...next, preAll: next.preAll.filter(id => id !== (quest.id === 5059 ? 5058 : 5059)) };
+      changed = true;
+    }
     const override = QUEST_OVERRIDES[quest.id];
     if (override) {
       const factionPatch = faction === "Alliance" ? override.alliance : override.horde;

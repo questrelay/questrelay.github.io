@@ -62,7 +62,7 @@ it("protects noncontiguous completions and a manually positioned cursor", async 
 });
 
 it("keeps the level goal when a Northshire player excludes a quest from a full-catalog route", async () => {
-  const request = { character: { ...emptyCharacter(1, 1, 1), xp: 70, zone: 12, x: 48, y: 43 }, preferences: defaultPreferences(3) };
+  const request = { character: { ...emptyCharacter(1, 1, 1), zone: 12, x: 48, y: 43 }, preferences: defaultPreferences(3) };
   const generated = await planRoute(world, request, { background: true });
   const source = { ...generated, steps: generated.steps.map(s => s.questId === 333 && s.kind === "turnin" ?
     { ...s, personalNote: "Remember this hand-in" } : s) };

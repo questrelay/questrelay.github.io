@@ -41,6 +41,13 @@ try {
   const { trainingCatalog } = await server.ssrLoadModule("/src/core/trainingCatalog.ts");
   const { completeHandins } = await server.ssrLoadModule("/src/core/questItems.ts");
   const handins = Object.entries(completeHandins(base)).map(([id, requirements]) => `  [${id}]=${lua(requirements)},`);
+  const directRows = base.quests.filter(q => q.instantTurnIn && q.end && !q.activeParent && !q.liveOffer &&
+    (!q.start || (q.start.type === q.end.type && q.start.id === q.end.id))).map(q => {
+    const items = Object.fromEntries(q.objectives.filter(o => o.type === "item" && o.target && o.name)
+      .map(o => [o.i, [o.target, o.amount, o.name]]));
+    return `  [${q.id}]=${lua({ giver: q.end.name, items: Object.keys(items).length ? items : undefined,
+      zeroXP: q.xp === 0 || undefined, title: q.end.actionTitle })},`;
+  });
   const contacts = JSON.parse(await readFile(new URL("../public/data/forever/dungeonContacts.json", import.meta.url), "utf8"));
   const dungeons = {}, aliases = {}, areas = new Map(), entrances = {}, floorMaps = new Set();
   const entranceOptions = new Map();
@@ -142,6 +149,7 @@ try {
   }
   await writeFile(new URL("../addon/QuestRelay_Guide/Handins.lua", import.meta.url),
     ["-- Generated from the Forever quest catalog by scripts/dungeon-checklist.mjs.", "QuestRelayCompleteHandins = {", ...handins, "}",
+      "QuestRelayDirectHandins = {", ...directRows, "}",
       "QuestRelayQuestClosures = {", ...closureRows, "}", "QuestRelayHordeQuestClosures = " + lua(hordeClosures), ""].join("\n"));
   const horde = Object.fromEntries(Object.entries(bySide.Horde)
     .filter(([id, row]) => lua(row) !== lua(bySide.Alliance[id])));

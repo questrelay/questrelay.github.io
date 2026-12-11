@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.88"
+QuestRelay.VERSION = "0.0.89"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -495,10 +495,12 @@ function QuestRelay:GetGuide()
       adoptImport(previous, library, guide)
     end
     repairLootWaypoints(guide)
+    if self.RepairDirectHandins then self:RepairDirectHandins(guide) end
     if imported then
       local disk = written[guide.name]
       if disk and disk.name == guide.name and guideOwnership(disk, playerKey, nameKey) ~= false then
         repairLootWaypoints(disk)
+        if self.RepairDirectHandins then self:RepairDirectHandins(disk) end
         inheritRouteData(guide, disk)
       else
         local aliases = QuestRelayGuideAliases and QuestRelayGuideAliases[guide.name]
@@ -507,6 +509,7 @@ function QuestRelay:GetGuide()
             disk = written[alias]
             if disk and guideOwnership(disk, playerKey, nameKey) ~= false then
               repairLootWaypoints(disk)
+              if self.RepairDirectHandins then self:RepairDirectHandins(disk) end
               if inheritRouteData(guide, disk) then break end
             end
           end
@@ -639,6 +642,7 @@ function QuestRelay:State()
     syncedDesktopProgress[guide] = progress
   end
   if progress.browsing == nil then progress.browsing = false end
+  if self.SyncDirectHandins then self:SyncDirectHandins(guide, progress) end
   return progress
 end
 

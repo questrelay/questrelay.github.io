@@ -47,6 +47,7 @@ export class PlannerQuestIndex {
     done = this.completedAtStart, reputation?: ReadonlyMap<number, number>): PlannedObjective[] | null {
     const raw = this.objectivesFor(quest);
     let remaining = stock ? missingQuestItems(raw, stock) : raw;
+    if (remaining.some(o => o.lootAfterQuest && !done.has(o.lootAfterQuest))) return null;
     if (remaining.some(o => o.farmTool)) {
       const prepared: PlannedObjective[] = [];
       for (const o of remaining) {
@@ -134,7 +135,7 @@ export class PlannerQuestIndex {
     let plans = this.combatPlans.get(key);
     if (!plans) this.combatPlans.set(key, plans = new Map());
     // Item-specific vendor access can change as earlier quests award reputation.
-    const cacheable = remaining === raw && !this.standingPricedQuests.has(quest.id);
+    const cacheable = remaining === raw && quest === this.dataset.questById.get(quest.id) && !this.standingPricedQuests.has(quest.id);
     const cached = plans.get(quest.id);
     if (cacheable && cached !== undefined) return cached;
     const scope = dungeon ? { dungeon, outdoor: this.request.preferences.allowGroupQuests ? "group" : "solo" } as const : undefined;

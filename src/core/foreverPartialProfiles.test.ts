@@ -347,12 +347,12 @@ it("identifies the two Westfall Isospring stages from their distinct required qu
   expect(parse("Golem Isospring: 1/12")).toBeUndefined();
 });
 
-it("allows a repeatable same-title quest to be held again", () => {
+it("does not assign a title-only log entry to the direct Water Pouch exchange or a finished one-time bounty", () => {
   const parse = (questsDone: number[]) => parseProfile(JSON.stringify({ race: 6, class: 1, level: 44,
     questsDone, questLog: [{ title: "Water Pouch Bounty" }] }), world);
-  expect(parse([1878]).questLog[0].questId).toBe(1878); // Its repeat turn-in requires the initial bounty.
-  expect(parse([1707, 1878]).questLog[0].questId).toBe(1878);
-  expect(parse([]).questLog[0].questId).toBeUndefined();
+  expect(parse([1878]).questLog[0].questId).toBeUndefined();
+  expect(parse([1707, 1878]).questLog[0].questId).toBeUndefined();
+  expect(parse([]).questLog[0].questId).toBe(1707);
 });
 
 // The 0.0.1 addon emitted this profile when the client omitted the native ID:

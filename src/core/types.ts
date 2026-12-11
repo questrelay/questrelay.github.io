@@ -118,6 +118,8 @@ export interface EntityRef {
   locations: Location[];
   /** Directions from a mapped approach to the actual contact. */
   instruction?: string;
+  /** Player-facing interaction for a direct hand-in at this object. */
+  actionTitle?: string;
   /** Loot beside the dungeon giver that the next quest will require. */
   adjacentLoot?: { item: number; instruction: string };
   /** Encounter that creates an item starter's loot source inside its dungeon. */
@@ -167,6 +169,8 @@ export interface QuestObjective {
   manualAction?: string;
   /** This action needs one of these tools in the bags. */
   actionItems?: number[];
+  /** Personal loot becomes available after this quest is rewarded. Carried items can still be delivered. */
+  lootAfterQuest?: number;
   consumesActionItem?: boolean;
   /** One of each item is consumed for every summoned opponent. */
   summonReagents?: number[];
@@ -336,8 +340,10 @@ export interface Quest {
   unresolvedRequirements?: string[];
   /** Known content outside the leveling planner, e.g. a battleground win. */
   routeRestriction?: string;
-  /** An exchange offered and completed at the NPC without entering the quest log. */
+  /** An interaction completed at its contact without entering the quest log. */
   instantTurnIn?: boolean;
+  /** This hand-in releases the creature carrying the next quest's item. */
+  summonsLootFor?: number;
   /** An observed exchange receipt cannot complete a later repeat. */
   repeatableExchange?: boolean;
   /** A recorded material exchange with a request-items page at this NPC. */

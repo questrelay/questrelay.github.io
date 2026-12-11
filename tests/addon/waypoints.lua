@@ -1,6 +1,68 @@
 -- Missing coordinates must survive a clipboard round trip without placing a pin.
 dofile("addon/QuestRelay_Guide/Core.lua")
 dofile("addon/QuestRelay_Guide/Compass.lua")
+-- A legacy desktop guide put the outhouse before its key and the diary last.
+do
+  dofile("addon/QuestRelay_Guide/Handins.lua")
+  dofile("addon/QuestRelay_Guide/DirectHandins.lua")
+  local function card(id, kind, quest, name, title, detail)
+    return {id=id, kind=kind, quest=quest, questName=name, title=title, detail=detail, zone=28, walkPath="old"}
+  end
+  local diary = "Mrs. Dalson's Diary"
+  local normal = card("normal", "accept", 2951, "The Sparklematic 5200!", "Accept: The Sparklematic 5200!", "From The Sparklematic 5200")
+  local hunt = card("hunt","collect",5059,"Locked Away","Collect Dalson Outhouse Key","Loot from Wandering Skeleton")
+  hunt.objectives = {{quest=5059,index=1,name="Dalson Outhouse Key"}}
+  local guide = { steps = { normal, card("bad","accept",5059,"Locked Away","Accept: Locked Away","From Outhouse"), hunt,
+    card("open","turnin",5059,"Locked Away","Turn in: Locked Away","To Outhouse"),
+    card("old","accept",5058,diary,"Accept: "..diary,"From "..diary),
+    card("diary","turnin",5058,diary,"Turn in: "..diary,"To "..diary),
+    card("custom","accept",5059,"Locked Away","My note","From Outhouse") } }
+  assert(QuestRelay.RepairDirectHandins, "old guides need to skip unavailable offers")
+  QuestRelay:RepairDirectHandins(guide)
+  QuestRelay:RepairDirectHandins(guide)
+  assert(#guide.steps==5 and guide.steps[1]==normal and guide.steps[2].id=="diary" and guide.steps[3]==hunt)
+  assert(guide.steps[4].title=="Unlock the Outhouse" and guide.steps[5].id=="custom")
+  assert(hunt.shoppingItem.id==12738 and hunt.shoppingItem.bagTarget==1 and not hunt.walkPath)
+  local atPickup = {done={}, current="bad"}
+  QuestRelay:SyncDirectHandins(guide,atPickup)
+  assert(atPickup.current=="diary", "a removed pickup must keep the player at the same stop")
+  local state={done={normal=true},current="hunt"}
+  QuestRelay:SyncDirectHandins(guide,state)
+  assert(state.current=="diary" and not state.done.hunt)
+  QuestRelay.BagItemCount = function(_,id) return id==12738 and 1 or 0 end
+  QuestRelay:SyncDirectHandins(guide,state)
+  assert(state.done.diary and state.done.hunt and not state.done.open, "a carried key does not unlock the door by itself")
+  state.current = "open"
+  QuestRelay.BagItemCount = function(_,id) return id==12739 and 1 or 0 end
+  QuestRelay:SyncDirectHandins(guide,state)
+  assert(state.done.open, "the cabinet key proves the door was already opened")
+  QuestRelay.BagItemCount=nil
+  local egg = {steps={card("pick","accept",2741,"The Super Egg-O-Matic","Accept: The Super Egg-O-Matic","From Egg-O-Matic"),
+    card("egg","turnin",2741,"The Super Egg-O-Matic","Turn in: The Super Egg-O-Matic","To Egg-O-Matic")}}
+  QuestRelay:RepairDirectHandins(egg)
+  local eggState={done={},current="pick"}
+  QuestRelay:SyncDirectHandins(egg,eggState)
+  assert(#egg.steps==1 and eggState.current=="egg" and not eggState.done.egg)
+  local pouch=card("remaining","collect",1878,"Water Pouch Bounty","Collect Wastewander Water Pouch ×1","Collect pouches")
+  pouch.objectives={{quest=1878,index=1}}
+  local repeatTrade=card("trade","reputation",1878,"Water Pouch Bounty","Turn in Water Pouch Bounty ×2","")
+  repeatTrade.deliveryCount=2
+  local water={steps={card("pick","accept",1878,"Water Pouch Bounty","Accept: Water Pouch Bounty","From Spigot Operator Luglunket"),pouch,repeatTrade}}
+  QuestRelay:RepairDirectHandins(water)
+  assert(#water.steps==2 and water.steps[1]==pouch and pouch.shoppingItem.bagTarget==5, "a reputation-only route needs the remaining pouch before its exchange")
+  local loot=card("farmer","collect",5060,"Locked Away","Collect Dalson Cabinet Key","Loot from Farmer Dalson")
+  loot.objectives={{quest=5060,index=1}}
+  local spare=card("spare","collect",5060,"Locked Away","Collect Dalson Outhouse Key","Loot from Wandering Skeleton")
+  spare.shoppingItem={id=12738,bagTarget=1}
+  local extended={steps={card("door-offer","accept",5059,"Locked Away","Accept: Locked Away","From Outhouse"),hunt,
+    card("door","turnin",5059,"Locked Away","Turn in: Locked Away","To Outhouse"),normal,
+    card("offer","accept",5060,"Locked Away","Accept: Locked Away","From Locked Cabinet"),spare,loot,
+    card("cabinet","turnin",5060,"Locked Away","Turn in: Locked Away","To Locked Cabinet")}}
+  QuestRelay:RepairDirectHandins(extended)
+  assert(#extended.steps==6 and extended.steps[1].quest==5058 and extended.steps[3].id=="door" and
+    extended.steps[4]==loot and extended.steps[5]==normal and extended.steps[6].title=="Open the Locked Cabinet")
+  assert(loot.shoppingItem.id==12739, "fight the released Farmer without scheduling a second key")
+end
 SlashCmdList = {}
 dofile("addon/QuestRelay_Guide/Commands.lua")
 assert(SLASH_QUESTRELAY1 == "/qr" and SLASH_QUESTRELAY2 == "/questrelay")

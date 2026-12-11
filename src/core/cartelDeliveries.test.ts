@@ -77,6 +77,13 @@ it("pays ten Gadgetzan per five pouches beyond fifty turn-ins, stopping at the e
   ]);
 });
 
+it("farms the Water Pouch Bounty repeat directly and tracks the first five in bags", async () => {
+  const guide = await route(1878, 20989, { bagItems: { 8483: 4 } });
+  const cards = guide.steps.filter(s => s.questId === 1878);
+  expect(cards.map(s => s.kind)).toEqual(["collect", "reputation"]);
+  expect(cards[0].shoppingItem).toMatchObject({ id: 8483, bagTarget: 5 });
+});
+
 it("counts both Zorbin repeatables for each original town and requires a feasible source", async () => {
   for (const id of [7725, 7726]) {
     const record = world.repeatables.find(r => r.id === id);

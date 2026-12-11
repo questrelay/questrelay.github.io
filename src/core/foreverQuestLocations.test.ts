@@ -40,9 +40,9 @@ it("can deliver a Library Scrip supplied at pickup without inventing a collectio
   vi.stubGlobal("fetch", fetchForeverFixture);
   try {
     const data = await loadDataset();
-    // The real library hand-in is level 1 and normally skipped as grey. Keep
-    // the delivery eligible here so this exercises its inventory dependency.
-    const pair = [data.questById.get(578)!, { ...data.questById.get(579)!, level: 35 }];
+    // The real library exchange has no XP. Give the isolated delivery a
+    // leveling reward so this test exercises the scrip supplied by the giver.
+    const pair = [data.questById.get(578)!, { ...data.questById.get(579)!, level: 35, xp: 80 }];
     const world = { ...data, quests: pair, questById: new Map(pair.map(q => [q.id, q])), dungeons: [], repeatables: [], mobReputation: [] };
     const guide = await planRoute(world, { character: { name: "Tester", race: 1, class: 1, source: "addon",
       level: 35, xp: 0, zone: 33, x: 27, y: 77, professions: [], questLog: [], questsDone: [616] },

@@ -69,7 +69,8 @@ it.each([0, 1])("keeps the same Cenarion Beacon across two salve quests when sta
   const pickups = guide.steps.filter(step => step.shoppingItem?.id === 11511);
   expect(guide.steps.filter(step => step.kind === "turnin").map(s => s.questId).sort()).toEqual([4110, 4111]);
   expect(pickups).toHaveLength(held ? 0 : 1);
-  if (!held) expect(guide.steps.indexOf(pickups[0])).toBeLessThan(guide.steps.findIndex(s => s.questId && s.kind === "collect" && !s.shoppingItem));
+  if (!held) expect(guide.steps.indexOf(pickups[0])).toBeLessThan(guide.steps.findIndex(s =>
+    s.kind === "collect" && (s.shoppingItem?.id === 11512 || s.shoppingItem?.id === 11514)));
 });
 
 it("preserves documented farms outside the first twelve item sources", () => {

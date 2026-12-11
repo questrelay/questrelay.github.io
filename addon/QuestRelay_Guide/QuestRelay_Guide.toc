@@ -3,7 +3,7 @@
 ## Notes: A clear, visual leveling route made in Quest Relay.
 ## Author: Quest Relay
 ## Category: Quests
-## Version: 0.0.88
+## Version: 0.0.89
 ## SavedVariables: QuestRelayDB, QuestRelayProfile, QuestRelayProfileJSON, QuestRelaySkillsDebug
 ## OptionalDeps: QuestRelay_Data, TomTom
 ## X-Category: Quests
@@ -13,6 +13,7 @@ Libs\LibStub\LibStub.lua
 Libs\LibDeflate\LibDeflate.lua
 LootWaypoints.lua
 Handins.lua
+DirectHandins.lua
 Core.lua
 ObjectiveMarkerTargets.lua
 Walking.lua

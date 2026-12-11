@@ -5,9 +5,12 @@ import starterLevels from "../src/core/questStarterLevels.json" with { type: "js
 function questScope(data, quest) {
   const relatives = new Map([[quest.id, quest]]);
   for (const q of relatives.values()) {
-    const ids = [q.activeParent, q.pickupWhileActive, q.offeredAtTurnIn, q.replacesStarterFor, ...(q.pickupChoice ?? []), ...(q.turnInHelpers ?? [])];
+    const ids = [q.activeParent, q.pickupWhileActive, q.offeredAtTurnIn, q.replacesStarterFor, q.summonsLootFor, ...(q.pickupChoice ?? []), ...(q.turnInHelpers ?? [])];
     if (!q.xp && !q.objectives.length && !q.activeParent) {
-      for (const child of data.children.get(q.id) ?? []) if (data.questById.get(child)?.xp > 0) ids.push(child);
+      for (const child of data.children.get(q.id) ?? []) {
+        const next = data.questById.get(child);
+        if (next && (next.xp > 0 || next.summonsLootFor)) ids.push(child);
+      }
     }
     for (const o of q.objectives) ids.push(o.supplierQuest, o.summonQuest);
     for (const id of ids) {
