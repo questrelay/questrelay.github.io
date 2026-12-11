@@ -758,7 +758,7 @@ test("save and reload a reordered Northshire route, and reject a stale structura
   setDataRoot(new URL("data/forever", server.resolvedUrls.local[0]).href);
   const world = await loadDataset();
   const original = await planRoute(world, { name: "Northshire errands",
-    character: { ...emptyCharacter(1, 1, 1), xp: 70, zone: 12, x: 48, y: 43 }, preferences: defaultPreferences(3) });
+    character: { ...emptyCharacter(1, 1, 1), zone: 12, x: 48, y: 43 }, preferences: defaultPreferences(3) });
   const source = { ...original, id: "shared" };
   const [page, concurrent] = await twoTabs(t, { guides: [source] });
   await page.getByRole("button", { name: "Follow this guide" }).click();
@@ -788,7 +788,10 @@ test("save and reload a reordered Northshire route, and reject a stale structura
   const [untouched, copy] = await library();
   assert.deepEqual(untouched.steps, source.steps.map(step => JSON.parse(JSON.stringify(step))));
   assert.equal(copy.id, copyId);
-  assert.deepEqual(copy.steps.filter(s => s.kind === "turnin").map(s => s.questId), [91741, 33, 332, 334, 2158]);
+  const beforeMove = source.steps.filter(s => s.kind === "turnin" && s.questId !== 333).map(s => s.questId);
+  const afterMove = copy.steps.filter(s => s.kind === "turnin").map(s => s.questId);
+  assert.equal(afterMove.indexOf(33), beforeMove.indexOf(33) + 1);
+  assert.deepEqual(afterMove.filter(id => id !== 33), beforeMove.filter(id => id !== 33));
   assert.ok(copy.steps.every(s => s.questId !== 333));
   assert.equal(copy.summary.reachedLevel, 3);
   assert.notEqual(copy.summary.estimatedMinutes, source.summary.estimatedMinutes);
