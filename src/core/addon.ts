@@ -637,47 +637,6 @@ Guides.lua
 
 export const GUIDE_ADDON_VERSION = "0.0.90";
 
-export const GUIDE_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
-## Title: Quest Relay Guide
-## Notes: A clear, visual leveling route made in Quest Relay.
-## Author: Quest Relay
-## Category: Quests
-## Version: ${GUIDE_ADDON_VERSION}
-## SavedVariables: QuestRelayDB, QuestRelayProfile, QuestRelayProfileJSON, QuestRelaySkillsDebug
-## OptionalDeps: QuestRelay_Data, TomTom
-## X-Category: Quests
-## IconTexture: Interface\\Icons\\INV_Misc_Map_01
-
-Libs\\LibStub\\LibStub.lua
-Libs\\LibDeflate\\LibDeflate.lua
-LootWaypoints.lua
-Handins.lua
-Core.lua
-ObjectiveMarkerTargets.lua
-Walking.lua
-RejoinTerrain.lua
-Rejoin.lua
-Farms.lua
-WalkingMaps.lua
-DungeonData.lua
-Dungeons.lua
-DungeonFloorArt.lua
-DungeonFloor.lua
-DungeonMap.lua
-DungeonPreviewArt.lua
-DungeonPreviewSelection.lua
-DungeonPreview.lua
-DungeonWindow.lua
-UI.lua
-Compass.lua
-Profile.lua
-TaxiFares.lua
-Gear.lua
-Trainers.lua
-Automation.lua
-Commands.lua
-`;
-
 /** TOC files are safer with the Windows line endings the game writes itself. */
 export function crlf(text: string): string {
   return text.replace(/\r?\n/g, "\r\n");

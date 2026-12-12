@@ -1,6 +1,6 @@
 import type { AddonStatus, Dataset, Guide, GuideProgress } from "./types";
 import type { QuestItemRequirements } from "./questItems";
-import { DATA_ADDON_TOC, GUIDE_ADDON_TOC, crlf, encodeGuide, guideToLua } from "./addon";
+import { DATA_ADDON_TOC, crlf, encodeGuide, guideToLua } from "./addon";
 import { prepareAddonGuides } from "./addonWalks";
 
 export function isDesktop(): boolean {
@@ -166,10 +166,3 @@ function pickTextFileWeb(filters?: { name: string; extensions: string[] }[]): Pr
   });
 }
 
-/** The addon source files are shipped in `public/addon` for browser users to download. */
-export function addonFiles(): [string, string][] {
-  return [
-    ["QuestRelay_Guide.toc", crlf(GUIDE_ADDON_TOC)],
-    ["Guides.lua", "-- Import a guide in game, or let the desktop app write QuestRelay_Data.\nQuestRelayGuides = {}\n"],
-  ];
-}
