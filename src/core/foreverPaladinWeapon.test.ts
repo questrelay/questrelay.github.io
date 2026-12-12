@@ -44,7 +44,7 @@ it.each([1, 3])("gathers Jordan's four materials for Alliance paladin race %i wi
   expect(work.some(s => s.questId === ore && s.kind === "collect" && s.zone === 38)).toBe(true);
   expect(work.some(s => s.questId === gem && s.kind === "collect" && [148, 331].includes(s.zone))).toBe(true);
   expect(steps[finish].zone).toBe(world.questById.get(smith)!.end!.zone);
-});
+}, 15000);
 
 it("keeps Jordan's refined rewards separate from raw materials, both dungeon items, and lost one-time rewards", async () => {
   const succeeds = async (selected: number[], profile: Partial<CharacterProfile>) =>

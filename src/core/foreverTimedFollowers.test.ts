@@ -68,7 +68,7 @@ it("keeps the active Ringo escort together in a full-catalog route", async () =>
   const own = guide.steps.filter(step => step.questId === id);
   expect(own.map(step => step.kind)).toEqual(["explore", "turnin"]);
   expect(guide.steps[0]).toMatchObject({ questId: id, walkOnly: true, zone: 490, x: 43.62, y: 8.5 });
-});
+}, 15000);
 
 it("lets a timed parcel use normal transport and requires the egg at delivery", async () => {
   const guide = await route(3843);

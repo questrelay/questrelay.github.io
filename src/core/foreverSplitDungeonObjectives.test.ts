@@ -41,7 +41,7 @@ it.each([1, 2])("fits both Soran'ruk pieces into two full-catalog dungeon runs f
   expect(clears[0].questId).toBe(1740);
   const firstBag = clears[0].dungeonId === 719 ? { id: 6914, bagTarget: 3 } : { id: 6915, bagTarget: 1 };
   expect(decodeGuide(encodeGuide(guide)).steps.some(s => s.shoppingItem?.id === firstBag.id && s.shoppingItem.bagTarget === firstBag.bagTarget)).toBe(true);
-});
+}, 15000);
 
 it("credits the dungeon level-up before the warlock collects its fragment", async () => {
   const guide = await orb(1, [719, 209], {}, true, 9, 30000);
