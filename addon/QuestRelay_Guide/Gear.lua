@@ -723,7 +723,8 @@ end
 function QuestRelay:BestUpgrade(choices, specKey)
   local best, bestGain
   for index = 1, choices do
-    local gain = self:ItemUpgrade(GetQuestItemLink("choice", index), specKey)
+    local usable = not self.UsableRewardChoice or self.UsableRewardChoice(index)
+    local gain = usable and self:ItemUpgrade(GetQuestItemLink("choice", index), specKey)
     if gain and gain > 0 and (not bestGain or gain > bestGain) then
       best, bestGain = index, gain
     end
@@ -769,7 +770,7 @@ function QuestRelay:RefreshRewardMarks()
   for index = 1, 6 do
     local button = _G["QuestInfoRewardsFrameQuestInfoItem" .. index]
     if button then
-      if index <= choices then
+      if index <= choices and (not self.UsableRewardChoice or self.UsableRewardChoice(index)) then
         self:RewardMark(button, GetQuestItemLink and GetQuestItemLink("choice", index), specKey)
       elseif button.questRelayMark then
         button.questRelayMark:SetText("")

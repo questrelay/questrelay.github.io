@@ -16,6 +16,7 @@ dofile("addon/QuestRelay_Guide/Automation.lua")
 function UnitName() return "Newby" end
 function GetRealmName() return "Forever" end
 QuestRelay:InitDB()
+QuestRelayDB.settings.autoFly = true -- automatic flights are opt-in
 QuestRelay.Frame = CreateFrame("Frame")
 function QuestRelay:Print() end
 function QuestRelay:RefreshAll() end

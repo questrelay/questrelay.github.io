@@ -30,7 +30,7 @@ C_Map={
   end,
   GetMapPosFromWorldPos=function() return targetMap, CreateVector2D(.42,.57) end,
 }
-QuestRelayDB={settings={}}
+QuestRelayDB={settings={autoFly=true}}
 inside=true
 local _,_,_,status=QuestRelay:WalkingTarget(step)
 assert(status=="Inside instance")

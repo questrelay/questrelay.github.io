@@ -10,6 +10,8 @@ end
 dofile("addon/QuestRelay_Guide/Automation.lua")
 CreateFrame = create
 QuestRelay:InitDB()
+-- Quest automation is opt-in; these checks drive it.
+QuestRelayDB.settings.autoAccept,QuestRelayDB.settings.autoTurnIn,QuestRelayDB.settings.autoReward=true,true,true
 local playerGuid = "Player-1-ABCD"
 function UnitGUID(unit) if unit == "player" then return playerGuid end end
 QuestRelay.Frame = CreateFrame("Frame")

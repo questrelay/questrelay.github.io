@@ -32,7 +32,7 @@ function dungeonInstructions(quest, items) {
 }
 
 try {
-  const { loadDataset, worldDistance } = await server.ssrLoadModule("/src/core/data.ts");
+  const { loadDataset, worldDistance, isClassQuest } = await server.ssrLoadModule("/src/core/data.ts");
   const { QUEST_OVERRIDES } = await server.ssrLoadModule("/src/core/foreverData.ts");
   const { applyPlanningOverrides } = await server.ssrLoadModule("/src/core/planningOverrides.ts");
   const { PlannerQuestIndex } = await server.ssrLoadModule("/src/core/plannerIndex.ts");
@@ -48,6 +48,9 @@ try {
     return `  [${q.id}]=${lua({ giver: q.end.name, items: Object.keys(items).length ? items : undefined,
       zeroXP: q.xp === 0 || undefined, title: q.end.actionTitle })},`;
   });
+  // A class quest's reward choice is the player's own pick.
+  const classRewardRows = base.quests.filter(q => isClassQuest(q) && q.rewardItems.filter(r => r.choice).length > 1)
+    .map(q => `  [${q.id}]=true,`);
   const contacts = JSON.parse(await readFile(new URL("../public/data/forever/dungeonContacts.json", import.meta.url), "utf8"));
   const dungeons = {}, aliases = {}, areas = new Map(), entrances = {}, floorMaps = new Set();
   const entranceOptions = new Map();
@@ -150,6 +153,7 @@ try {
   await writeFile(new URL("../addon/QuestRelay_Guide/Handins.lua", import.meta.url),
     ["-- Generated from the Forever quest catalog by scripts/dungeon-checklist.mjs.", "QuestRelayCompleteHandins = {", ...handins, "}",
       "QuestRelayDirectHandins = {", ...directRows, "}",
+      "QuestRelayClassQuestRewards = {", ...classRewardRows, "}",
       "QuestRelayQuestClosures = {", ...closureRows, "}", "QuestRelayHordeQuestClosures = " + lua(hordeClosures), ""].join("\n"));
   const horde = Object.fromEntries(Object.entries(bySide.Horde)
     .filter(([id, row]) => lua(row) !== lua(bySide.Alliance[id])));

@@ -15,6 +15,8 @@ time=os.time
 function UnitName() return "Traveler" end
 function GetRealmName() return "Forever" end
 QuestRelay:InitDB()
+-- Quest automation is opt-in; these checks drive it.
+QuestRelayDB.settings.autoAccept,QuestRelayDB.settings.autoTurnIn,QuestRelayDB.settings.autoReward=true,true,true
 QuestRelay.Frame=CreateFrame("Frame")
 function QuestRelay:RefreshAll() end
 function QuestRelay:RefreshUI() end

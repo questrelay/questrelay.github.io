@@ -10,14 +10,14 @@ dofile("addon/QuestRelay_Guide/Profile.lua")
 dofile("addon/QuestRelay_Guide/Trainers.lua")
 dofile("addon/QuestRelay_Guide/UI.lua")
 do
-  local original = QuestRelayDB
-  QuestRelayDB = {}
+  local original, originalCharacter = QuestRelayDB, QuestRelayCharacterDB
+  QuestRelayDB, QuestRelayCharacterDB = {}, nil
   QuestRelay:InitDB()
-  assert(QuestRelayDB.settings.autoRepair == true, "fresh profiles enable automatic repairs")
+  assert(QuestRelayDB.settings.autoRepair == false, "fresh profiles leave repairs to the player until they opt in")
   assert(QuestRelayDB.settings.compassWidth == 460 and QuestRelayDB.settings.compassFontFace == "auto"
     and QuestRelayDB.settings.compassFontSize == 13, "fresh profiles get the default compass appearance")
   for _, case in ipairs({ { 0.85, 11 }, { 1.2, 16 } }) do
-    QuestRelayDB = { settings = { compassTextScale = case[1] } }
+    QuestRelayDB, QuestRelayCharacterDB = { settings = { compassTextScale = case[1] } }, nil
     QuestRelay:InitDB()
     assert(QuestRelayDB.settings.compassFontSize == case[2], "upgrading preserves the previous headline size")
   end
@@ -28,7 +28,7 @@ do
     QuestRelayDB.settings.compassWidth, QuestRelayDB.settings.compassFontSize = case[1], case[2]
     assert(QuestRelay:CompassWidth() == case[3] and QuestRelay:CompassFontSize() == case[4], "renderable width and size for saved profiles")
   end
-  QuestRelayDB = original
+  QuestRelayDB, QuestRelayCharacterDB = original, originalCharacter
 end
 local guide = { id = "test", name = "Badlands route", startLevel = 42 }
 local fly = { id = "s1", kind = "fly", title = "Fly to Booty Bay", detail = "From Kargath · about 6 min", zoneName = "Badlands" }
@@ -794,8 +794,8 @@ local checksByCategory = {
   general = { "autoShow", "minimal", "locked", "hideTracker" },
   compass = { "compass" },
   map = { "showMinimap", "mapPins", "mapRoute", "minimapRoute", "worldFarmAreas", "minimapFarmAreas" },
-  automation = { "autoFly", "autoAccept", "autoTurnIn", "autoSellJunk", "autoRepair" },
-  gear = { "autoReward", "autoUpgrade", "gearTooltips", "gearAttributes", "gearHitCap" },
+  automation = { "autoFly", "autoAccept", "autoTurnIn", "autoReward", "autoUpgrade", "autoSellJunk", "autoRepair" },
+  gear = { "gearTooltips", "gearAttributes", "gearHitCap" },
 }
 local function expectPage(selected)
   for _, key in ipairs(categories) do
@@ -939,7 +939,7 @@ assert(QuestRelay.Compass:GetScale() == compassScale and QuestRelay.Frame:GetSca
 tabs.automation:RunScript("OnClick")
 expectPage("automation")
 local autoRepair = QuestRelay.SettingsChecks.autoRepair
-assert(QuestRelayDB.settings.autoRepair == true and autoRepair:GetChecked(), "profiles without a repair preference start with repairs checked")
+assert(QuestRelayDB.settings.autoRepair == false and not autoRepair:GetChecked(), "repairs start unchecked until the player opts in")
 for _, enabled in ipairs({ false, true }) do
   autoRepair:SetChecked(enabled)
   autoRepair:RunScript("OnClick")

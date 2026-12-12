@@ -43,7 +43,9 @@ local function visit(reason, expectedRepairs, expectedSales)
   if eventFrames.MERCHANT_CLOSED then eventFrames.MERCHANT_CLOSED:RunScript("OnEvent", "MERCHANT_CLOSED") end
 end
 
-visit("older settings without a repair preference", 1, 1)
+visit("older settings switch automatic repairs and junk sales off", 0, 0)
+settings.autoRepair, settings.autoSellJunk = true, true
+visit("the player turns both on", 1, 1)
 settings.autoRepair = false
 visit("auto-repair disabled", 0, 1)
 settings.autoRepair = "false"

@@ -468,7 +468,7 @@ local function fareText(copper)
 end
 
 function QuestRelay:AutoFly(nodes, current)
-  if QuestRelayDB.settings.autoFly == false or self:IsBrowsing() then return end
+  if QuestRelayDB.settings.autoFly ~= true or self:IsBrowsing() then return end
   if IsShiftKeyDown and IsShiftKeyDown() then return end
   local step = self:CurrentStep()
   if not step or step.kind ~= "fly" or not atFlightMaster(self, step, current) then return end
@@ -749,9 +749,9 @@ end
 function QuestRelay:AutoQuestGossip()
   if IsShiftKeyDown and IsShiftKeyDown() then return end
   local offers = availableOffers(self)
-  local autoTurnIn = QuestRelayDB.settings.autoTurnIn ~= false
+  local autoTurnIn = QuestRelayDB.settings.autoTurnIn == true
   if autoTurnIn and selectReadyReward(self) then return end
-  if QuestRelayDB.settings.autoAccept == false then return end
+  if QuestRelayDB.settings.autoAccept ~= true then return end
   local full = self:QuestLogFull()
   if full and not autoTurnIn then return end
 
@@ -772,7 +772,7 @@ function QuestRelay:AutoQuestDetail()
   local questId = dialogQuestID()
   if not questId then return end
   explainEarlyOffer(self, questId)
-  if QuestRelayDB.settings.autoAccept == false then return end
+  if QuestRelayDB.settings.autoAccept ~= true then return end
   if not questOffer(self, questId, true) then return end
   if QuestGetAutoAccept and QuestGetAutoAccept() then
     if AcknowledgeAutoAcceptQuest then AcknowledgeAutoAcceptQuest() end
@@ -783,15 +783,70 @@ end
 
 function QuestRelay:AutoQuestProgress()
   if IsShiftKeyDown and IsShiftKeyDown() then return end
-  if QuestRelayDB.settings.autoTurnIn == false then return end
+  if QuestRelayDB.settings.autoTurnIn ~= true then return end
   local questId = dialogQuestID()
   if not questId or closesPlannedQuest(self, questId) then return end
   if IsQuestCompletable and IsQuestCompletable() then CompleteQuest() end
 end
 
+-- Some rewards are the player's own pick: neither vendor value nor stats say
+-- which mount, pet, bag, recipe, trinket, cosmetic, rare item or class-quest
+-- reward they want. Returns what makes the choice personal, "unknown" while
+-- item data is not cached yet, or nil when Quest Relay may choose.
+local CONTAINER, RECIPE, QUIVER, MISCELLANEOUS, COMPANION_PET, MOUNT = 1, 9, 11, 15, 2, 5
+local RARE = 3
+local COSMETIC_SLOTS = { INVTYPE_TABARD = true, INVTYPE_BODY = true }
+
+local function rewardChoiceKind(questId, choices)
+  if QuestRelayClassQuestRewards and QuestRelayClassQuestRewards[questId] then return "class quest" end
+  local unknown
+  for index = 1, choices do
+    local link = GetQuestItemLink and GetQuestItemLink("choice", index)
+    local item = link and tonumber(link:match("item:(%d+)"))
+    if item and C_MountJournal and C_MountJournal.GetMountFromItem and C_MountJournal.GetMountFromItem(item) then
+      return "mount"
+    end
+    local quality, equipLoc, classId, subclassId
+    if link then
+      local _
+      _, _, quality, _, _, _, _, _, equipLoc, _, _, classId, subclassId = GetItemInfo(link)
+    end
+    if classId == MISCELLANEOUS and subclassId == MOUNT then return "mount" end
+    if classId == MISCELLANEOUS and subclassId == COMPANION_PET then return "pet" end
+    if classId == CONTAINER or classId == QUIVER then return "bag" end
+    if classId == RECIPE then return "recipe" end
+    if equipLoc == "INVTYPE_TRINKET" then return "trinket" end
+    if COSMETIC_SLOTS[equipLoc] then return "cosmetic" end
+    if type(quality) == "number" and quality >= RARE then return "rare" end
+    if classId == nil then unknown = true end
+  end
+  return unknown and "unknown" or nil
+end
+
+-- The reward window tints an item red when this character cannot use it: the
+-- wrong armor or weapon type, or a level requirement above the character's.
+local function usableChoice(index)
+  return not GetQuestItemInfo or select(5, GetQuestItemInfo("choice", index)) ~= false
+end
+
+local function anyUsableChoice(choices)
+  for index = 1, choices do
+    if usableChoice(index) then return true end
+  end
+  return false
+end
+QuestRelay.UsableRewardChoice = usableChoice
+
+local personalRewardText = {
+  mount = "This quest offers a mount.", pet = "This quest offers a pet.", bag = "This quest offers a bag.",
+  recipe = "This quest offers a recipe.", trinket = "This quest offers a trinket.",
+  cosmetic = "This quest offers a tabard or shirt.", rare = "This quest offers a rare or epic reward.",
+  ["class quest"] = "This is a class quest.", unusable = "This character can't use any of the rewards.",
+}
+
 function QuestRelay:AutoQuestComplete()
   if IsShiftKeyDown and IsShiftKeyDown() then return end
-  if QuestRelayDB.settings.autoTurnIn == false then return end
+  if QuestRelayDB.settings.autoTurnIn ~= true then return end
   local questId = dialogQuestID()
   if not questId or closesPlannedQuest(self, questId) then return end
   local choices = GetNumQuestChoices and GetNumQuestChoices() or 0
@@ -799,9 +854,22 @@ function QuestRelay:AutoQuestComplete()
     GetQuestReward(choices)
     return
   end
-  if QuestRelayDB.settings.autoReward == false then return end
+  if QuestRelayDB.settings.autoReward ~= true then return end
+  local kind = rewardChoiceKind(questId, choices)
+  if not kind and not anyUsableChoice(choices) then kind = "unusable" end
+  if personalRewardText[kind] then
+    -- Several clients report the same reward page more than once.
+    if self.personalRewardQuest ~= questId then
+      self.personalRewardQuest = questId
+      self:Print(personalRewardText[kind] .. " Choose the reward yourself.")
+    end
+    return
+  end
+  -- Item data may not be cached yet; leave the choice to the player rather than
+  -- picking blind.
+  if kind == "unknown" then return end
   -- Prefer a real upgrade for the class, then fall back to the most valuable item.
-  if self.BestUpgrade and QuestRelayDB.settings.autoUpgrade ~= false then
+  if self.BestUpgrade and QuestRelayDB.settings.autoUpgrade == true then
     local upgrade = self:BestUpgrade(choices, self:ActiveSpec())
     if upgrade then
       GetQuestReward(upgrade)
@@ -812,8 +880,6 @@ function QuestRelay:AutoQuestComplete()
   for index = 1, choices do
     local link = GetQuestItemLink and GetQuestItemLink("choice", index)
     local price = link and select(11, GetItemInfo(link))
-    -- Item data may not be cached yet; leave the choice to the player rather than
-    -- picking blind.
     if not price then return end
     if price > bestPrice then best, bestPrice = index, price end
   end
@@ -1013,7 +1079,7 @@ end
 function QuestRelay:UseQuestStarter(step)
   local itemId = tonumber(step and step.item)
   if not itemId or itemId <= 0 then return false end
-  if not QuestRelayDB or QuestRelayDB.settings.autoAccept == false or self:QuestLogFull() then return false end
+  if not QuestRelayDB or QuestRelayDB.settings.autoAccept ~= true or self:QuestLogFull() then return false end
   if IsShiftKeyDown and IsShiftKeyDown() then return false end
   if InCombatLockdown and InCombatLockdown() then return false end
   local now = GetTime and GetTime() or 0
@@ -1174,7 +1240,7 @@ local function repairAtMerchant(visit)
 end
 
 function QuestRelay:SellJunk()
-  if not QuestRelayDB or QuestRelayDB.settings.autoSellJunk == false then return end
+  if not QuestRelayDB or QuestRelayDB.settings.autoSellJunk ~= true then return end
   if not (_G.MerchantFrame and _G.MerchantFrame:IsShown()) then return end
   local sold = 0
   for bag = 0, 4 do
@@ -1226,6 +1292,10 @@ function QuestRelay:Init()
   -- clear starting point, not a command they have to remember.
   if QuestRelayDB.settings.autoShow ~= false then
     self:ShowUI()
+  end
+  if self.automationWelcome then
+    self.automationWelcome = nil
+    self:ShowAutomationWelcome()
   end
   local guide = self:GetGuide()
   if guide then

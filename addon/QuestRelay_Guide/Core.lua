@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.90"
+QuestRelay.VERSION = "0.0.91"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -48,13 +48,13 @@ QuestRelay.DEFAULT_DB = {
     npcMarkers = true,
     locked = false,
     autoShow = true,
-    autoFly = true,
-    autoAccept = true,
-    autoTurnIn = true,
-    autoSellJunk = true,
-    autoRepair = true,
-    autoReward = true,
-    autoUpgrade = true,
+    autoFly = false,
+    autoAccept = false,
+    autoTurnIn = false,
+    autoSellJunk = false,
+    autoRepair = false,
+    autoReward = false,
+    autoUpgrade = false,
     gearTooltips = true,
     gearAttributes = false,
     gearHitCap = false,
@@ -65,6 +65,17 @@ QuestRelay.DEFAULT_DB = {
     minimapAngle = 45,
   },
 }
+
+QuestRelay.AUTOMATION_SETTINGS = {
+  "autoFly", "autoAccept", "autoTurnIn", "autoSellJunk", "autoRepair", "autoReward", "autoUpgrade",
+}
+
+local function copyTable(value)
+  if type(value) ~= "table" then return value end
+  local copy = {}
+  for key, entry in pairs(value) do copy[key] = copyTable(entry) end
+  return copy
+end
 
 local function copyDefaults(target, defaults)
   for key, value in pairs(defaults) do
@@ -114,6 +125,27 @@ function QuestRelay:InitDB()
     settings.compassFontSize = self:CompassFontSize()
   end
   copyDefaults(QuestRelayDB, self.DEFAULT_DB)
+  -- Settings are per character since 0.0.91. QuestRelayDB.settings points at
+  -- this character's table, so the account file keeps a copy of the settings
+  -- last played with. A character's first login starts from that copy with
+  -- every automatic action off, and the settings window asks the player to choose.
+  if type(QuestRelayCharacterDB) ~= "table" then QuestRelayCharacterDB = {} end
+  settings = QuestRelayCharacterDB.settings
+  if type(settings) ~= "table" then
+    settings = copyTable(QuestRelayDB.settings)
+    for _, key in ipairs(self.AUTOMATION_SETTINGS) do settings[key] = false end
+    QuestRelayCharacterDB.settings = settings
+    self.automationWelcome = true
+  end
+  copyDefaults(settings, self.DEFAULT_DB.settings)
+  QuestRelayDB.settings = settings
+  -- Planned training purchases became opt-in at the same time.
+  if not QuestRelayDB.trainingOptIn then
+    for _, training in pairs(QuestRelayDB.trainingByCharacter or {}) do
+      if type(training) == "table" then training.enabled = false end
+    end
+    QuestRelayDB.trainingOptIn = true
+  end
   -- Old versions stored one set of marks per imported title. Each character
   -- that had selected it keeps its own copy of the last saved position.
   local migrated = {}

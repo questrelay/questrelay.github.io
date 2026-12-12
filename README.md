@@ -299,9 +299,25 @@ a fresh addon string. Flights and boats have separate walking paths for
 boarding and landing. Where terrain coverage is unavailable, the compass
 points directly to the objective.
 
-Quest Relay repairs damaged equipment by default when you visit a repair vendor.
-It uses your character's money and skips the repair if you can't afford the full bill.
-To turn it off, uncheck **Repair equipment at vendors** under **Tools → Settings → Automation**.
+Quest Relay does nothing automatically until you choose it. Under
+**Tools → Settings → Automation** you can let it take the guide's flights, accept
+the guide's quests, turn in completed quests, choose quest rewards, sell junk,
+repair equipment and buy planned training. Repairs use your character's money
+and are skipped if you can't afford the full bill. Reward choices prefer gear
+upgrades over vendor value when you check that option, and only count an
+upgrade your character can use. You always choose the reward yourself on class
+quests, when no reward is usable, and when a quest offers a mount, companion
+pet, bag, recipe, trinket, tabard, shirt, or a rare or epic item. `/qr auto`
+switches accepting, turning in and reward choices on or off together.
+
+Hold **Shift** while you talk to a quest giver or flight master to handle that
+conversation yourself, even with automation on.
+
+Settings are saved per character. Since version 0.0.91 every automatic action
+starts off, also for players who had them on. The first time each character
+logs in with this version, it starts from the settings you last played with,
+and the settings window opens on **Automation** so you can choose its automatic
+actions.
 
 For fights, the tracker shows the minimum level when your character is below it.
 The compass resumes directions when you reach that level. The tracker and

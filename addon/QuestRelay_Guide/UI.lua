@@ -1068,7 +1068,7 @@ local settingsCategories = {
   { key = "compass", label = "Compass", heading = "Compass" },
   { key = "map", label = "Map", heading = "World map and minimap" },
   { key = "automation", label = "Automation", heading = "Automatic actions" },
-  { key = "gear", label = "Gear", heading = "Quest rewards and gear" },
+  { key = "gear", label = "Gear", heading = "Gear comparison" },
   { key = "weights", label = "Gear weights", heading = "Gear weights" },
 }
 
@@ -1100,7 +1100,7 @@ end
 
 function QuestRelay:CreateSettingsWindow()
   if self.SettingsFrame then return end
-  local frame = settingsWindow("QuestRelaySettingsFrame", "Quest Relay settings", 572, 396)
+  local frame = settingsWindow("QuestRelaySettingsFrame", "Quest Relay settings", 572, 456)
   self.SettingsFrame = frame
   self.SettingsTabs = {}
   self.SettingsPages = {}
@@ -1211,11 +1211,13 @@ function QuestRelay:CreateSettingsWindow()
   checkbox(automation, 0, "Take the guide's flight automatically", "autoFly")
   checkbox(automation, -30, "Accept the guide's quests automatically", "autoAccept")
   checkbox(automation, -60, "Turn in completed quests automatically", "autoTurnIn")
-  checkbox(automation, -90, "Sell junk automatically at vendors", "autoSellJunk")
-  checkbox(automation, -120, "Repair equipment at vendors", "autoRepair")
+  checkbox(automation, -90, "Choose quest rewards automatically", "autoReward", nil, 24)
+  checkbox(automation, -120, "Prefer gear upgrades over vendor value", "autoUpgrade", nil, 24)
+  checkbox(automation, -150, "Sell junk automatically at vendors", "autoSellJunk")
+  checkbox(automation, -180, "Repair equipment at vendors", "autoRepair")
   if self.TrainingSettings then
     local check = CreateFrame("CheckButton", nil, automation, "UICheckButtonTemplate")
-    check:SetPoint("TOPLEFT", 0, -150)
+    check:SetPoint("TOPLEFT", 0, -210)
     check:SetSize(24, 24)
     local label = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", check, "RIGHT", 6, 0)
@@ -1227,11 +1229,11 @@ function QuestRelay:CreateSettingsWindow()
     end)
     self.TrainingCheck = check
     local amount = automation:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    amount:SetPoint("TOPLEFT", 5, -184)
+    amount:SetPoint("TOPLEFT", 5, -244)
     amount:SetText("Remaining training allowance (copper)")
     local edit = CreateFrame("EditBox", nil, automation, "InputBoxTemplate")
     edit:SetSize(114,24)
-    edit:SetPoint("TOPLEFT", 9, -207)
+    edit:SetPoint("TOPLEFT", 9, -267)
     edit:SetAutoFocus(false)
     edit:SetMaxLetters(15)
     self.TrainingEdit = edit
@@ -1245,26 +1247,24 @@ function QuestRelay:CreateSettingsWindow()
     end
     edit:SetScript("OnEnterPressed", save)
     local saveButton = makeButton(automation, "Set allowance", 110, save)
-    saveButton:SetPoint("TOPLEFT", 135, -207)
+    saveButton:SetPoint("TOPLEFT", 135, -267)
     self.TrainingPending = automation:CreateFontString(nil,"OVERLAY","GameFontHighlight")
-    self.TrainingPending:SetPoint("TOPLEFT", 5, -240)
+    self.TrainingPending:SetPoint("TOPLEFT", 5, -300)
     self.TrainingSpent = makeButton(automation, "Confirm spent", 115, function() self:ResolveTrainingPayment(true) end)
     self.TrainingRefund = makeButton(automation, "Return to budget", 135, function() self:ResolveTrainingPayment(false) end)
-    self.TrainingSpent:SetPoint("TOPLEFT", 5, -262)
-    self.TrainingRefund:SetPoint("TOPLEFT", 126, -262)
+    self.TrainingSpent:SetPoint("TOPLEFT", 5, -322)
+    self.TrainingRefund:SetPoint("TOPLEFT", 126, -322)
   end
 
   local gear = self.SettingsPages.gear
-  checkbox(gear, 0, "Pick the most valuable quest reward", "autoReward")
-  checkbox(gear, -30, "Prefer gear upgrades over vendor value", "autoUpgrade")
-  checkbox(gear, -80, "Show upgrade % on item tooltips", "gearTooltips")
-  checkbox(gear, -110, "Show stat changes on item tooltips", "gearAttributes")
-  checkbox(gear, -140, "Show hit cap warning on item tooltips", "gearHitCap")
+  checkbox(gear, 0, "Show upgrade % on item tooltips", "gearTooltips")
+  checkbox(gear, -30, "Show stat changes on item tooltips", "gearAttributes")
+  checkbox(gear, -60, "Show hit cap warning on item tooltips", "gearHitCap")
   if #self:ClassSpecs() > 1 then
     self.SpecButton = makeButton(gear, "", 190, function()
       if QuestRelay:NextSpec() then QuestRelay:RefreshRewardMarks() end
     end)
-    self.SpecButton:SetPoint("TOPLEFT", 0, -195)
+    self.SpecButton:SetPoint("TOPLEFT", 0, -115)
   end
 
   frame:Hide()
@@ -1424,6 +1424,26 @@ function QuestRelay:ShowSettings(category)
     self:RefreshWeightsWindow()
   end
   showSettingsFrame(self.SettingsFrame)
+end
+
+-- Every automatic action became opt-in in 0.0.91. On the first login after
+-- that, the settings window opens on Automation so the player chooses them.
+function QuestRelay:ShowAutomationWelcome()
+  self:CreateSettingsWindow()
+  local frame = self.SettingsFrame
+  if not frame.WelcomeNote then
+    local note = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    note:SetPoint("BOTTOMLEFT", 14, 14)
+    note:SetWidth(116)
+    note:SetJustifyH("LEFT")
+    note:SetText("Everything automatic is now off. Turn on what Quest Relay may do for you here.")
+    note:SetTextColor(1, 0.85, 0.55)
+    frame.WelcomeNote = note
+    frame:SetScript("OnHide", function() note:Hide() end)
+  end
+  frame.WelcomeNote:Show()
+  self:ShowSettings("automation")
+  self:Print("All automatic actions are now off. Choose the ones you want in the settings window, or later with /qr settings.")
 end
 
 function QuestRelay:ShowCompassAppearance()

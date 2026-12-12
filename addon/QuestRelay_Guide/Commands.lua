@@ -924,6 +924,7 @@ function QuestRelay:PrintHelp()
   self:Print("|cffe3bc64/qr route|r show or hide ground paths on the world map")
   self:Print("|cffe3bc64/qr fly|r take the guide's flight automatically at the flight master")
   self:Print("|cffe3bc64/qr auto|r accept, turn in and pick rewards automatically")
+  self:Print("Hold |cffe3bc64Shift|r while talking to a quest giver or flight master to skip automation once")
   self:Print("|cffe3bc64/qr upgrade|r prefer gear upgrades over vendor value")
   self:Print("|cffe3bc64/qr spec|r cycle the gear profile for this class")
   self:Print("|cffe3bc64/qr gear|r print the score of the item under the mouse")
@@ -1006,19 +1007,19 @@ SlashCmdList["QUESTRELAY"] = function(message)
     QuestRelay:RefreshMapPins()
     QuestRelay:Print(QuestRelayDB.settings.mapRoute ~= false and "World-map ground paths on." or "World-map ground paths off.")
   elseif command == "fly" or command == "autofly" then
-    QuestRelayDB.settings.autoFly = not (QuestRelayDB.settings.autoFly ~= false)
-    QuestRelay:Print(QuestRelayDB.settings.autoFly ~= false and "Automatic flight on." or "Automatic flight off.")
+    QuestRelayDB.settings.autoFly = QuestRelayDB.settings.autoFly ~= true
+    QuestRelay:Print(QuestRelayDB.settings.autoFly == true and "Automatic flight on." or "Automatic flight off.")
   elseif command == "auto" then
-    local on = not (QuestRelayDB.settings.autoAccept ~= false
-      and QuestRelayDB.settings.autoTurnIn ~= false
-      and QuestRelayDB.settings.autoReward ~= false)
+    local on = not (QuestRelayDB.settings.autoAccept == true
+      and QuestRelayDB.settings.autoTurnIn == true
+      and QuestRelayDB.settings.autoReward == true)
     QuestRelayDB.settings.autoAccept = on
     QuestRelayDB.settings.autoTurnIn = on
     QuestRelayDB.settings.autoReward = on
     QuestRelay:Print(on and "Quest automation on." or "Quest automation off.")
   elseif command == "upgrade" then
-    QuestRelayDB.settings.autoUpgrade = not (QuestRelayDB.settings.autoUpgrade ~= false)
-    QuestRelay:Print(QuestRelayDB.settings.autoUpgrade ~= false and "Gear upgrades preferred." or "Vendor value preferred.")
+    QuestRelayDB.settings.autoUpgrade = QuestRelayDB.settings.autoUpgrade ~= true
+    QuestRelay:Print(QuestRelayDB.settings.autoUpgrade == true and "Gear upgrades preferred." or "Vendor value preferred.")
   elseif command == "spec" then
     local specs = QuestRelay.ClassSpecs and QuestRelay:ClassSpecs() or {}
     if #specs <= 1 then
@@ -1092,7 +1093,7 @@ SlashCmdList["QUESTRELAY"] = function(message)
     QuestRelay:RefreshNpcMarkers()
     QuestRelay:Print("Friendly NPC nameplates " .. (turnOn and "on" or "off") .. ".")
   elseif command == "junk" then
-    local on = QuestRelayDB.settings.autoSellJunk == false
+    local on = QuestRelayDB.settings.autoSellJunk ~= true
     QuestRelayDB.settings.autoSellJunk = on
     QuestRelay:Print("Auto-sell junk " .. (on and "on" or "off") .. ".")
   elseif command == "help" then
