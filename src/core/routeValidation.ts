@@ -1,7 +1,7 @@
 import { hasClass, hasRace, sameQuestCamp } from "./data";
 import { importedQuestTimer } from "./questTimers";
 import { verifiedTaxiMenu } from "./taxiMenu";
-import { eligibleItemLocations, vendorPurchaseCopper } from "./combat";
+import { dungeonContainsArea, eligibleItemLocations, vendorPurchaseCopper } from "./combat";
 import { carriedQuestId, missingTurnInMaterials, openingBagItems, questLogReady, questStarterProblem } from "./questInventory";
 import type { PlannerQuestIndex } from "./plannerIndex";
 import type { CharacterProfile, Dataset, GuideStep, Quest } from "./types";
@@ -40,6 +40,7 @@ export function validateRoute(world: Dataset, player: CharacterProfile, index: P
   const done = new Set(index.completedAtStart);
   const held = new Set<number>();
   const importedReady = new Set<number>();
+  const wingCounters = new Map<number, Set<number>>();
   const stock = openingBagItems(player, world);
   let shadowyPotions = stock.get(18802) ?? 0;
   let disguiseUntil = -1;
@@ -157,6 +158,14 @@ export function validateRoute(world: Dataset, player: CharacterProfile, index: P
         if (!source) return problem(`unknown objective quest ${ref.questId}`);
         if (s.kind === "dungeon" && ((ref.questId !== s.questId && !s.questRewards?.some(r => r.id === ref.questId)) ||
             !source.objectives.some(o => o.i === ref.index))) return problem(`unknown dungeon objective ${ref.questId}/${ref.index}`);
+        if (source.wingEncounters && s.kind === "dungeon") {
+          const wing = world.dungeonById.get(s.dungeonId ?? -1);
+          const objective = source.objectives.find(o => o.i === ref.index);
+          if (!wing || !objective || !dungeonContainsArea(wing, objective.instanceArea)) return problem("boss counter belongs to another wing");
+          const credited = wingCounters.get(source.id) ?? new Set<number>();
+          credited.add(objective.i);
+          wingCounters.set(source.id, credited);
+        }
         if (source.ridingTrainerFactions) {
           const fee = s.ridingFee;
           if (spells.has(APPRENTICE_RIDING)) return problem("riding skill already learned");
@@ -215,6 +224,8 @@ export function validateRoute(world: Dataset, player: CharacterProfile, index: P
       }
     }
     if (s.kind === "turnin" || inline) {
+      if (q.wingEncounters && !importedReady.has(q.id) && index.objectivesFor(q).some(o => !wingCounters.get(q.id)?.has(o.i)))
+        return problem("multi-wing quest has outstanding boss counters");
       if (q.ridingTrainerFactions && !spells.has(APPRENTICE_RIDING) && !importedReady.has(q.id))
         return problem("Apprentice Riding has not been learned");
       if (!inline && !q.instantTurnIn && !held.has(q.id)) return problem("hand-in of a quest missing from log");

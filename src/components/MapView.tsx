@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { CharacterProfile, Dataset, GuideStep, Zone } from "../core/types";
+import { atlasPoint, mapUrl, regionOf, shapePath } from "./atlas";
 import { activeWalkingLeg, hasMapPosition, mapLegs, nearbyWalkingPaths, projectPoint, projectWalk, type MapOrigin } from "./mapWalks";
 import { atlasZoomLimit, MAP_ZOOM_STEP, panMapViewport, zoneZoomLimit, zoomMapViewport, type MapViewport } from "../core/mapViewport";
 import { useApp } from "../state";
 import { MapTerrainOverlay } from "./MapTerrainOverlay";
 import { Segmented } from "./ui";
 import { Map as MapIcon, Minus, Plus, RotateCcw } from "lucide-react";
-
-const MAP_ROOT = `${import.meta.env.BASE_URL}data/forever/maps`;
 
 /**
  * Wheel/drag navigation for an SVG map, in the same spirit as the WoW world map:
@@ -213,24 +212,6 @@ function MapZoomControls({
   );
 }
 
-const CITY_REGIONS: Record<number, number> = {
-  1519: 12,
-  1537: 1,
-  1657: 141,
-  1637: 14,
-  1638: 215,
-  1497: 85,
-};
-
-function regionOf(zoneId: number | null | undefined): number {
-  if (!zoneId) return 0;
-  return CITY_REGIONS[zoneId] ?? zoneId;
-}
-
-function mapUrl(file: string): string {
-  return `${MAP_ROOT}/${file}`;
-}
-
 /** Route colour by level: green while leveling starts, red near 60. */
 function levelColor(level: number): string {
   const t = Math.max(0, Math.min(1, (level - 1) / 59));
@@ -258,17 +239,6 @@ const KIND_COLORS: Record<string, string> = {
 
 function kindColor(kind: string | undefined): string {
   return (kind && KIND_COLORS[kind]) || "#8fb9ff";
-}
-
-function shapePath(shape: [number, number][][]): string {
-  return shape.map((ring) => `M${ring.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L")}Z`).join(" ");
-}
-
-function centroid(shape: [number, number][][] | undefined): [number, number] | null {
-  if (!shape?.length) return null;
-  const ring = shape[0];
-  if (!ring.length) return null;
-  return [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length];
 }
 
 interface ZonePoint {
@@ -409,16 +379,7 @@ export function AtlasMap({
       const panelIndex = panels.findIndex(p => p.id === zone.map?.parent || p.id === zone.map?.id);
       if (panelIndex < 0) continue;
       const panel = panels[panelIndex];
-      const c = centroid(zone.map.shape);
-      let x = c?.[0];
-      let y = c?.[1];
-      if (x == null || y == null) {
-        const b = zone.map.bounds;
-        const cx = (b.minX + b.maxX) / 2;
-        const cy = (b.minY + b.maxY) / 2;
-        x = ((panel.bounds.maxY - cy) / (panel.bounds.maxY - panel.bounds.minY)) * panel.width;
-        y = ((panel.bounds.maxX - cx) / (panel.bounds.maxX - panel.bounds.minX)) * panel.height;
-      }
+      const [x, y] = atlasPoint(zone.map, panel);
       out.set(zone.id, { zone, x, y, panel: panelIndex });
     }
     return out;

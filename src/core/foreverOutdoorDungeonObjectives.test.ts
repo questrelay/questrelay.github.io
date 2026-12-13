@@ -36,7 +36,8 @@ it.each([
   };
   const steps = await run([dungeonId]);
   expect(steps[0]).toMatchObject({ kind: "accept", zone: start.zone });
-  expect(steps.find(s => s.kind === "dungeon")?.dungeonId).toBe(dungeonId);
+  const wing = dungeonId === 796 ? 189303 : dungeonId === 2557 ? 10027 : dungeonId;
+  expect(steps.find(s => s.kind === "dungeon")?.dungeonId).toBe(wing);
   if (id === 1838) expect(steps.some(s => s.shoppingItem?.id === 3575)).toBe(true);
   expect(steps.at(-1)).toMatchObject({ kind: "turnin", zone: quest.end!.zone });
   expect((await run([])).some(s => s.kind === "turnin")).toBe(false);

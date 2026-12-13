@@ -21,7 +21,7 @@ import {
   reputationStanding,
   standingLabel,
 } from "../core/guide";
-import { classInfo, raceInfo } from "../core/data";
+import { classInfo, raceInfo, zoneName } from "../core/data";
 import { confirmAction, copyAddonGuide } from "../core/desktop";
 import { startingReputation } from "../core/reputationSources";
 import { hasMapPosition } from "../core/mapWalks";
@@ -142,6 +142,7 @@ export function GuidePage({ id }: { id: string }) {
           <span>
             {race?.name} {cls?.name} · {guide.character.name} · level {guide.character.level}–{guide.summary.targetLevel} · created {new Date(guide.createdAt).toLocaleDateString()}
             <br />Last known location: {characterLocation(guide.character) ?? "Unknown"}
+            {guide.startPosition && <> · Route starts in {zoneName(dataset, guide.startPosition.zone)} ({guide.startPosition.x}, {guide.startPosition.y})</>}
             {guide.generationOptionsUnavailable && <><br />The original generation options are unavailable for this addon export.</>}
           </span>
         }
@@ -222,7 +223,7 @@ export function GuidePage({ id }: { id: string }) {
         )}
 
         {tab === "map" && (
-          <GuideMapCard steps={guide.steps} origin={guide.character} activeStepId={mapStepId} profile={profile} title="Route and focus" defaultMode={initialMapMode} fill />
+          <GuideMapCard steps={guide.steps} origin={guide.startPosition ?? guide.character} activeStepId={mapStepId} profile={profile} title="Route and focus" defaultMode={initialMapMode} fill />
         )}
 
         {tab === "steps" && (

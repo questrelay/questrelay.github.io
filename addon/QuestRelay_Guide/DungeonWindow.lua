@@ -534,14 +534,16 @@ function QuestRelay:ShowDungeonChecklist(query)
     name=self:FindDungeon(query)
     if not name then filter=query end
   elseif query ~= false then
-    name=GetInstanceInfo and self:FindDungeon((GetInstanceInfo()))
+    local wing=self.CurrentDungeonWing and self:CurrentDungeonWing()
+    name=wing and self.InstanceDungeonNames[wing] or (GetInstanceInfo and self:FindDungeon((GetInstanceInfo())))
     if not name then
       local current=self:CurrentStep()
       local steps=self:Steps()
       for i=(current and self:StepIndex(current.id)) or 1,#steps do
         local step=steps[i]
         if step.kind=="dungeon" and not self:IsDone(step.id) then
-          name=self:FindDungeon((step.title or ""):gsub("^Run ",""))
+          name=self:FindDungeon(self.InstanceDungeonNames and self.InstanceDungeonNames[step.dungeonId] or
+            (step.title or ""):gsub("^Run ",""))
           if name then break end
         end
       end

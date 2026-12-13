@@ -133,6 +133,17 @@ The addon tracks the base skill reported by WoW. Craft counts, reagent acquisiti
 time and skill gain chances vary. Check the guide for the highest planned skill
 and any missing source. [Forever training coverage](docs/forever-training.md)
 
+### Choose a different starting position
+
+When creating or regenerating a guide, open **Generate → Change start**.
+Choose a zone or city, then click the map, enter X and Y coordinates from
+0 to 100, or pick an available flight point or innkeeper. Select **Use this
+start** to plan from that spot. Travel to the starting point is excluded
+from the estimate.
+
+The guide remembers this choice when you regenerate it. **Reset start** goes
+back to your character's location. Your synced profile stays unchanged.
+
 ### Compare or edit a saved guide
 
 In **My guides**, choose **Compare** to see how two routes perform against

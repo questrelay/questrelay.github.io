@@ -423,7 +423,8 @@ export function GenerationView({
         </div>
       </div>
 
-      <GenerationRoutePreview bestSteps={best?.steps} partialSteps={progress?.partialSteps} profile={request.character} />
+      <GenerationRoutePreview bestSteps={best?.steps} partialSteps={progress?.partialSteps} stepCount={progress?.steps}
+        profile={request.character} startPosition={request.startPosition} />
 
       {error && (
         <Card className="error-card">

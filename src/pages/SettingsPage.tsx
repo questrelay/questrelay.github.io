@@ -6,6 +6,7 @@ import { useApp } from "../state";
 import {
   addonStatus as fetchStatus,
   confirmAction,
+  detectWowFolder,
   downloadText,
   installGuideAddonFiles,
   isDesktop,
@@ -124,7 +125,10 @@ export function SettingsPage() {
                 <div className="row">
                   <TextInput id="wow-dir" value={settings.wowDir} onChange={(e) => update({ wowDir: e.target.value })} placeholder="C:\Program Files (x86)\World of Warcraft" />
                   <Button onClick={browse} icon={<FolderOpen size={15} />}>Browse</Button>
-                  <Button variant="ghost" onClick={() => import("../core/desktop").then((m) => m.detectWowFolder().then((dir) => dir && update({ wowDir: dir })))}>Detect</Button>
+                  <Button variant="ghost" onClick={async () => {
+                    const dir = await detectWowFolder();
+                    if (dir) await update({ wowDir: dir });
+                  }}>Detect</Button>
                 </div>
               </Field>
               <div className="settings-status-row">

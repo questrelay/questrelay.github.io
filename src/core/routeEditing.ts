@@ -32,6 +32,7 @@ function workKey(s: GuideStep): string {
 
 function replay(data: Dataset, source: Guide, recipe: RouteReplayRecipe) {
   return planRoute(data, { character: source.character, name: source.name, preferences: recipe.preferences,
+    startPosition: source.startPosition,
     startingFlightPoint: recipe.startingFlightPoint }, { replay: recipe, exactDungeonStops: recipe.exactDungeonStops,
     reputationSeed: recipe.reputationSeed, preserveDeficits: recipe.preserveDeficits && new Map(recipe.preserveDeficits) });
 }

@@ -101,7 +101,7 @@ try {
       if (!o.itemAction && canShopForQuestItem(world, o.target, false)) notes.add("auction-if-accessible");
     } else if (o.locations.some(mapped)) notes.add("mapped-action");
     if (![...notes].some(n => !n.startsWith("unused"))) {
-      const instances = world.dungeons.filter(d => d.quests.includes(q.id) &&
+      const instances = world.dungeons.filter(d => !d.wingIds && d.quests.includes(q.id) &&
         canDoUnmappedInstanceObjective(world, d, o, 60, q.level, race));
       if (instances.length) notes.add("instance-entity-" + instances.map(d => d.id).join("+"));
       else if (o.type === "item" && targets.has(o.target)) notes.add("requires-stock-reward-" + targets.get(o.target).join("+"));

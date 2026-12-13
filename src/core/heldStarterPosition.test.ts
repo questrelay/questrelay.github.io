@@ -6,7 +6,7 @@ import { loadDataset } from "./data";
 import { defaultPreferences, emptyCharacter, sanitizeProfile } from "./guide";
 import { readGuideFile } from "./guideFile";
 import { planRoute } from "./planner";
-import type { CharacterProfile, Dataset, PlanPreferences } from "./types";
+import type { CharacterProfile, Dataset, PlanPreferences, StartPosition } from "./types";
 
 let world: Dataset;
 beforeAll(async () => {
@@ -14,13 +14,13 @@ beforeAll(async () => {
   try { world = await loadDataset(); } finally { vi.unstubAllGlobals(); }
 });
 
-async function exportScoped(ids: number[], character: CharacterProfile, preferences: PlanPreferences) {
+async function exportScoped(ids: number[], character: CharacterProfile, preferences: PlanPreferences, startPosition?: StartPosition) {
   const quests = ids.map(id => world.questById.get(id)!);
   const dungeons = world.dungeons.map(d => ({ ...d, quests: d.quests.filter(id => ids.includes(id)) }));
   const data = { ...world, quests, questById: new Map(quests.map(q => [q.id, q])), children: new Map(),
     dungeons, dungeonById: new Map(dungeons.map(d => [d.id, d])),
     repeatables: world.repeatables.filter(r => ids.includes(r.id)), mobReputation: [] };
-  const guide = await planRoute(data, { character, preferences });
+  const guide = await planRoute(data, { character, preferences, startPosition });
   const [prepared] = await prepareAddonGuides([guide], data);
   return { guide, steps: decodeGuide(encodeGuideText(prepared)).steps };
 }
@@ -74,7 +74,21 @@ it("preserves an actual player position, even when those coordinates happen to b
 
 it("uses a specific dungeon wing's entrance when its area is known", async () => {
   const { steps } = await exportClaw({ zone: 10022, zoneName: "Hache-tripes" });
-  expect(steps[0]).toMatchObject({ kind: "accept", zone: 357, x: 62.5, y: 24.9 });
+  expect(steps[0]).toMatchObject({ kind: "accept", zone: 357, x: 62.92, y: 24.91 });
+});
+
+it("uses a chosen start for carried items and addon walks even if the profile was flying or in an instance", async () => {
+  const startPosition = { zone: 331, x: 50, y: 50 };
+  for (const capture of [{ zone: 10022 }, { zone: 331, onTaxi: true as const }]) {
+    const character = { ...emptyCharacter(2, 1, 30), source: "addon" as const, ...capture,
+      questsDone: [6383], bagItems: { 16305: 1 } };
+    const { guide, steps } = await exportScoped([2], character, defaultPreferences(31), startPosition);
+    expect(guide.character).toMatchObject(capture);
+    expect(steps[0]).toMatchObject({ kind: "accept", sourceItem: 16305, ...startPosition });
+    expect(guide.steps[0].travelMinutes).toBeUndefined();
+    expect(guide.steps[1].walkFrom).toMatchObject(startPosition);
+    expect(readGuideFile(guide)?.steps[0]).toMatchObject(startPosition);
+  }
 });
 
 it("repairs an old initial bag waypoint and its outgoing leg only when the saved profile proves the placeholder", async () => {

@@ -154,6 +154,12 @@
   .wizard-page .wizard-footer { margin-top: 10px; padding-top: 8px; }
   .wizard-layout-fill .preferences-editor { gap: 8px; }
   .wizard-layout-fill .preferences-editor > .tabs { flex: none; flex-wrap: wrap; }
+  /* Leave room for the choice counts so a click doesn't push the map down a row. */
+  @media (max-width: 1180px) {
+    .wizard-layout-fill .preferences-editor > .tabs { gap: 2px; }
+    .wizard-layout-fill .preferences-editor .tab { gap: 5px; padding-inline: 6px; }
+    .wizard-layout-fill .preferences-editor .tab-count { padding-inline: 5px; }
+  }
   .wizard-layout-fill .preference-tab-panel { gap: 8px; overflow-y: auto; }
   .wizard-layout-fill .preference-tab-panel > .preference-scroll { min-height: 6rem; }
   .wizard-layout-fill .preference-tab-head .search-input { min-width: min(100%, 150px); }

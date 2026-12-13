@@ -69,6 +69,17 @@ it.each([[12, 50, 50], [33, 26.35, 73.56]])("waits for live credit if a carried 
   expect(guide.steps.filter(s => s.questId === id)).toEqual([]);
 });
 
+it("does not resume a carried escort by moving only the planning start back to its route", async () => {
+  const quest = world.questById.get(id)!;
+  const input = request([{ questId: id, title: quest.name, readyForTurnIn: false }]);
+  const startPosition = { zone: 33, x: 25, y: 12.6 };
+  Object.assign(input.character, { zone: 12, x: 50, y: 50 });
+  const guide = await planRoute(world, { ...input, startPosition });
+  expect(guide.steps.filter(s => s.questId === id)).toEqual([]);
+  const fresh = await planRoute(world, { ...request(), startPosition: { ...startPosition, x: 23.4 } });
+  expect(fresh.steps.filter(s => s.questId === id).map(s => s.kind)).toEqual(["accept", "explore", "turnin"]);
+});
+
 it("continues a nearby active escort before an unrelated errand", async () => {
   const quest = world.questById.get(id)!;
   const errand = { ...quest, id: -1, name: "Nearby delivery", end: quest.start, objectives: [], xp: 8000 };

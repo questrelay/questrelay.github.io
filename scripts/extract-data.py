@@ -45,6 +45,7 @@ import reviewed_events
 import reviewed_contact_approaches
 import passenger_transit
 import reviewed_instance_doors
+import forever_dungeons
 import reviewed_regional_contacts
 import forever_regional_windows
 import forever_riding
@@ -656,6 +657,9 @@ def instance_area_ids(con, dungeons):
             result[world] = area
         elif len(areas[world]) == 1:
             result[world] = next(iter(areas[world]))
+    for area, world, *_ in forever_dungeons.FOREVER:
+        if area in names:
+            result[world] = area
     return result
 
 
@@ -747,7 +751,7 @@ def dungeon_contact_data(con, dungeons, quests, items, maps_dir, quest_relations
             # Choose an observed spawn near the middle, never a midpoint between spawns.
             mx, my = (median(values) for values in zip(*positions))
             x, y = min(positions, key=lambda p: ((p[0]-mx)**2 + (p[1]-my)**2, p))
-            point = {"area": area, "x": x, "y": y}
+            point = {"area": 189000 + ui_map if area == 796 and ui_map in (302, 303, 304, 305) else area, "x": x, "y": y}
             if ui_map:
                 point.update(map=ui_map, floor=floor)
             points.append(point)
@@ -776,7 +780,13 @@ def dungeon_contact_data(con, dungeons, quests, items, maps_dir, quest_relations
         name = area_names.get(area)
         if name and name not in previews and (maps_dir / f"{map_id}.webp").is_file():
             previews[name] = {"map": map_id, "floor": floor}
-    return {"relations": relations, "entities": entities, "previews": previews, "instanceAreas": instance_area_ids(con, dungeons)}
+    for parent, wings in forever_dungeons.WINGS.items():
+        for wid, _, _, _, ui_map, *_ in wings:
+            floor = con.execute("SELECT floor FROM dungeon_floor WHERE area=? AND ui_map=?", (parent, ui_map)).fetchone()
+            if floor and (maps_dir / f"{ui_map}.webp").is_file():
+                previews[area_names[wid]] = {"map": ui_map, "floor": floor[0]}
+    return {"relations": relations, "entities": entities, "previews": previews, "instanceAreas": instance_area_ids(con, dungeons),
+            "floorWings": forever_dungeons.FLOOR_WINGS}
 
 
 def main() -> None:
@@ -821,6 +831,12 @@ def main() -> None:
         return area if area in zones_raw else None
 
     spawns, zone_centers = load_spawns(con)
+    # Sergeant Ulka offered the Alcaz quests at this camp in the 71139 NPC recordings.
+    if not spawns.get(("npc", 260383)):
+        spawns["npc", 260383] = [dict(zone=15, area=15, x=70.30, y=18.96, source="quest-window")]
+    # Sully's later quests use his graveyard spawn, after the tavern introduction.
+    if not spawns.get(("npc", 260271)):
+        spawns["npc", 260271] = [dict(zone=15, area=15, x=63.5, y=42.4)]
     instance_floor_ids = {r[0] for r in con.execute("SELECT area FROM dungeon")}
     # m_spawn supplies percentages in the recorded area. Only place them on
     # that map (or keep a known instance frame for its dungeon). It takes a
@@ -1106,6 +1122,8 @@ def main() -> None:
         f"SELECT * FROM m_quest WHERE (COALESCE(hidden, 0) = 0 OR id IN ({book_links})) "
         "AND COALESCE(status, 'available') != 'removed' ORDER BY id",
     )
+    dungeon_packets = forever_dungeons.quest_packets()
+    quest_rows = forever_dungeons.merge_quest_rows(quest_rows, dungeon_packets)
     quest_ids = {r["id"] for r in quest_rows}
     # An old quest can remain in an imported completion history after it is retired.
     historical_quest_ids = {r["id"] for r in rows(con, "SELECT id FROM m_quest")}
@@ -1194,6 +1212,7 @@ def main() -> None:
         LEFT JOIN client_map cm ON cm.ID = COALESCE(dm.map, a.ContinentID)
             AND cm.InstanceType IN (1, 2)
     """)
+    forever_dungeons.add_source_rows(dungeon_rows)
     dungeon_areas: dict[int, set[int]] = {}
     dungeon_names_by_area = {}
     dungeon_entrance_by_area: dict[int, int | None] = {}
@@ -1525,6 +1544,11 @@ def main() -> None:
         zone = map_zone(area)
         start_refs = relations.get(qid, {}).get("start", [])
         end_refs = relations.get(qid, {}).get("end", [])
+        if qid in dungeon_packets:
+            giver, collector = dungeon_packets[qid]["contacts"]
+            if giver:
+                relations[qid]["start"] = start_refs = [("npc", giver)]
+            relations[qid]["end"] = end_refs = [("npc", collector)]
         if qid == 93045:
             # Uthek gives her crystal in Gelkis Village. The ritual is in Desolace,
             # but Nerlokh receives the staff across the border in the Valley of Bones.
@@ -1835,6 +1859,8 @@ def main() -> None:
             "objectivesText": (r["objectives_text"] or "").replace("Fras Siabi", "Ezra Grimm").replace("Siabi's", "Grimm's") if qid == 5214 else r["objectives_text"],
             "reputationRewards": rep_rewards,
         }
+        if qid in dungeon_packets:
+            forever_dungeons.apply_packet(q, dungeon_packets[qid])
         if qid in (7652, 7655) and q["requiredSkill"] == 164 and q["requiredSkillValue"] == 265:
             # Forever players report the introduction by 240–245, and the leveling guide
             # gets the bracer plans at 245. Both are available by 245 in Forever.
@@ -2211,7 +2237,8 @@ def main() -> None:
         if client_name and client_name.casefold() != r["name"].strip().casefold():
             dungeon["aliases"] = [client_name]
         dungeons.append(dungeon)
-    dungeons.sort(key=lambda d: (d["levelMin"], d["name"]))
+    forever_dungeons.wing_quests(con, quests)
+    dungeons = forever_dungeons.playable_runs(dungeons, quests)
 
     # Class requirements as a map for the app.
     class_reqs = []
@@ -2542,7 +2569,7 @@ def main() -> None:
         "counts": {
             "quests": len(quests),
             "zones": len(zones),
-            "dungeons": len(dungeons),
+            "dungeons": sum(1 for d in dungeons if not d.get("wingIds")),
             "factions": len(factions),
             "repeatables": len(repeatables),
             "mobReputation": len(mob_reputation),
@@ -2802,6 +2829,9 @@ def main() -> None:
         }
         reviewed_vendor_offers.apply_item(item_out[str(iid)], npc_out)
 
+    # Thorius hands out the cartographer's kit with Mapping the Way Forward.
+    item_out.setdefault("271770", dict(id=271770, name="Explorers' League Cartographer's Kit", itemLevel=1,
+                                       requiredLevel=None, crafted=False, auctionRestricted=True, sources=[]))
     reviewed_local_loot.add_recorded_quest_camps(quests, npc_out)
     meta["counts"].update(npcs=len(npc_out), objects=len(object_out))
     write_json(out / "meta.json", meta)

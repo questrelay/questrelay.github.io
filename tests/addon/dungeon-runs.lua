@@ -148,6 +148,26 @@ fire("QUEST_LOG_UPDATE")
 assert(state.done.mixed, "quest-ID objective rows still supply the indoor work when its header is collapsed")
 C_QuestLog.IsOnQuest, C_QuestLog.IsFailed = nil, nil
 
+local armory = "Scarlet Monastery Armory"
+QuestRelay.InstanceDungeonNames[189304] = armory
+QuestRelay.DungeonData.dungeons[armory] = {}
+local armoryStep = {id="armory",kind="dungeon",title="Run " .. armory,dungeonId=189304,
+  objectives={{quest=1048,index=3,name="Herod"}}}
+open(armoryStep, nextCard)
+log[1] = {questID=1048,title="Into the Scarlet Monastery",isComplete=false}
+rows[1048] = {{text="High Inquisitor Whitemane",finished=true},{text="Scarlet Commander Mograine",finished=false},
+  {text="Herod",finished=false},{text="Houndmaster Loksey",finished=true}}
+fire("QUEST_LOG_UPDATE")
+local armoryProgress = QuestRelay:DungeonRunProgress(armoryStep)
+assert(not state.done.armory and #armoryProgress.rows == 1 and armoryProgress.rows[1].objective.label == "Herod",
+  "bosses from the Cathedral and Library cannot complete the Armory card")
+assert(QuestRelay:CompassObjectives(armoryStep)[1].objective.label == "Herod" and QuestRelay:WantedQuest(1048),
+  "the active wing shows its quest objective before a reward is due")
+rows[1048][3].finished = true
+fire("QUEST_LOG_UPDATE")
+assert(state.done.armory and state.current == nextCard.id and not log[1].isComplete,
+  "the last Armory objective advances its own run while the overall quest is still active")
+
 open({id="raid",kind="dungeon",title="Run Molten Core",dungeonId=2717,rewards={{id=17,name="Reagents"}}})
 flagged[17] = true
 fire("QUEST_LOG_UPDATE")

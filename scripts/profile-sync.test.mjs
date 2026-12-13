@@ -209,6 +209,86 @@ const savedGuide = {
     levelCurve: [], xpBreakdown: { quests: 0 } },
 };
 
+for (const viaDashboard of [false, true]) {
+  test(`desktop setup keeps the chosen goal when creating a guide ${viaDashboard ? "after reopening the dashboard" : "immediately"}`, async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await page.addInitScript(character => {
+      window.__TAURI_INTERNALS__ = { invoke: async () => null };
+      if (!localStorage.getItem("questrelay.v1.profile")) localStorage.setItem("questrelay.v1.profile", JSON.stringify(character));
+    }, { ...savedCharacter, level: 58 });
+    await page.goto(server.resolvedUrls.local[0]);
+    await page.getByRole("button", { name: "Character", exact: true }).click();
+    const target = page.locator(".field").filter({ has: page.getByText("Target level", { exact: true }) });
+    await target.getByRole("button", { name: "Decrease" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByText(/level 58 to 59/).waitFor();
+    const create = page.getByRole("button", { name: "Create my first guide", exact: true });
+    if (viaDashboard) {
+      await page.getByRole("button", { name: "Finish setup" }).click();
+      await page.waitForURL("**/#/dashboard");
+      await page.reload();
+    }
+    await create.click();
+    await page.getByRole("heading", { name: "Build your route" }).waitFor();
+    assert.equal(await target.locator(".stepper-value").textContent(), "59");
+    if (viaDashboard) return;
+    await page.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByLabel(/Route search workers/).selectOption("1");
+    await page.getByRole("button", { name: "Generate guide", exact: true }).click();
+    await page.getByRole("button", { name: "Save guide", exact: true }).click({ timeout: 60000 });
+    await page.getByText(/level 58–59 · created/).waitFor();
+  });
+}
+
+test("desktop setup displays a save error and can finish after retrying", async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    window.__TAURI_INTERNALS__ = { invoke: async () => null };
+    window.failSetupWrite = "profile";
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === "questrelay.v1." + window.failSetupWrite) throw new DOMException("Storage full", "QuotaExceededError");
+      return write.call(this, key, value);
+    };
+  });
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.getByRole("button", { name: "Ready", exact: true }).click();
+  const finish = page.getByRole("button", { name: "Finish setup" });
+  await finish.click();
+  await page.getByText(/Could not save the character profile/).waitFor({ timeout: 5000 });
+  assert.equal(await page.evaluate(() => Boolean(JSON.parse(localStorage.getItem("questrelay.v1.settings"))?.onboardingDone)), false);
+  await page.evaluate(() => { window.failSetupWrite = "settings"; });
+  await finish.click();
+  await page.getByText(/Could not save settings/).waitFor({ timeout: 5000 });
+  assert.ok(await finish.isVisible());
+  await page.evaluate(() => { window.failSetupWrite = null; });
+  await finish.click();
+  await page.waitForURL("**/#/dashboard");
+});
+
+test("desktop setup keeps a manually chosen game folder when automatic detection finishes later", async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    window.__TAURI_INTERNALS__ = { invoke: async command => {
+      if (command === "detect_wow_folder") return new Promise(resolve => { window.finishDetection = resolve; });
+      return null;
+    } };
+  });
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.getByRole("button", { name: "Game folder", exact: true }).click();
+  await page.waitForFunction(() => typeof window.finishDetection === "function");
+  const folder = "D:\\Games\\World of Warcraft";
+  await page.getByRole("textbox").fill(folder);
+  await page.waitForFunction(dir => JSON.parse(localStorage.getItem("questrelay.v1.settings"))?.wowDir === dir, folder);
+  await page.evaluate(() => window.finishDetection("C:\\World of Warcraft"));
+  await page.getByRole("button", { name: "Ready", exact: true }).click();
+  assert.equal(await page.locator(".ready-list").getByText(folder, { exact: true }).count(), 1);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("questrelay.v1.settings")).wowDir), folder);
+});
+
 test("My guides keeps each character's last known location when a name is reused", async () => {
   const first = { ...savedCharacter, playerGuid: "Player-1-A1" };
   const replacement = { ...first, playerGuid: "Player-1-B2", zone: 1638, zoneName: "Thunder Bluff", updatedAt: "2026-02-03T12:00:00Z" };

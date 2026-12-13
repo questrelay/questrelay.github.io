@@ -11,9 +11,12 @@ local function questName(id) return data.names[id] or ("Quest " .. id) end
 local abbreviations = {
   ["Ragefire Chasm"]={"rfc"}, ["Wailing Caverns"]={"wc"}, ["The Deadmines"]={"dm","vc"},
   ["Blackfathom Deeps"]={"bfd"}, ["Shadowfang Keep"]={"sfk"}, ["The Stockade"]={"stocks"},
-  ["Razorfen Kraul"]={"rfk"}, ["Scarlet Monastery"]={"sm"}, ["Razorfen Downs"]={"rfd"},
+  ["Razorfen Kraul"]={"rfk"}, ["Razorfen Downs"]={"rfd"},
+  ["Scarlet Monastery Graveyard"]={"sm","smgy"}, ["Scarlet Monastery Library"]={"sm","smlib"},
+  ["Scarlet Monastery Armory"]={"sm","smarm"}, ["Scarlet Monastery Cathedral"]={"sm","smcath"},
   ["Zul'Farrak"]={"zf"}, ["The Temple of Atal'Hakkar"]={"st"}, ["Blackrock Depths"]={"brd"},
-  ["Dire Maul"]={"dm","dme","dmn","dmw"}, ["Blackrock Spire"]={"lbrs","ubrs"},
+  ["Dire Maul East"]={"dm","dme"}, ["Dire Maul North"]={"dm","dmn"}, ["Dire Maul West"]={"dm","dmw"},
+  ["Blackrock Spire"]={"lbrs","ubrs"},
 }
 local function searchKey(text)
   return (text:lower():gsub("[%s%p]", ""))
@@ -35,7 +38,7 @@ end)
 local function matchingDungeons(text)
   local query = searchKey(text or "")
   local browse = not text or not text:find("%S")
-  local names, exact, exactCount = {}, nil, 0
+  local names, exact = {}, {}
   for _,name in ipairs(catalog) do
     local found, full = browse, false
     if query ~= "" then
@@ -47,10 +50,10 @@ local function matchingDungeons(text)
         if abbr == query then full = true end
       end
     end
-    if full then exact, exactCount = name, exactCount+1 end
+    if full then exact[#exact+1] = name end
     if found or full then names[#names+1] = name end
   end
-  if exactCount == 1 then return names, exact end
+  if #exact > 0 then return exact, #exact == 1 and exact[1] or nil end
   return names
 end
 

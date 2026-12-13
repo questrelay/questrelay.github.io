@@ -68,7 +68,7 @@ it("retains class-sorted dungeon quests with no outdoor contact", () => {
   const quest = byId.get(7463);
   expect(quest).toMatchObject({ name: "Arcane Refreshment", classes: 128, zone: 357,
     start: { id: 14368 }, end: { id: 14368 } });
-  expect(dungeons.some(d => d.name === "Dire Maul" && d.quests.includes(7463))).toBe(true);
+  expect(dungeons.find(d => d.name === "Dire Maul East")?.quests).toContain(7463);
 });
 
 it("recognizes verified exploration coordinates for Frostmane Hold and the Dead Fields", () => {

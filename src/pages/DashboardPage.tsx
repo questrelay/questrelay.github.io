@@ -183,7 +183,7 @@ export function DashboardPage() {
         </Card>
       </div>}
 
-      {tab === "map" && <GuideMapCard steps={guide.steps} origin={guide.character} activeStepId={current?.id} profile={profile} fill />}
+      {tab === "map" && <GuideMapCard steps={guide.steps} origin={guide.startPosition ?? guide.character} activeStepId={current?.id} profile={profile} fill />}
       {tab === "insights" && <div className="dashboard-insights">
         <Card className="dashboard-side">
           <div className="card-head">

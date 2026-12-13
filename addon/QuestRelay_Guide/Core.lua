@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.91"
+QuestRelay.VERSION = "0.0.92"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -1267,6 +1267,11 @@ function QuestRelay:IsShadowyPotionStep(step)
     (step.quest == 7623 or step.quest == 7624 or step.quest == 7625)
 end
 
+function QuestRelay:TracksDungeonQuests(step)
+  return step and step.kind == "dungeon" and not step.shoppingItem and
+    ((step.rewards and #step.rewards > 0) or (step.objectives and #step.objectives > 0))
+end
+
 -- A shared stop stays open until every referenced quest has actual credit.
 function QuestRelay:QuestCreditCoversStep(step, questId, state, current)
   if self:IsShadowyPotionStep(step) then
@@ -1276,7 +1281,7 @@ function QuestRelay:QuestCreditCoversStep(step, questId, state, current)
   -- Shopping is checked separately against physical bags when it is current.
   -- One tracked fragment cannot complete a run shared by other quests.
   if questId and step.quest == questId and legacyBoxes[questId] and self:BundleItems(step) then return true end
-  if step.shoppingItem or step.kind == "reputation" or (step.kind == "dungeon" and step.rewards and #step.rewards > 0) then return false end
+  if step.shoppingItem or step.kind == "reputation" or self:TracksDungeonQuests(step) then return false end
   local repeats = self.RepeatableQuests or {}
   if (repeats[step.quest] or repeats[questId]) and step ~= current then return false end
   if not step.objectives then return questId ~= nil and step.quest == questId end
@@ -1502,12 +1507,20 @@ local function instanceArea(self)
   end
 end
 
+function QuestRelay:CurrentDungeonWing()
+  local areas = self.InstanceFloorWings and self.InstanceFloorWings[instanceArea(self)]
+  if areas and C_Map and C_Map.GetBestMapForUnit then
+    local ok, floor = pcall(C_Map.GetBestMapForUnit, "player")
+    if ok and publicNumber(floor) then return areas[floor] end
+  end
+end
+
 function QuestRelay:InsidePlannedDungeon(step)
   if not step or step.kind ~= "dungeon" or not step.dungeonId or self:IsBrowsing() or step ~= self:CurrentStep()
     or self:IsDone(step.id) or not IsInInstance or not IsInInstance()
     or not UnitIsDeadOrGhost or UnitIsDeadOrGhost("player") then return false end
   local name = self.InstanceDungeonNames and self.InstanceDungeonNames[step.dungeonId]
-  return name and step.title == "Run " .. name and instanceArea(self) == step.dungeonId
+  return name and step.title == "Run " .. name and (instanceArea(self) == step.dungeonId or self:CurrentDungeonWing() == step.dungeonId)
 end
 
 function QuestRelay:InteractionNpcId()
@@ -2088,9 +2101,13 @@ function QuestRelay:DungeonRunQuestComplete(step, reward, state, freshTurnIn, pe
 end
 
 local function hasRunQuests(self, step)
-  if step.kind ~= "dungeon" or step.shoppingItem or not step.rewards or #step.rewards == 0 then return false end
+  if not self:TracksDungeonQuests(step) then return false end
   -- The planner also uses dungeon cards for raids with post-encounter work.
   local name = (step.title or ""):match("^Run (.+)$")
+  if name == "Dire Maul" or name == "Scarlet Monastery" then
+    local wing = self.InstanceDungeonNames and self.InstanceDungeonNames[step.dungeonId]
+    return not step.dungeonId or (wing and (wing == name or wing:sub(1,#name+1) == name .. " "))
+  end
   return self.DungeonData and self.DungeonData.dungeons[name]
     and (not step.dungeonId or (self.InstanceDungeonNames and self.InstanceDungeonNames[step.dungeonId] == name))
 end
@@ -2103,7 +2120,7 @@ local function everyRunQuest(step, visit)
     if reward.id then checked[reward.id] = true end
     return true
   end
-  for _, reward in ipairs(step.rewards) do
+  for _, reward in ipairs(step.rewards or {}) do
     if not check(reward) then return false end
   end
   -- A fragment shared with another dungeon has its own reference on this run.
@@ -2234,7 +2251,7 @@ function QuestRelay:StepObjectives(step)
 end
 
 function QuestRelay:CompassObjectives(step)
-  if step and step.kind == "dungeon" and step.rewards and #step.rewards > 0 then
+  if self:TracksDungeonQuests(step) then
     local progress = self:DungeonRunProgress(step)
     return progress.rows, {}, progress.quests, progress.title
   end

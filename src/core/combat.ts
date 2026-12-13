@@ -51,9 +51,8 @@ export interface DungeonCombatScope { dungeon: Dungeon; outdoor: CombatMode }
 
 export function dungeonContainsArea(dungeon: Dungeon, area?: number | null): boolean {
   if (area == null) return false;
-  // Dire Maul can be selected as one dungeon or by its individual wings.
-  // Capital Gardens leads into Immol'thar's Prison through the west wing.
-  return dungeon.areas.includes(area) || (dungeon.id === 10023 && area === 10025) || (dungeon.id === 2557 && [10022, 10023, 10025, 10026, 10027].includes(area));
+  return dungeon.areas.includes(area) || !!dungeon.wingIds?.includes(area) ||
+    (dungeon.id === 2557 && (area === 10025 || area === 10026));
 }
 
 /** Only a documented encounter, source, or action can earn unpinned dungeon credit. */

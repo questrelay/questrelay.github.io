@@ -2,6 +2,16 @@
 
 The route audit covers every quest shipped with Quest Relay. It distinguishes a quest the planner can complete from pickup, a quest it can finish using the character's inventory or log, and a quest it withheld in the tested conditions.
 
+## December 13 dungeon replay
+
+The planner now routes each Dire Maul and Scarlet Monastery wing separately. *Into the Scarlet Monastery* and *In the Name of the Light* each have bosses in the Library, Armory and Cathedral. The guide records the bosses credited in each wing and schedules the hand-in once the character has all four kills.
+
+The five added Forever party dungeons have 28 reviewed quest records. In Alcaz Prison, the two factions have separate prerequisites for their naga hunt. For the Alliance, Sully offers *A Bit of Wet Work* at the Theramore graveyard. In Shaper’s Terrace, *Mapping the Way Forward* uses the cartographer’s kit at five landmarks. [Recorded Forever quests](https://github.com/JIVESCORP/eg-link-output-wowf/blob/d74e924305bd6b602a99ee6973e0d3b0c6b6ea89/data/wowf/1.60.1.71346/quests.enUS.json) · [Alcaz Prison quests](https://www.icy-veins.com/wow-forever/alcaz-prison-quests) · [Sully’s quest-giving spawn](https://db.icy-veins.com/wow-forever/npcs/260271) · [Shaper’s Terrace quests](https://www.wowhead.com/forever/guide/the-shapers-terrace-dungeon-overview-location-rewards)
+
+The planner can continue *Digestible Research* from the character’s active quest log. Its starting journal beside the entry pool in Shaper’s Terrace still lacks a verified object ID. The Barrow Deeps and Hyjal Summit currently have clear-only runs. [Journal location](https://www.warcrafttavern.com/forever/guides/shapers-terrace-quests/)
+
+The catalog replay checked 4,811 quest IDs across 60,700 scenarios and 86,213 steps. With the required prerequisites, 27 of the 28 reviewed dungeon quests produced a hand-in starting at pickup. The mixed-route replay checked 340 guides and 45,202 steps. Both replays passed every checked rule. [Coverage by quest and faction](quest-route-coverage.csv)
+
 ## December 4 route replay
 
 With *Proving Allegiance* active, the guide now includes the *Candles of Beckoning* exchange at the crate beside Gunther. A character carrying a candle goes straight to Lillith's Dinner Table on the smaller island. Lighting the candle summons Lillith Nefara. After the kill, return to Gunther. [Crate exchange](https://www.wowhead.com/forever/quest=431/candles-of-beckoning#comments) · [Proving Allegiance](https://www.wowhead.com/forever/quest=409/proving-allegiance#comments)

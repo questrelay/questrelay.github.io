@@ -70,7 +70,7 @@ async function prepareGuide(guide: Guide, dataset: Dataset): Promise<Guide> {
   if (!terrain) return { ...guide, steps };
   let remaining = MAX_GUIDE_PATH_BYTES;
   let sliceStart = performance.now();
-  for (const leg of mapLegs(steps, guide.character)) {
+  for (const leg of mapLegs(steps, guide.startPosition ?? guide.character)) {
     if (!leg.walking) continue;
     const packed = packWalk(terrain.path(leg.from, leg.to), dataset);
     if (packed && packed.length <= remaining) {

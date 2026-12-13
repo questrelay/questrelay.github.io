@@ -20,7 +20,7 @@ import type {
   CurrentStanding,
   StepKind,
 } from "./types";
-import { availableDungeons, factionAvailable, characterDepartureSpell, characterMountBonus, profileMapPosition, profileZoneName, questXpFactor, xpForLevel } from "./data";
+import { availableDungeons, dungeonSelection, factionAvailable, characterDepartureSpell, characterMountBonus, profileMapPosition, profileZoneName, questXpFactor, xpForLevel } from "./data";
 import { CLASSIC_RANK_START } from "./reputationSources";
 import { importedQuestTimer } from "./questTimers";
 import { sameCharacterIdentity } from "./characterLocations";
@@ -58,13 +58,14 @@ export function filterExclusiveGoals(
 export function journeyPreferences(dataset: Dataset, character: CharacterProfile, choices: PlanPreferences): PlanPreferences {
   choices = limitProfessionPreferences(normalizeProfessions(character.professions, dataset.meta.professions), choices);
   const allowed = new Set(availableDungeons(dataset, character).map(dungeon => dungeon.id));
-  const dungeons = choices.dungeons.filter(id => allowed.has(id));
-  const mandatoryDungeons = (choices.mandatoryDungeons ?? []).filter(id => allowed.has(id));
+  const dungeons = dungeonSelection(dataset, choices.dungeons).filter(id => allowed.has(id));
+  const mandatoryDungeons = dungeonSelection(dataset, choices.mandatoryDungeons ?? []).filter(id => allowed.has(id));
   const reputationGoals = filterExclusiveGoals(choices.reputationGoals.filter(goal => {
     const faction = dataset.factionById.get(goal.factionId);
     return faction && factionAvailable(faction, character.race);
   }), dataset.factionById);
   if (dungeons.length === choices.dungeons.length && mandatoryDungeons.length === (choices.mandatoryDungeons?.length ?? 0) &&
+      dungeons.every((id, i) => id === choices.dungeons[i]) && mandatoryDungeons.every((id, i) => id === choices.mandatoryDungeons?.[i]) &&
       reputationGoals.length === choices.reputationGoals.length) return choices;
   return { ...choices, dungeons, mandatoryDungeons, reputationGoals };
 }

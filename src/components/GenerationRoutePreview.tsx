@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Map, Route } from "lucide-react";
 import { formatNumber } from "../core/guide";
-import type { CharacterProfile, GuideStep } from "../core/types";
+import type { CharacterProfile, GuideStep, StartPosition } from "../core/types";
 import { ZoneMap } from "./MapView";
 import { stepEnd } from "./mapWalks";
 import { Card } from "./ui";
 
 const PAGE_SIZE = 40;
 
-export function GenerationRoutePreview({ bestSteps, partialSteps, profile }: {
+export function GenerationRoutePreview({ bestSteps, partialSteps, stepCount, profile, startPosition }: {
   bestSteps?: GuideStep[];
   partialSteps?: GuideStep[];
+  stepCount?: number;
   profile?: CharacterProfile;
+  startPosition?: StartPosition;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState(0);
@@ -23,7 +25,10 @@ export function GenerationRoutePreview({ bestSteps, partialSteps, profile }: {
     ? bestSteps.slice(start, start + PAGE_SIZE)
     : (partialSteps?.slice(-PAGE_SIZE) ?? []), [bestSteps, partialSteps, start]);
   const mapStep = hasBest ? steps[selected - start] : steps.at(-1);
-  const origin = hasBest ? start === 0 ? profile : stepEnd(bestSteps[start - 1]) : undefined;
+  // Workers only send the latest page while searching. A later page must
+  // never draw a link back to the original starting point.
+  const atStart = hasBest ? start === 0 : stepCount === steps.length;
+  const origin = atStart ? startPosition ?? profile : bestSteps && stepEnd(bestSteps[start - 1]);
   const rows = hasBest ? steps : steps.slice(-24).reverse();
 
   useEffect(() => {

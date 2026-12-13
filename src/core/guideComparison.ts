@@ -167,6 +167,7 @@ export function comparisonInputDifferences(saved: Guide, candidate: Guide): stri
     return ["The original profile and planning settings are unavailable for an older addon import."];
   const differences = [];
   if (recordKey(saved.character) !== recordKey(candidate.character)) differences.push("Starting character profiles differ.");
+  if (recordKey(saved.startPosition) !== recordKey(candidate.startPosition)) differences.push("Route starting positions differ.");
   if (recordKey(saved.preferences) !== recordKey(candidate.preferences)) differences.push("Selected goals or route preferences differ.");
   if (recordKey(saved.generationSettings) !== recordKey(candidate.generationSettings))
     differences.push(saved.generationSettings && candidate.generationSettings ? "Search settings differ." : "One guide omits its search settings.");

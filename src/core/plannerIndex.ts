@@ -44,9 +44,15 @@ export class PlannerQuestIndex {
 
   /** Position-independent work and source choices, shared by every search variation. */
   workObjectives(quest: Quest, level: number, mode: CombatMode, dungeon?: Dungeon, stock?: ReadonlyMap<number, number>,
-    done = this.completedAtStart, reputation?: ReadonlyMap<number, number>): PlannedObjective[] | null {
+    done = this.completedAtStart, reputation?: ReadonlyMap<number, number>, clearedWings?: readonly number[], partialWing = false): PlannedObjective[] | null {
     const raw = this.objectivesFor(quest);
     let remaining = stock ? missingQuestItems(raw, stock) : raw;
+    if (quest.wingEncounters && dungeon) {
+      const pending = remaining.filter(o => !clearedWings?.includes(o.instanceArea!));
+      const local = pending.filter(o => dungeonContainsArea(dungeon, o.instanceArea));
+      if (pending.length && (!local.length || (!partialWing && pending.length !== local.length))) return null;
+      remaining = local;
+    }
     if (remaining.some(o => o.lootAfterQuest && !done.has(o.lootAfterQuest))) return null;
     if (remaining.some(o => o.farmTool)) {
       const prepared: PlannedObjective[] = [];

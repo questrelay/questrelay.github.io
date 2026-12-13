@@ -4,6 +4,7 @@ import { isCarriedQuestPickup } from "./questInventory";
 import { validBundleItems } from "./questBundleItems";
 import savedSites from "./savedLootWaypoints.json";
 import { repairSavedPassengerStops } from "./savedPassengerStops";
+import { isStartPosition } from "./mapWalks";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -102,7 +103,7 @@ function repairLootWaypoints(steps: GuideStep[]): GuideStep[] {
 }
 
 /** Old planners filled a missing coordinate with 50 when using an item from bags. */
-function repairInitialBagPickups(steps: GuideStep[], profile: CharacterProfile): GuideStep[] {
+function repairInitialBagPickups(steps: GuideStep[], profile: Pick<CharacterProfile, "zone" | "x" | "y">): GuideStep[] {
   if (profile.zone == null || (profile.x != null && profile.y != null)) return steps;
   const atPlaceholder = (position?: { zone?: number; x?: number; y?: number }) =>
     position?.zone === profile.zone && position?.x === (profile.x ?? 50) && position?.y === (profile.y ?? 50);
@@ -124,6 +125,7 @@ export function readGuideFile(value: unknown, expectedFormat?: string): Guide | 
     || (expectedFormat !== undefined && value.format !== expectedFormat)
     || value.version !== 1 || value.edition !== "forever" || typeof value.id !== "string" || !value.id
     || typeof value.name !== "string" || typeof value.createdAt !== "string"
+    || (value.startPosition !== undefined && !isStartPosition(value.startPosition))
     || !Number.isFinite(Date.parse(value.createdAt)) || !isStoredProfile(value.character)) return null;
   if ((value.editedCopy !== undefined && value.editedCopy !== true) ||
       (value.editedFromId !== undefined && (typeof value.editedFromId !== "string" || !value.editedCopy))) return null;
@@ -153,7 +155,7 @@ export function readGuideFile(value: unknown, expectedFormat?: string): Guide | 
       && (!isRecord(step.shoppingItem) || step.shoppingItem.bundleItems === undefined ||
         validBundleItems(step.shoppingItem.bundleItems, step.shoppingItem.id, step.shoppingItem.bagTarget)))) return null;
   const guide = { ...value, format: "questrelay" } as Guide;
-  guide.steps = repairInitialBagPickups(repairLootWaypoints(guide.steps), guide.character);
+  guide.steps = repairInitialBagPickups(repairLootWaypoints(guide.steps), guide.startPosition ?? guide.character);
   guide.steps = repairSavedPassengerStops(guide.steps);
   return guide;
 }

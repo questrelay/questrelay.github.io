@@ -107,7 +107,7 @@ assert(u[2198].start.kind=="item" and u[2198].finish.name=="Talvash del Kissel")
 c.bags = {[7666]=1}
 assert(rows("Uldaman")[2198].detail:find("in your bags",1,true))
 c.done[5525],c.done[7429],c.level=true,true,60
-assert(rows("Dire Maul")[7429].status=="Pick up", "a repeatable remains available after its first turn-in")
+assert(rows("Dire Maul North")[7429].status=="Pick up", "a repeatable remains available after its first turn-in")
 c.level = 10
 u = rows("Uldaman")
 assert(u[2240].status == "Locked" and u[2240].detail:find("35",1,true))
@@ -115,17 +115,19 @@ assert(QuestRelay:FindDungeon("sunken temple") and QuestRelay:FindDungeon("ULDA"
 assert(not QuestRelay:FindDungeon("definitely nowhere"))
 assert(not QuestRelay:FindDungeon("the"), "ambiguous searches should offer the dungeon picker")
 local all = QuestRelay:SearchDungeons("")
-assert(#all == 23 and all[1] == "Ragefire Chasm" and all[#all] == "Stratholme", "browse in level and name order")
+assert(#all == 33 and all[1] == "The Hall of Thanes" and all[#all] == "Stratholme", "browse in level and name order")
 assert(QuestRelay:FindDungeon("  sFk ") == "Shadowfang Keep")
 assert(QuestRelay:FindDungeon("zulfarrak") == "Zul'Farrak" and QuestRelay:FindDungeon("sunken tem") == "The Temple of Atal'Hakkar")
 local dm = QuestRelay:SearchDungeons("DM")
-assert(#dm == 2 and dm[1] == "The Deadmines" and dm[2] == "Dire Maul" and not QuestRelay:FindDungeon("dm"))
+assert(#dm == 4 and dm[1] == "The Deadmines" and not QuestRelay:FindDungeon("dm"))
+assert(QuestRelay:FindDungeon("dme") == "Dire Maul East" and QuestRelay:FindDungeon("dmw") == "Dire Maul West")
+assert(#QuestRelay:SearchDungeons("sm") == 4 and QuestRelay:FindDungeon("SM Cath") == "Scarlet Monastery Cathedral")
 assert(#QuestRelay:SearchDungeons("zzz") == 0)
 local catalog = QuestRelay.DungeonData.dungeons
 assert(table.concat(QuestRelay.DungeonData.quests[7629].instructions," "):find("Scholomance alchemy lab",1,true),
   "the standalone checklist must tell warlocks where to open the jar")
 assert(catalog.Uldaman.level == 40 and catalog.Uldaman.maxLevel == 47)
-assert(catalog["Dire Maul"].level == 57 and catalog["Dire Maul"].maxLevel == 60)
+assert(catalog["Dire Maul East"].level == 55 and catalog["Dire Maul West"].maxLevel == 60)
 -- Open the real player-facing picker and refresh it while the quest log changes.
 SlashCmdList = {}
 dofile("addon/QuestRelay_Guide/Commands.lua")

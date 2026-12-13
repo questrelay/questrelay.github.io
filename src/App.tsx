@@ -18,6 +18,7 @@ export default function App() {
   return (
     <AppProvider>
       <Shell />
+      <Toasts />
     </AppProvider>
   );
 }
@@ -44,19 +45,16 @@ function Shell() {
   if (route.page === "setup" || needsDesktopSetup) return <SetupPage />;
 
   return (
-    <>
-      <Layout>
-        {route.page === "dashboard" && <DashboardPage />}
-        {route.page === "new" && <NewGuidePage key="new" />}
-        {route.page === "regenerate" && <NewGuidePage key={route.id} regenerateId={route.id} />}
-        {route.page === "guides" && <GuidesPage />}
-        {route.page === "guide" && <GuidePage id={route.id} />}
-        {route.page === "reputation" && <ReputationPage />}
-        {route.page === "addon" && <AddonPage />}
-        {route.page === "settings" && <SettingsPage />}
-      </Layout>
-      <Toasts />
-    </>
+    <Layout>
+      {route.page === "dashboard" && <DashboardPage />}
+      {route.page === "new" && <NewGuidePage key="new" />}
+      {route.page === "regenerate" && <NewGuidePage key={route.id} regenerateId={route.id} />}
+      {route.page === "guides" && <GuidesPage />}
+      {route.page === "guide" && <GuidePage id={route.id} />}
+      {route.page === "reputation" && <ReputationPage />}
+      {route.page === "addon" && <AddonPage />}
+      {route.page === "settings" && <SettingsPage />}
+    </Layout>
   );
 }
 

@@ -1,4 +1,4 @@
-import type { GuideStep, Location } from "./types";
+import type { GuideStep, Location, StartPosition } from "./types";
 
 export type MapOrigin = { zone?: number | null; x?: number | null; y?: number | null; z?: number };
 
@@ -15,6 +15,12 @@ export interface MapLeg {
 export function hasMapPosition(value: MapOrigin | null | undefined): value is Location {
   return Boolean(value?.zone && typeof value.x === "number" && value.x >= 0 && value.x <= 100 &&
     typeof value.y === "number" && value.y >= 0 && value.y <= 100);
+}
+
+export function isStartPosition(value: unknown): value is StartPosition {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const point = value as MapOrigin;
+  return hasMapPosition(point) && Number.isSafeInteger(point.zone) && point.zone > 0;
 }
 
 /** Old indoor steps could use an outdoor map pin as a placeholder. */

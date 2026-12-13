@@ -70,7 +70,7 @@ export function GuideSteps({ guide, dataset, progress, profile, onToggle, onMake
           onMakeCurrent(selected);
           followCurrent();
         } : undefined}>
-        <GuideMapCard steps={guide.steps} origin={guide.character} activeStepId={selected?.id} profile={profile}
+        <GuideMapCard steps={guide.steps} origin={guide.startPosition ?? guide.character} activeStepId={selected?.id} profile={profile}
           title="Route map" defaultMode="zone" onStepSelect={previewStep} fill />
       </RouteReplayer>
       {editing && <Suspense fallback={<span role="status">Opening route editor…</span>}>

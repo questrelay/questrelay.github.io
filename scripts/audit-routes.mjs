@@ -60,7 +60,7 @@ try {
     if (goals) prefs.reputationGoals = goals;
     if (dungeons) prefs.dungeons = defaultDungeons(data, character);
     if (quest) {
-      prefs.dungeons = prefs.mandatoryDungeons = catalog.dungeons.filter(d => d.quests.length).map(d => d.id);
+      prefs.dungeons = prefs.mandatoryDungeons = catalog.dungeons.filter(d => !d.wingIds && d.quests.length).map(d => d.id);
       prefs.allowGroupQuests = true;
     }
     if (excludedZones) prefs.excludedZones = excludedZones;

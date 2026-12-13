@@ -500,6 +500,10 @@ export function clampLevel(level: number): number {
   return Math.max(1, Math.min(60, Math.round(level)));
 }
 
+export function routeTargetLevel(startLevel: number, requested = 60): number {
+  return Math.min(60, Math.max(startLevel + 1, Number.isFinite(requested) ? requested : 60));
+}
+
 export function xpForLevel(meta: DatasetMeta, level: number): number {
   return meta.xpTable[clampLevel(level)] ?? 0;
 }
@@ -591,24 +595,27 @@ export function isProfessionQuest(quest: Quest): boolean {
   return quest.requiredSkill != null;
 }
 
-/** A selectable run has at least one quest for this race and class, including class-specific dungeon visits. */
-export function availableDungeons(dataset: Dataset, character: CharacterProfile): Dungeon[] {
-  return dataset.dungeons
-    .filter((dungeon) => dungeon.levelMin <= 60)
-    .filter((dungeon) =>
-      dungeon.quests.some((id) => {
-        const quest = dataset.questById.get(id);
-        return quest ? hasRace(quest, character.race) && hasClass(quest, character.class) : false;
-      }),
-    );
+export function characterDungeonQuests(dataset: Dataset, dungeon: Dungeon, character: CharacterProfile): Quest[] {
+  return dungeonQuests(dataset, dungeon).filter(q => hasRace(q, character.race) && hasClass(q, character.class));
 }
 
-/**
- * The dungeons a character should get by default: everything they have not outleveled
- * yet (their level is at or below the dungeon's top level) that also has a quest this
- * race and class can pick up. At level 42 that keeps Scarlet Monastery and Zul'Gurub
- * but drops Wailing Caverns.
- */
+/** Resolve old whole-instance selections and internal-area IDs against this catalog. */
+export function dungeonSelection(dataset: Dataset, ids: number[]): number[] {
+  return [...new Set(ids.flatMap(id => {
+    const dungeon = dungeonForArea(dataset, id);
+    if (dungeon?.wingIds?.some(wing => dataset.dungeonById.has(wing))) {
+      return dungeon.wingIds.filter(wing => dataset.dungeonById.has(wing));
+    }
+    return dungeon?.id ?? id;
+  }))];
+}
+
+export function availableDungeons(dataset: Dataset, character: CharacterProfile): Dungeon[] {
+  return dataset.dungeons.filter(d => !d.wingIds && d.levelMin <= 60 &&
+    (d.allowClear || characterDungeonQuests(dataset, d, character).length > 0));
+}
+
+/** Default to likely runs that still have level-appropriate content. */
 export function defaultDungeons(dataset: Dataset, character: CharacterProfile): number[] {
   return availableDungeons(dataset, character)
     .filter(dungeon => character.level <= dungeon.levelMax)

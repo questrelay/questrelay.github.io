@@ -430,6 +430,8 @@ export interface Quest {
   maxRepGate?: ReputationGate;
   /** Reputation objectives that must be satisfied before turn-in. */
   repObjectives?: ReputationGate[];
+  /** The log has separate boss counters for multiple selectable wings. */
+  wingEncounters?: boolean;
 }
 
 export interface Dungeon {
@@ -437,6 +439,10 @@ export interface Dungeon {
   name: string;
   /** Client map type: 1 for a normal dungeon, 2 for a raid. Older data may omit it. */
   instanceType?: 1 | 2;
+  /** A physical map retained for imported positions and older guide selections. */
+  wingIds?: number[];
+  /** A required visit can be routed even without eligible quests. */
+  allowClear?: boolean;
   /** A profile inside this instance does not establish a single outdoor exit pin. */
   multipleExitPoints?: boolean;
   exitDoors?: { build: number; world: number; doors: {
@@ -814,8 +820,12 @@ export interface PlanPreferences {
   allowGroupQuests?: boolean;
 }
 
+/** A chosen point on an outdoor or city map, independent of the addon snapshot. */
+export type StartPosition = Pick<Location, "zone" | "x" | "y">;
+
 export interface PlanRequest {
   name?: string;
+  startPosition?: StartPosition;
   /** A destination explicitly selected for an in-flight snapshot. */
   startingFlightPoint?: number;
   character: CharacterProfile;
@@ -1022,6 +1032,8 @@ export interface Guide {
   createdAt: string;
   edition: Edition;
   character: CharacterProfile;
+  /** If present, the player is assumed to be here before the first step. */
+  startPosition?: StartPosition;
   preferences: PlanPreferences;
   /** Search controls chosen when this revision was generated. */
   generationSettings?: { workers: number; budgetMs: number; startingFlightPoint?: number };
@@ -1049,6 +1061,7 @@ export interface AppSettings {
   addonInstalled: boolean;
   addonVersion: string | null;
   onboardingDone: boolean;
+  setupTargetLevel?: number;
   theme: "midnight" | "slate" | "parchment";
   compactSidebar: boolean;
 }

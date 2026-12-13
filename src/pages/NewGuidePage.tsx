@@ -3,12 +3,13 @@ import { guideForProfile, sameCharacter, useApp } from "../state";
 import { CharacterEditor } from "../components/CharacterEditor";
 import { PreferencesEditor } from "../components/PreferencesEditor";
 import { GenerationView } from "../components/GenerationView";
+import { StartPositionField } from "../components/StartPositionField";
 import { Badge, Button, Card, PageHeader, SectionTitle, Select } from "../components/ui";
 import { defaultPreferences, emptyCharacter, journeyPreferences, latestSnapshot } from "../core/guide";
 import { sameCharacterIdentity } from "../core/characterLocations";
-import { classInfo, defaultDungeons, raceClassAllowed, raceInfo, professionName, taxiLandingChoices } from "../core/data";
+import { availableDungeons, classInfo, defaultDungeons, raceClassAllowed, raceInfo, professionName, routeTargetLevel, taxiLandingChoices } from "../core/data";
 import { suggestedWorkers } from "../core/parallel";
-import type { CharacterProfile, Guide, PlanPreferences, PlanRequest } from "../core/types";
+import type { CharacterProfile, Guide, PlanPreferences, PlanRequest, StartPosition } from "../core/types";
 import { ArrowLeft, ArrowRight, Check, Compass, RefreshCw, Sparkles, UserRound } from "lucide-react";
 
 type Step = "character" | "journey" | "generate";
@@ -45,7 +46,7 @@ function matchesWizardCharacter(current: CharacterProfile, report: CharacterProf
 }
 
 export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
-  const { dataset, profile, characterLocation, activeGuide, guides, libraryEpoch, addGuide, replaceGuide, syncProfile, navigate } = useApp();
+  const { dataset, profile, characterLocation, activeGuide, guides, settings, libraryEpoch, addGuide, replaceGuide, syncProfile, navigate } = useApp();
   // Keep the route this wizard started with. A regenerated route in another tab
   // must be reviewed before this candidate can replace it.
   const [originalEpoch] = useState(libraryEpoch);
@@ -77,9 +78,16 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
       && character.updatedAt && character.updatedAt === source.character.updatedAt);
     if (sameCapture && taxiLandingChoices(dataset, character.race).some(point => point.id === id)) return { capture: character, id };
   });
-  const inFlight = character.source === "addon" && character.onTaxi === true;
+  const [customStart, setCustomStart] = useState<{ owner: CharacterProfile; point: StartPosition } | undefined>(() => {
+    if (regenerating && source?.startPosition && dataset?.zoneById.get(source.startPosition.zone)?.map) {
+      return { owner: character, point: source.startPosition };
+    }
+  });
+  const startPosition = customStart && sameCharacter(customStart.owner, character) ? customStart.point : undefined;
+  const inFlight = !startPosition && character.source === "addon" && character.onTaxi === true;
   const startingFlightPoint = inFlight && landing?.capture === character ? landing.id : undefined;
-  const [targetLevel, setTargetLevel] = useState(() => source?.summary.targetLevel ?? 60);
+  const [requestedTarget, setTargetLevel] = useState(() => source?.summary.targetLevel ?? (guides.length ? 60 : settings.setupTargetLevel));
+  const targetLevel = routeTargetLevel(character.level, requestedTarget);
   // The dungeon set the wizard picked for us. While the selection still matches it, the
   // default follows the character's level; once the player ticks something themselves we
   // stop touching it.
@@ -95,7 +103,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
           reputationGoals: source.preferences.reputationGoals ?? [],
           targetLevel: source.summary.targetLevel,
         }
-      : { ...defaultPreferences(60), dungeons: autoDungeons },
+      : { ...defaultPreferences(targetLevel), dungeons: autoDungeons },
   );
   const preferences = useMemo(() => dataset ? journeyPreferences(dataset, character, choices) : choices, [dataset, character, choices]);
   const [name, setName] = useState("");
@@ -140,10 +148,10 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
   const requestPreview = useMemo<PlanRequest>(
     () => ({
       name: regenerating ? source?.name : name.trim() || undefined,
-      character, startingFlightPoint,
+      character, startingFlightPoint, startPosition,
       preferences: { ...preferences, targetLevel },
     }),
-    [character, name, preferences, regenerating, source, startingFlightPoint, targetLevel],
+    [character, name, preferences, regenerating, source, startingFlightPoint, startPosition, targetLevel],
   );
 
   if (!dataset) return null;
@@ -282,7 +290,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
               <div className="preview-facts">
                 <div><span>Quests in world</span><strong>{dataset.meta.counts.quests.toLocaleString()}</strong></div>
                 <div><span>Zones</span><strong>{dataset.zones.filter((z) => z.quests > 0).length}</strong></div>
-                <div><span>Dungeons</span><strong>{dataset.dungeons.length}</strong></div>
+                <div><span>Dungeons</span><strong>{availableDungeons(dataset, character).length}</strong></div>
               </div>
             </Card>
             <Card className="tip-card">
@@ -343,6 +351,8 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
               }
             />
             <div className="wizard-review-body">
+              <StartPositionField dataset={dataset} character={character} value={startPosition}
+                onChange={point => setCustomStart(point && { owner: character, point })} />
               {inFlight && (
                 <label className="field">
                   <span>Flight destination</span>

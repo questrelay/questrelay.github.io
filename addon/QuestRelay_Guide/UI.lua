@@ -556,8 +556,8 @@ local function trackerData(self, guide, step)
   data.xpLimit = self:StepXpAllowance(step)
   data.detail = self:DisplayStepDetail(step, data.xpLimit)
   data.next = self:NextSteps(5)
-  if step.kind == "dungeon" and step.rewards and #step.rewards > 0 then
-    data.rewards = step.rewards
+  if self:TracksDungeonQuests(step) then
+    data.rewards = step.rewards or {}
     local progress = self:DungeonRunProgress(step)
     data.focused, data.finishedQuests = progress.rows, progress.finished
     data.multipleQuests, data.combined = #progress.quests > 1, not progress.title
@@ -571,7 +571,11 @@ local function trackerData(self, guide, step)
     -- determines their individual payouts. The live turn-in card can show each.
     data.showDungeonQuestXp = not data.xpLimit or questXp <= math.max(0, data.xpLimit - (step.xp or 0))
     local held, allAcquired = plannedQuestsHeld(self, data.rewards, data.finishedQuests)
-    data.quest = string.format("%d/%d planned %s in your log", held, #data.rewards, #data.rewards == 1 and "quest" or "quests")
+    if #data.rewards > 0 then
+      data.quest = string.format("%d/%d planned %s in your log", held, #data.rewards, #data.rewards == 1 and "quest" or "quests")
+    elseif #progress.quests == 1 then
+      data.quest = progress.quests[1].name
+    end
     -- The planner also lists these names in detail; the expanded reward rows
     -- supply them individually, with their XP and money.
     if data.detail:match("^%d+ quests?:") then

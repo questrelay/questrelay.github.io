@@ -9,6 +9,10 @@ https://github.com/brouznouf/factoruide/blob/main/NOTICE.md
 
 Supplemental Forever observations from Efficient Games' EG Link, licensed CC BY 4.0
 Includes quest requirements and recorded quest contacts used in the dungeon checklist.
+Objectives and quest rewards for The Drowned City, Krol'dok Stronghold, Alcaz
+Prison, Blackmaw Hold and Shaper's Terrace are adapted from build 1.60.1.71346.
+Data from Efficient Games (https://efficient.games).
+https://github.com/JIVESCORP/eg-link-output-wowf/blob/d74e924305bd6b602a99ee6973e0d3b0c6b6ea89/data/wowf/1.60.1.71346/quests.enUS.json
 Direct flight times are derived from repeated normal-speed rides on Forever builds
 70790 through 71139, grouped by the exact directed ticket.
 https://github.com/JIVESCORP/eg-link-output-wowf/tree/a76050122d3e8cbec7bf0d24653c14d1fcdc0233/data/wowf

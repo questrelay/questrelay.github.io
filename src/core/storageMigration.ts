@@ -26,6 +26,8 @@ function storeValue(store: Storage, key: string, json: string): string {
 export function isStoredSettings(value: unknown): value is AppSettings {
   return isRecord(value) && typeof value.wowDir === "string"
     && typeof value.addonInstalled === "boolean" && typeof value.onboardingDone === "boolean"
+    && (value.setupTargetLevel === undefined || (typeof value.setupTargetLevel === "number"
+      && Number.isInteger(value.setupTargetLevel) && value.setupTargetLevel >= 2 && value.setupTargetLevel <= 60))
     && typeof value.compactSidebar === "boolean" && (value.addonVersion === null || typeof value.addonVersion === "string")
     && ["midnight", "slate", "parchment"].includes(String(value.theme));
 }

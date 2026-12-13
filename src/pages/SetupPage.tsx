@@ -4,8 +4,9 @@ import { useApp } from "../state";
 import { CharacterEditor } from "../components/CharacterEditor";
 import { SourceCodeLink } from "../components/SourceCodeLink";
 import { Button, ProgressBar, TextInput } from "../components/ui";
-import { addonStatus as fetchStatus, installGuideAddonFiles, pickWowFolder } from "../core/desktop";
+import { addonStatus as fetchStatus, detectWowFolder, installGuideAddonFiles, pickWowFolder } from "../core/desktop";
 import { emptyCharacter } from "../core/guide";
+import { routeTargetLevel } from "../core/data";
 import type { AppSettings, CharacterProfile } from "../core/types";
 import { CheckCircle2, ChevronLeft, ChevronRight, Compass, Download, FolderOpen, Map, PlugZap, Sparkles, UserRound } from "lucide-react";
 
@@ -21,16 +22,17 @@ export function SetupPage() {
   const { dataset, settings, setSettings, profile, setProfile, addon, refreshAddon, navigate, notify, guides } = useApp();
   const [step, setStep] = useState(0);
   const [character, setCharacter] = useState<CharacterProfile>(() => profile ?? emptyCharacter(1, 1, 1));
-  const [targetLevel, setTargetLevel] = useState(60);
+  const [requestedTarget, setTargetLevel] = useState(settings.setupTargetLevel);
+  const targetLevel = routeTargetLevel(character.level, requestedTarget);
   const [installBusy, setInstallBusy] = useState(false);
 
   useEffect(() => {
     if (settings.wowDir) return;
-    import("../core/desktop").then((m) =>
-      m.detectWowFolder().then((dir) => {
-        if (dir) setSettings({ ...settings, wowDir: dir });
-      }),
-    );
+    let cancelled = false;
+    void detectWowFolder().then(dir => {
+      if (dir && !cancelled) void setSettings({ ...settings, wowDir: dir });
+    });
+    return () => { cancelled = true; };
   }, [setSettings, settings]);
 
   if (!dataset) return null;
@@ -38,9 +40,8 @@ export function SetupPage() {
   const update = (patch: Partial<AppSettings>) => setSettings({ ...settings, ...patch });
 
   const finish = async (goNew: boolean) => {
-    const next = { ...settings, onboardingDone: true };
-    setSettings(next);
     if (character.name.trim() && !await setProfile(character)) return;
+    if (!await update({ onboardingDone: true, setupTargetLevel: targetLevel })) return;
     navigate(goNew ? "new" : "dashboard");
   };
 
@@ -144,7 +145,10 @@ export function SetupPage() {
                 <span>{settings.wowDir ? "Folder set. The app will look for the Forever client and the addon inside it." : "You can also finish this later in Settings."}</span>
               </div>
               <div className="setup-inline-actions">
-                <Button variant="ghost" onClick={() => import("../core/desktop").then((m) => m.detectWowFolder().then((dir) => dir && update({ wowDir: dir })))}>Detect automatically</Button>
+                <Button variant="ghost" onClick={async () => {
+                  const dir = await detectWowFolder();
+                  if (dir) await update({ wowDir: dir });
+                }}>Detect automatically</Button>
               </div>
             </div>
           )}

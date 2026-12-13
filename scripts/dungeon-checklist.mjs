@@ -67,7 +67,7 @@ try {
   for (const [name, options] of entranceOptions) {
     if (options.size === 1) entrances[name] = options.values().next().value;
   }
-  for (const d of base.dungeons.filter(d => d.instanceType === 1)) {
+  for (const d of base.dungeons.filter(d => d.instanceType === 1 && !d.wingIds)) {
     const group = dungeons[d.name] ??= { level: d.levelMin, maxLevel: d.levelMax, quests: [] };
     group.level = Math.min(group.level, d.levelMin);
     group.maxLevel = Math.max(group.maxLevel, d.levelMax);
@@ -241,7 +241,9 @@ try {
     "QuestRelay.ScriptedFlights = " + lua(scriptedFlights),
     "QuestRelay.ZoneMaps = " + lua(Object.fromEntries(base.zones.filter(z => z.map).map(z => [z.id, z.map.id]))),
     "QuestRelay.InstanceAreas = " + lua(contacts.instanceAreas),
-    "QuestRelay.InstanceDungeonNames = " + lua(Object.fromEntries(base.dungeons.filter(d => d.instanceType === 1).map(d => [d.id, d.name]))),
+    "QuestRelay.InstanceFloorWings = " + lua(contacts.floorWings),
+    "QuestRelay.InstanceDungeonNames = " + lua(Object.fromEntries(base.dungeons.filter(d => d.instanceType)
+      .flatMap(d => d.areas.map(area => [area, d.name])))),
     "QuestRelay.InstanceDoors = " + lua(Object.fromEntries(base.dungeons.filter(d => d.exitDoors).map(d => [
       d.exitDoors.world, { area: d.id, build: d.exitDoors.build, doors: d.exitDoors.doors.map(({ id, trigger, entry }) => ({ id, trigger, entry })) },
     ]))),

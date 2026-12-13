@@ -135,7 +135,7 @@ function QuestRelay:CheckCurrentObjectives(bagsSettled)
     return
   end
   if step.kind == "reputation" then return end
-  if step.kind == "dungeon" and step.rewards and #step.rewards > 0 then
+  if self:TracksDungeonQuests(step) then
     if self:DungeonRunQuestsComplete(step) then self:MarkDone(step.id, true) end
     return
   end
@@ -525,6 +525,11 @@ function QuestRelay:WantedQuest(questId)
   if step.rewards then
     for _, reward in ipairs(step.rewards) do
       if reward.id == questId then return true end
+    end
+  end
+  if step.kind == "dungeon" then
+    for _, ref in ipairs(step.objectives or {}) do
+      if ref.quest == questId then return true end
     end
   end
   return false
@@ -1520,7 +1525,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
     end
     local step = QuestRelay.Frame and QuestRelay:CurrentStep()
     if step and ((step.shoppingItem and (not settled or QuestRelay:BundleItems(step))) or testedSample(step)
-        or (settled and ((step.kind == "dungeon" and step.rewards) or QuestRelay:TracksQuestMaterials(step)))) then
+        or (settled and (QuestRelay:TracksDungeonQuests(step) or QuestRelay:TracksQuestMaterials(step)))) then
       QuestRelay:CheckCurrentObjectives(settled)
       if QuestRelay.Frame:IsVisible() then QuestRelay:RefreshUI() end
       if QuestRelay.Compass and QuestRelay.Compass:IsVisible() then QuestRelay:RefreshCompass() end

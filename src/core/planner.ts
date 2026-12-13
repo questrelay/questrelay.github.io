@@ -9,6 +9,7 @@ import {
   characterDepartureSpell,
   classInfo,
   dungeonForArea,
+  dungeonSelection,
   factionAvailable,
   grayMobLevel,
   hasClass,
@@ -23,6 +24,7 @@ import {
   questXpFactor,
   remainingXpToCap,
   raceInfo,
+  routeTargetLevel,
   terrainWalkDistance,
   terrainGroundTravel,
   terrainTravelMinutes,
@@ -79,7 +81,7 @@ import { verifiedTaxiMenu } from "./taxiMenu";
 import { trainingCatalog, type TrainingProfession } from "./trainingCatalog";
 import { classTrainingVisit, professionTraining, type RecipeExchange, type TrainingRoute } from "./trainingPlan";
 import { CLASS_TRAVEL_SPELLS } from "./classTravel";
-import { sameMapPosition } from "./mapWalks";
+import { isStartPosition, sameMapPosition } from "./mapWalks";
 import { sourcesBeforeAuction, supportedAuctionPoints } from "./auctionStandings";
 import { combineAuctionTrips, isAuctionPurchase } from "./shoppingTrips";
 import { ownedFarmTool } from "./questFarmTools";
@@ -167,6 +169,8 @@ interface PlannerState {
   xpCounted: Set<number>;
   /** Dungeons already run: a selected dungeon is run once, not once per new quest. */
   dungeonRunsDone: Set<number>;
+  /** Wings where this route has already earned a multi-wing quest's boss counters. */
+  questWings: Map<number, readonly number[]>;
   steps: GuideStep[];
   stepId: number;
   breakdown: GuideSummary["xpBreakdown"];
@@ -272,6 +276,7 @@ function forkPlannerState(state: PlannerState): PlannerState {
     deferredQuests: new Set(state.deferredQuests),
     xpCounted: new Set(state.xpCounted),
     dungeonRunsDone: new Set(state.dungeonRunsDone),
+    questWings: new Map(state.questWings),
     visitedRegions: new Set(state.visitedRegions),
     reviewedClassLessons: state.reviewedClassLessons && new Set(state.reviewedClassLessons),
     reputation: new Map(state.reputation),
@@ -433,9 +438,21 @@ export function createRoutePlanner(dataset: Dataset, request: PlanRequest) {
       professions: normalizeProfessions(request.character.professions, dataset.meta.professions) } };
   }
   const preferences = limitProfessionPreferences(request.character.professions ?? [], request.preferences);
-  if (preferences !== request.preferences) request = { ...request, preferences };
+  request = { ...request, preferences: { ...preferences, dungeons: dungeonSelection(dataset, preferences.dungeons ?? []),
+    mandatoryDungeons: dungeonSelection(dataset, preferences.mandatoryDungeons ?? []) } };
   let character = characterAtOutdoorStart(dataset, request.character);
-  if (request.character.source === "addon" && request.character.onTaxi === true) {
+  if (request.startPosition !== undefined) {
+    if (!isStartPosition(request.startPosition) || !dataset.zoneById.has(request.startPosition.zone)) {
+      throw new Error("Choose a valid starting zone and coordinates between 0 and 100.");
+    }
+    // Preserve the actual snapshot for syncing. Observations at the old departure
+    // point cannot authorize a taxi, a timed sailing or a spell at the new one.
+    const { zone, x, y } = request.startPosition;
+    request = { ...request, startPosition: { zone, x, y }, startingFlightPoint: undefined };
+    character = { ...request.character, zone, zoneName: zoneName(dataset, zone), x, y, z: undefined,
+      onTaxi: undefined, taxiMenu: undefined, passengerSnapshot: undefined, classTravel: undefined,
+      tramPlatform: undefined, instanceExit: undefined };
+  } else if (request.character.source === "addon" && request.character.onTaxi === true) {
     const landing = taxiLandingChoices(dataset, request.character.race).find(p => p.id === request.startingFlightPoint);
     if (!landing) throw new Error("Choose your flight destination or sync a new profile after landing.");
     character = { ...request.character, zone: landing.zone, x: landing.x, y: landing.y, z: landing.z,
@@ -446,8 +463,7 @@ export function createRoutePlanner(dataset: Dataset, request: PlanRequest) {
   dataset = applyPlanningOverrides(dataset, character, request.preferences.excludedZones);
   const index = new PlannerQuestIndex(dataset, request);
   const menu = character === request.character ? verifiedTaxiMenu(dataset, character) : undefined;
-  // An in-flight character chooses a future landing, and leaving an instance
-  // changes world. Neither supplies a pier arrival on the observed clock.
+  // Only the original departure point supplies an arrival on the observed clock.
   const phases = character === request.character ? passengerPhaseMap(verifiedPassengerSnapshot(character)) : undefined;
   if (phases) {
     const valid = new Map<number, import("./types").PassengerPhase>();
@@ -720,7 +736,7 @@ function expiringKillGoals(dataset: Dataset, request: PlanRequest): Set<number> 
   if (!selected.size) return possible;
   const side = raceInfo(dataset, request.character.race)?.faction;
   const level = request.character.level;
-  const target = Math.min(60, Math.max(level + 1, request.preferences.targetLevel));
+  const target = routeTargetLevel(level, request.preferences.targetLevel);
   for (const mob of dataset.mobReputation) {
     if (!mob.outdoor || mob.minLevel == null || mob.minLevel > target ||
         !(mob.spawnPoints ?? mob.locations).some(loc => loc.zone && !request.preferences.excludedZones.includes(loc.zone))) continue;
@@ -834,6 +850,7 @@ async function generateRoute(dataset: Dataset, index: PlannerQuestIndex, flights
     deferredQuests: new Set(),
     xpCounted: new Set(),
     dungeonRunsDone: new Set(),
+    questWings: new Map(),
     steps: [],
     stepId: 0,
     breakdown: { quests: 0, mobs: 0, dungeons: 0, exploration: 0 },
@@ -862,7 +879,7 @@ async function generateRoute(dataset: Dataset, index: PlannerQuestIndex, flights
     explore: options.variation?.explore ?? 0.08,
   };
 
-  const target = Math.min(60, Math.max(state.level + 1, request.preferences.targetLevel));
+  const target = routeTargetLevel(state.level, request.preferences.targetLevel);
   refreshMaterialReadiness(state);
   state.prefs.targetLevel = target;
   for (const id of inLog) {
@@ -1055,8 +1072,8 @@ function finishGuide(state: PlannerState, options: PlanOptions): Guide {
   if (failure) throw new InvalidRouteError(`Quest Relay rejected an invalid route. ${failure}`);
   const earlyQuestPickups = !options.replay || options.replay.earlyQuestPickups === true;
   if (earlyQuestPickups) {
-    const steps = advanceLocalPickups(dataset, request.character, state.index, state.steps);
-    if (steps !== state.steps && !validateRoute(dataset, request.character, state.index, steps, state.importedDeadlines, state.evaluatedAt)) {
+    const steps = advanceLocalPickups(dataset, state.character, state.index, state.steps);
+    if (steps !== state.steps && !validateRoute(dataset, state.character, state.index, steps, state.importedDeadlines, state.evaluatedAt)) {
       state.steps = steps;
     }
   }
@@ -1102,6 +1119,7 @@ function finishGuide(state: PlannerState, options: PlanOptions): Guide {
     ...(replayRecipe && { replayRecipe }),
     edition: "forever",
     character: cloneCharacter(request.character),
+    ...(request.startPosition && { startPosition: { ...request.startPosition } }),
     preferences: { ...state.prefs, targetLevel: target },
     steps: state.steps,
     summary,
@@ -1342,7 +1360,7 @@ export async function optimizeRoute(
   const search = new RouteSearch(options.startSeed ?? 1);
   const base = await generate({ ...search.initial(), onProgress: options.onProgress, signal: options.signal });
   const started = Date.now();
-  const mandatoryDungeons = request.preferences.mandatoryDungeons ?? [];
+  const mandatoryDungeons = base.preferences.mandatoryDungeons ?? [];
   let best = base;
   let bestScore = scoreRoute(base, mandatoryDungeons);
   search.observe(bestScore, base.timedStartBy);
@@ -3040,7 +3058,7 @@ function dungeonKitPurchase(state: PlannerState, quest: Quest) {
   return { tools, cost, vendor, point };
 }
 
-function questWork(state: PlannerState, quest: Quest, level = state.level, mode = outdoorCombat(state), dungeon?: Dungeon) {
+function questWork(state: PlannerState, quest: Quest, level = state.level, mode = outdoorCombat(state), dungeon?: Dungeon, partialWing = false) {
   if (quest.dungeonVendorKit && dungeonKitPurchase(state, quest) === null) return null;
   if (quest.ridingTrainerFactions && state.knownSpells.has(APPRENTICE_RIDING)) return [];
   // Price a fresh pickup with the tool its giver will hand out. A player who
@@ -3067,7 +3085,7 @@ function questWork(state: PlannerState, quest: Quest, level = state.level, mode 
       stock = opened;
     }
   }
-  let work = state.index.workObjectives(quest, level, mode, dungeon, stock, state.done, state.reputation);
+  let work = state.index.workObjectives(quest, level, mode, dungeon, stock, state.done, state.reputation, state.questWings.get(quest.id), partialWing);
   if (!work || !reserveObjectiveLoot(state, stock, quest)) return null;
   // A lost gathering tool is unnecessary when the route already prefers the
   // auction house. Keep that market choice after omitting the replacement trip.
@@ -3080,7 +3098,7 @@ function questWork(state: PlannerState, quest: Quest, level = state.level, mode 
   return work;
 }
 
-function canWorkQuest(state: PlannerState, quest: Quest, level = state.level, mode = outdoorCombat(state), dungeon?: Dungeon, withSummons = false): boolean {
+function canWorkQuest(state: PlannerState, quest: Quest, level = state.level, mode = outdoorCombat(state), dungeon?: Dungeon, withSummons = false, partialWing = false): boolean {
   const disguise = quest.jaedenarDisguise && shadowHoldSupply(state, quest);
   if (disguise === null) return false;
   if (quest.turnInHelpers?.length && !withSummons) return false;
@@ -3100,7 +3118,7 @@ function canWorkQuest(state: PlannerState, quest: Quest, level = state.level, mo
     if (!canSummonForRiding(state) && state.moneyCopper < ridingPrice(state, quest.ridingTrainerFactions)) return false;
   }
   if (!canPickUpQuest(state, quest, level, mode, dungeon)) return false;
-  const objectives = questWork(state, quest, level, mode, dungeon);
+  const objectives = questWork(state, quest, level, mode, dungeon, partialWing);
   if (!objectives) return false;
   // The first quest's normal use objective already includes the potion lot.
   let remainingCopper = state.moneyCopper - (disguise && quest.id !== 7623 ? disguise.copper : 0);
@@ -3293,6 +3311,12 @@ function hasMappedLootAlternative(state: PlannerState, objective: QuestObjective
 
 function objectiveDestination(state: PlannerState, objective: QuestObjective, from: Point, quest: Quest, remainingCopper = state.moneyCopper): ObjectiveDestination {
   const questLevel = quest.level;
+  // Choosing a new start cannot relocate an escort already in progress.
+  if ((objective.followNpc || objective.leadFollower) && state.request.startPosition && state.inLog.has(quest.id) &&
+      (!located(state.request.character) || !sameMapPosition(state.request.character, state.request.startPosition)) &&
+      state.character.questLog.some(entry => carriedQuestId(state.dataset, entry, state.character) === quest.id)) {
+    return { location: null };
+  }
   if (objective.leadFollower && state.inLog.has(quest.id) &&
       (!located(state.character) || from.zone !== state.character.zone || !objective.locations.some(p => p.zone === from.zone))) {
     // A live companion cannot be resumed from another map. The hand-in after
@@ -5386,16 +5410,17 @@ function dungeonCandidates(state: PlannerState, canEarnXpElsewhere: boolean, ord
   // Dungeon runs are evaluated as one card rather than as dozens of quests inside.
   for (const dungeon of ordinaryRun ? [ordinaryRun] : state.index.dungeons) {
     const mandatory = (state.prefs.mandatoryDungeons ?? []).includes(dungeon.id);
+    if (dungeon.entrance.zone != null && state.prefs.excludedZones.includes(dungeon.entrance.zone)) continue;
     if (state.dungeonRunsDone.has(dungeon.id)) continue;
     if (level < dungeon.levelMin - 1) continue;
-    if (level > dungeon.levelMax + 6) continue;
+    if (level > dungeon.levelMax + 6 && !(mandatory && dungeon.allowClear)) continue;
     const lastLevel = Math.min(state.prefs.targetLevel, dungeon.levelMax + 6);
     const acceptable: Quest[] = [];
     let waitForFight = false;
     for (const id of dungeon.quests) {
       const quest = state.dataset.questById.get(id);
       if (!quest || !canPlanBundledDungeonQuest(state, dungeon, quest)) continue;
-      if (canWorkQuest(state, quest, level, "dungeon", dungeon)) {
+      if (canWorkQuest(state, quest, level, "dungeon", dungeon, false, true)) {
         acceptable.push(quest);
       } else if (!ordinaryRun && (quest.objectives.some(o => o.supplierQuest) || otherDungeonObjective(quest, dungeon)) &&
         (mandatory || state.inLog.has(id) || dungeonQuestRequired(state, quest))) {
@@ -5456,7 +5481,7 @@ function dungeonCandidates(state: PlannerState, canEarnXpElsewhere: boolean, ord
       if (feasible.length === available.length) break;
       available = feasible;
     }
-    if (!available.length) continue;
+    if (!available.length && !(mandatory && dungeon.allowClear && !waitForFight)) continue;
     const entrance = dungeon.entrance.zone && dungeon.entrance.x != null && dungeon.entrance.y != null
       ? { zone: dungeon.entrance.zone, x: dungeon.entrance.x, y: dungeon.entrance.y }
       : null;
@@ -6592,7 +6617,9 @@ function canPlanDungeonQuest(state: PlannerState, dungeon: Dungeon, quest: Quest
   const objectiveDungeon = state.index.dungeonAt({ area: quest.area, zone: quest.zone });
   // An entry can belong to two catalogs because its giver lives in a different
   // instance from the encounter. Dire Maul also has separately catalogued wings.
-  if (!state.ready.has(quest.id) && quest.objectives.length && objectiveDungeon && objectiveDungeon.name !== dungeon.name) return false;
+  if (!state.ready.has(quest.id) && quest.objectives.length && objectiveDungeon && objectiveDungeon.id !== dungeon.id &&
+      !(objectiveDungeon.wingIds?.includes(dungeon.id) && dungeon.quests.includes(quest.id)) &&
+      !dungeonContainsArea(dungeon, objectiveDungeon.id)) return false;
   const end = deliveryLocation(state, quest.end);
   if (!end || state.prefs.excludedZones.includes(end.zone) || !canReachDungeonContact(state, dungeon, end)) return false;
   if (state.ready.has(quest.id) && state.index.dungeonAt(end) && !isInsideDungeon(dungeon, end, quest.end)) return false;
@@ -6895,7 +6922,7 @@ function eligibleDungeonDeliveries(state: PlannerState, dungeon: Dungeon, quests
     const cost = slotsForPickup(state, quest);
     if (cost > slots || eligible.some(other => state.index.heldConflicts.get(quest.id)?.has(other.id))) continue;
     if (state.ready.has(quest.id) && !preview.ready.has(quest.id)) continue;
-    if (!reputationQuestAllowed(preview, quest) || !canWorkQuest(preview, quest, preview.level, "dungeon", dungeon)) continue;
+    if (!reputationQuestAllowed(preview, quest) || !canWorkQuest(preview, quest, preview.level, "dungeon", dungeon, false, true)) continue;
     if (conflictsWithLog(preview, quest)) continue;
     const purchase = quest.dungeonVendorKit && dungeonKitPurchase(preview, quest);
     if (purchase) {
@@ -6904,6 +6931,7 @@ function eligibleDungeonDeliveries(state: PlannerState, dungeon: Dungeon, quests
     }
     eligible.push(quest);
     slots -= cost;
+    if (remainingInOtherWings(state, dungeon, quest)) continue;
     completeQuestRewards(preview, quest);
     preview.done.add(quest.id);
   }
@@ -7048,7 +7076,8 @@ function estimateDungeonRoute(
   // The cheap entrance-and-givers estimate misses trips such as Alterac for
   // Vorrel's ring. Price mixed runs in the same order the player will follow.
   if (!dungeonRewardLevelsStable(state, quests, combatXp) || pickups.accepts.some(stop => stop.quest.sourceItem && !isBagPickup(stop.location)) ||
-      quests.some(quest => quest.start?.adjacentLoot || (quest.dungeonVendorKit && dungeonKitPurchase(state, quest))) ||
+      quests.some(quest => quest.wingEncounters || quest.start?.adjacentLoot || (quest.dungeonVendorKit && dungeonKitPurchase(state, quest))) ||
+      (!quests.length && dungeon.allowClear) ||
       runQuests.some(quest => quest.start?.afterDungeonEncounter || dungeonOutdoorWork(state, dungeon, quest).length)) {
     const trial = forkPlannerState(state);
     runDungeon(trial, dungeon, quests, false, pickups);
@@ -7234,6 +7263,11 @@ function flushPendingTurnIns(state: PlannerState, deficits?: ReadonlyMap<number,
   }
 }
 
+function remainingInOtherWings(state: PlannerState, dungeon: Dungeon, quest: Quest): boolean {
+  return !!quest.wingEncounters && !state.ready.has(quest.id) && state.index.objectivesFor(quest).some(o =>
+    !dungeonContainsArea(dungeon, o.instanceArea) && !state.questWings.get(quest.id)?.includes(o.instanceArea!));
+}
+
 function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exactStops: boolean,
   preparedPickups?: ReturnType<typeof dungeonPickups>,
   partial?: { quest: Quest; item: number; target: number; minimum: number; index: number; name?: string; instruction: string }): void {
@@ -7278,6 +7312,8 @@ function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exac
   const afterEncounter = insideAccepts.filter(stop => stop.quest.start?.afterDungeonEncounter);
   const activeRunQuests = runQuests.filter(quest => !quest.start?.afterDungeonEncounter ||
     (quest.objectives.length && state.inLog.has(quest.id)));
+  const partialQuests = new Set(activeRunQuests.filter(q => remainingInOtherWings(state, dungeon, q)));
+  const deliveries = quests.filter(q => !partialQuests.has(q));
   // A hunter arriving with the leaf can speak to Vartrus on the way out.
   // A separately requested Molten Core clear still appears as its own step.
   for (const quest of runQuests) {
@@ -7287,9 +7323,9 @@ function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exac
       !isInsideDungeon(dungeon, end, quest.end)) addTurnIn(state, quest);
   }
   const clear = partial || activeRunQuests.length || afterEncounter.length ||
-    (runQuests.length && state.prefs.mandatoryDungeons.includes(dungeon.id));
+    ((runQuests.length || (!quests.length && dungeon.allowClear)) && state.prefs.mandatoryDungeons.includes(dungeon.id));
 
-  const turnIns = dungeonTurnInStops(state, dungeon, quests);
+  const turnIns = dungeonTurnInStops(state, dungeon, deliveries);
   const insideTurnIns = turnIns.filter((item) => item.inside);
   for (const quest of runQuests) {
     const purchase = quest.dungeonVendorKit && dungeonKitPurchase(state, quest);
@@ -7356,17 +7392,22 @@ function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exac
   for (const stop of beforeEncounter) acceptInside(stop);
 
   const outdoorWork = new Map(runQuests.map(quest => [quest.id, dungeonOutdoorWork(state, dungeon, quest)]));
-  const questRewards = activeRunQuests.map(quest => ({
+  const rewardQuests = activeRunQuests.filter(q => !partialQuests.has(q));
+  const questRewards = rewardQuests.map(quest => ({
     id: quest.id, name: quest.name, xp: 0, money: quest.rewardMoney ?? 0,
   }));
   if (clear) {
     state.minutes += DUNGEON_VISIT_MINUTES + (activeRunQuests.length + afterEncounter.length) * 4;
-    const xp = dungeonCombatXp(state, activeRunQuests);
+    const xp = dungeonCombatXp(state, rewardQuests);
     const insideNames = beforeEncounter.map((stop) => stop.quest.name);
     const fragmentRefs = partial ? [{ questId: partial.quest.id, index: partial.index, name: partial.name }] : [];
     const objectiveRefs = [...fragmentRefs];
     const instructions = activeRunQuests.flatMap(quest => {
-      const work = questWork(state, quest, state.level, "dungeon", dungeon) ?? [];
+      const work = questWork(state, quest, state.level, "dungeon", dungeon, true) ?? [];
+      if (quest.wingEncounters) {
+        objectiveRefs.push(...work.map(o => ({ questId: quest.id, index: o.i, name: o.name ?? undefined })));
+        return work.map(o => `Defeat ${o.name} in ${dungeon.name}.`);
+      }
       const outside = outdoorWork.get(quest.id) ?? [];
       const deferred = new Set(outside.filter(o => !o.beforeDungeon).map(o => o.i));
       // Keep the original log lines, including ones the opening snapshot already credited.
@@ -7386,10 +7427,11 @@ function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exac
     let upper = state.level;
     while (minimum < upper) {
       const middle = Math.floor((minimum + upper) / 2);
-      if (runQuests.every(quest => canWorkQuest(state, quest, middle, "dungeon", dungeon))) upper = middle;
+      if (runQuests.every(quest => canWorkQuest(state, quest, middle, "dungeon", dungeon, false, true))) upper = middle;
       else minimum = middle + 1;
     }
     if (partial) instructions.push(partial.instruction);
+    const trackedQuest = partial?.quest ?? [...partialQuests][0];
     addStep(state, {
       kind: "dungeon",
       minCombatLevel: Math.max(minimum, partial?.minimum ?? 0),
@@ -7402,11 +7444,12 @@ function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exac
       xp: xp || undefined,
       questRewards,
       ...(objectiveRefs.length ? { objectiveRefs } : {}),
-      ...(partial ? { questId: partial.quest.id, questName: partial.quest.name } : {}),
+      ...(trackedQuest ? { questId: trackedQuest.id, questName: trackedQuest.name } : {}),
       ...(partial && !questRewards.length ? { shoppingItem: { id: partial.item, bagTarget: partial.target } } : {}),
     });
     addXp(state, xp, "dungeons");
     state.dungeonRuns += 1;
+    for (const q of partialQuests) state.questWings.set(q.id, [...(state.questWings.get(q.id) ?? []), dungeon.id]);
     if (partial) {
       if (questRewards.length) {
         addStep(state, { kind: "collect", objectiveRefs: fragmentRefs, questId: partial.quest.id, questName: partial.quest.name, dungeonId: dungeon.id,
@@ -7450,7 +7493,7 @@ function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exac
     ordered.forEach(deliver);
   }
   if (hasDungeonDeliveryConditions(state, quests)) {
-    deliverInOrder(quests);
+    deliverInOrder(deliveries);
   } else {
     deliverInOrder(insideTurnIns.map(stop => stop.quest));
     const outside = nearestStops(state, turnIns.filter(item => !item.inside), state.position);
@@ -7460,7 +7503,7 @@ function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exac
       ? [...shortestDungeonStops(state, outside.slice(0, -1), last.location), last] : outside;
     for (const stop of deliveries) deliver(stop.quest);
   }
-  state.dungeonRunsDone.add(dungeon.id);
+  if (clear || !dungeon.allowClear) state.dungeonRunsDone.add(dungeon.id);
 }
 
 function summarize(state: PlannerState): GuideSummary {

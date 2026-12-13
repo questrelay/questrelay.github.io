@@ -158,6 +158,258 @@ const guide = {
     xpBreakdown: { quests: 0, mobs: 0, dungeons: 0, exploration: 0 } },
 };
 
+test("Starting position changes the regenerated route, survives reopening and stays separate from the addon profile", async t => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  t.after(() => page.close());
+  const capture = { ...guide.character, race: 1, source: "addon", level: 4, zone: 1, zoneName: "Dun Morogh", x: 46, y: 53 };
+  await page.addInitScript(saved => {
+    if (localStorage.getItem("questrelay.v1.guides")) return;
+    localStorage.setItem("questrelay.v1.guides", JSON.stringify([saved]));
+    localStorage.setItem("questrelay.v1.profile", JSON.stringify(saved.character));
+  }, { ...guide, character: capture, summary: { ...guide.summary, startLevel: 4, targetLevel: 5 },
+    generationSettings: { workers: 1, budgetMs: 10000 } });
+  const url = server.resolvedUrls.local[0] + "#/regenerate/shared";
+  const button = name => page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog", { name: "Choose a starting position" });
+  const zone = dialog.getByLabel("Starting zone");
+  const x = dialog.getByLabel("X", { exact: true });
+  const y = dialog.getByLabel("Y", { exact: true });
+  const apply = button("Use this start");
+  const start = page.locator(".route-start-description");
+  await page.goto(url);
+  await button("Generate").click();
+  assert.match(await start.innerText(), /Dun Morogh \(46, 53\)/);
+  await button("Change start").click();
+  await zone.selectOption("12");
+  assert.ok(await apply.isDisabled(), "Changing maps clears the previous map's coordinates");
+  const map = dialog.getByRole("img", { name: "Map of Elwynn Forest" });
+  await map.evaluate(img => img.decode());
+  const bounds = await map.boundingBox();
+  await map.click({ position: { x: bounds.width * 0.25, y: bounds.height * 0.75 } });
+  assert.ok(Math.abs(Number(await x.inputValue()) - 25) < 0.5);
+  assert.ok(Math.abs(Number(await y.inputValue()) - 75) < 0.5);
+  await dialog.locator(".start-pin").waitFor();
+  await x.fill("101");
+  assert.ok(await apply.isDisabled());
+  await y.fill("");
+  await x.fill("43.5");
+  assert.ok(await apply.isDisabled());
+  await y.fill("65.5");
+  await apply.click();
+  await button("Change start").click();
+  await zone.selectOption("1519");
+  await dialog.getByLabel("Landmark").selectOption({ label: "Flight point · Stormwind" });
+  assert.equal(await x.inputValue(), "71.62");
+  assert.equal(await y.inputValue(), "72.25");
+  assert.ok(await apply.isEnabled());
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.match(await start.innerText(), /Elwynn Forest \(43.5, 65.5\)/);
+  await button("Regenerate guide").click();
+  await button("Apply & save").click({ timeout: 60000 });
+  await page.getByRole("heading", { name: guide.name, exact: true }).waitFor();
+  const [saved, profile] = await page.evaluate(() => [JSON.parse(localStorage.getItem("questrelay.v1.guides"))[0],
+    JSON.parse(localStorage.getItem("questrelay.v1.profile"))]);
+  const point = { zone: 12, x: 43.5, y: 65.5 };
+  assert.deepEqual(saved.startPosition, point);
+  const from = saved.steps.find(step => step.walkFrom)?.walkFrom;
+  assert.deepEqual([from?.zone, from?.x, from?.y], [12, 43.5, 65.5]);
+  for (const player of [profile, saved.character]) assert.deepEqual([player.zone, player.x, player.y], [1, 46, 53]);
+  await page.goto(url);
+  await page.reload();
+  await button("Generate").click();
+  assert.match(await start.innerText(), /Elwynn Forest \(43.5, 65.5\)/);
+  await button("Reset start").click();
+  assert.match(await start.innerText(), /Dun Morogh \(46, 53\)/);
+  await page.goto(server.resolvedUrls.local[0] + "#/new");
+  await button("Generate").click();
+  assert.match(await start.innerText(), /Dun Morogh \(46, 53\)/, "A new guide defaults to the character location");
+});
+
+test("Starting position can replace a flight destination on a new guide and reset restores the landing requirement", async t => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
+  t.after(() => page.close());
+  await page.addInitScript(character => {
+    localStorage.setItem("questrelay.v1.profile", JSON.stringify(character));
+  }, { ...guide.character, source: "addon", onTaxi: true, zone: 215 });
+  await page.goto(server.resolvedUrls.local[0] + "#/new");
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Generate").click();
+  assert.ok(await button("Generate guide").isDisabled());
+  await button("Change start").click();
+  await page.getByLabel("Starting zone").selectOption("215");
+  await page.getByLabel("Landmark").selectOption({ index: 1 });
+  await button("Use this start").click();
+  assert.ok(await button("Generate guide").isEnabled());
+  assert.equal(await page.getByText("Flight destination", { exact: true }).count(), 0);
+  await button("Reset start").click();
+  assert.ok(await button("Generate guide").isDisabled());
+  await page.getByText("Flight destination", { exact: true }).waitFor();
+});
+
+test("Zones share previews and guide choices between the list and the interactive map", async t => {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1027 } });
+  t.after(() => page.close());
+  await page.addInitScript(guide => {
+    localStorage.setItem("questrelay.v1.guides", JSON.stringify([guide]));
+  }, { ...guide, preferences: { ...guide.preferences, preferredZones: [33], excludedZones: [45] } });
+  await page.goto(server.resolvedUrls.local[0] + "#/regenerate/shared");
+  const tab = page.getByRole("tab", { name: /^Zones/ });
+  await tab.click();
+  const panel = page.locator("#prefs-panel-zones");
+  const list = panel.locator(".zone-grid");
+  const map = panel.getByRole("group", { name: "Zone map" });
+  const zone = (view, id) => view.locator(`[data-zone-id="${id}"]`);
+  const ids = view => view.locator("[data-zone-id]").evaluateAll(els => els.map(el => el.dataset.zoneId).sort());
+  await map.waitFor();
+  assert.deepEqual(await ids(map), await ids(list));
+  assert.ok((await map.boundingBox()).x > (await list.boundingBox()).x);
+  assert.match(await zone(map, 33).getAttribute("aria-label"), /Preferred/);
+  assert.match(await zone(map, 45).getAttribute("aria-label"), /Excluded/);
+  const clear = panel.getByRole("button", { name: "Clear zone choices" });
+  await clear.click();
+
+  await zone(list, 440).hover();
+  assert.ok(await zone(map, 440).evaluate(el => el.classList.contains("preview")));
+  await zone(list, 440).click();
+  await tab.hover();
+  assert.equal(await map.locator(".preview").count(), 0);
+  assert.match(await zone(map, 440).getAttribute("aria-label"), /Preferred/);
+  await zone(map, 440).hover();
+  assert.ok(await zone(list, 440).evaluate(el => el.classList.contains("preview")));
+  assert.match(await panel.locator(".zone-map-status").innerText(), /Tanaris/);
+  await zone(map, 440).click();
+  assert.match(await zone(list, 440).getAttribute("aria-label"), /Excluded/);
+  await zone(map, 440).press("Space");
+  assert.match(await zone(list, 440).getAttribute("aria-label"), /Neutral/);
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await zone(map, 440).evaluate(el => el === document.activeElement), false);
+  await page.keyboard.press("ArrowLeft");
+  assert.ok(await zone(map, 440).evaluate(el => el === document.activeElement));
+  await page.keyboard.press("Tab");
+  assert.ok(await map.evaluate(el => !el.contains(document.activeElement)), "Tab leaves the map in one step");
+
+  const input = panel.getByPlaceholder(/Find a zone/);
+  await input.fill("Ironforge");
+  await zone(map, 1537).click();
+  assert.match(await zone(list, 1537).getAttribute("aria-label"), /Preferred/);
+  await zone(map, 16593).click();
+  await zone(map, 16593).click();
+  await page.getByRole("tab", { name: /^Dungeons/ }).click();
+  await tab.click();
+  assert.equal(await input.inputValue(), "Ironforge");
+  await input.fill("");
+  assert.match(await zone(list, 16593).getAttribute("aria-label"), /Excluded/);
+  assert.match(await zone(map, 1537).getAttribute("aria-label"), /Preferred/);
+  assert.match(await page.locator(".wizard-aside").innerText(), /Ironforge/);
+  assert.match(await page.locator(".wizard-aside").innerText(), /Zephras Isle/);
+  await page.setViewportSize({ width: 390, height: 800 });
+  assert.ok((await map.boundingBox()).y > (await list.boundingBox()).y);
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await clear.click();
+  assert.equal(await panel.locator("[data-zone-id]:is(.preferred, .excluded)").count(), 0);
+});
+
+test("Zones stay under the pointer when the first choice adds a count on a compact desktop", async t => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 600 } });
+  t.after(() => page.close());
+  await page.goto(server.resolvedUrls.local[0] + "#/new");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("tab", { name: /^Zones/ }).click();
+  const panel = page.locator("#prefs-panel-zones");
+  const tanaris = panel.locator('.zone-atlas [data-zone-id="440"]');
+  await tanaris.hover();
+  const before = await tanaris.boundingBox();
+  await tanaris.click();
+  assert.deepEqual(await tanaris.boundingBox(), before);
+  await page.mouse.down();
+  await page.mouse.up();
+  assert.match(await tanaris.getAttribute("aria-label"), /Excluded/);
+  assert.ok(await panel.evaluate(el => el.scrollHeight <= el.clientHeight));
+});
+
+test("Dungeons preview the precise entrance while selection stays on the cards", async t => {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1027 } });
+  t.after(() => page.close());
+  await page.addInitScript(guide => {
+    localStorage.setItem("questrelay.v1.guides", JSON.stringify([guide]));
+  }, { ...guide, preferences: { ...guide.preferences, dungeons: [10027, 10022], mandatoryDungeons: [10022] } });
+  await page.goto(server.resolvedUrls.local[0] + "#/regenerate/shared");
+  const tab = page.getByRole("tab", { name: /^Dungeons/ });
+  await tab.click();
+  const panel = page.locator("#prefs-panel-dungeons");
+  const atlas = panel.getByRole("group", { name: "Dungeon locations" });
+  const card = id => panel.locator(`.dungeon-choice[data-dungeon-id="${id}"]`);
+  const pin = atlas.locator(".dungeon-location");
+  const status = atlas.getByRole("status");
+  const search = panel.getByPlaceholder(/Find a dungeon/);
+  await atlas.waitFor();
+  assert.ok((await atlas.boundingBox()).x > (await card(10027).boundingBox()).x);
+  assert.equal(await atlas.locator("button, [role=button], [tabindex]").count(), 0);
+  assert.equal(await atlas.locator(".dungeon-marker.mandatory").count(), 1);
+  const direMaul = atlas.locator('.dungeon-marker[data-dungeon-id="10022"]');
+  await direMaul.hover();
+  assert.ok(await card(10022).evaluate(el => el.classList.contains("preview")));
+  assert.equal(await panel.locator(".dungeon-choice.nearby").count(), 2);
+  assert.match(await status.innerText(), /Feralas · 62\.9, 24\.9/);
+  assert.match(await atlas.locator(".dungeon-inset img").getAttribute("src"), /1444\.webp$/);
+  await tab.hover();
+  assert.equal(await panel.locator(".dungeon-choice:is(.preview, .nearby)").count(), 0);
+  assert.equal(await atlas.locator(".dungeon-inset").count(), 0);
+
+  await search.fill("Dire Maul East");
+  await direMaul.hover();
+  assert.equal(await pin.getAttribute("data-dungeon-id"), "10027");
+  assert.ok(await card(10027).evaluate(el => el.classList.contains("preview")));
+  assert.equal(await search.inputValue(), "Dire Maul East");
+  await search.fill("Dire Maul");
+  assert.equal(await panel.locator(".dungeon-choice").count(), 3);
+  await card(10027).hover();
+  assert.match(await status.innerText(), /Feralas · 64\.9, 29\.4/);
+  const east = await pin.getAttribute("transform");
+  assert.equal(await atlas.locator('svg[aria-label="Kalimdor"] .dungeon-location').count(), 1);
+  assert.match(await atlas.locator(".dungeon-inset img").getAttribute("src"), /1444\.webp$/);
+  await card(10022).focus();
+  assert.notEqual(await pin.getAttribute("transform"), east);
+  assert.match(await status.innerText(), /Feralas · 62\.9, 24\.9/);
+  await page.keyboard.press("Space");
+  assert.equal(await atlas.locator(".dungeon-marker.mandatory").count(), 0);
+  assert.equal(await atlas.locator(".dungeon-marker.selected").count(), 1, "East remains likely when North is cleared");
+
+  await search.fill("Scarlet Monastery");
+  assert.equal(await panel.locator(".dungeon-choice").count(), 4);
+  const library = card(189303);
+  await library.hover();
+  assert.match(await status.innerText(), /Tirisfal Glades · 85\.4, 32\.5/);
+  assert.equal(await atlas.locator('svg[aria-label="Eastern Kingdoms"] .dungeon-location').count(), 1);
+  await library.click();
+  await library.click();
+  await tab.hover();
+  assert.equal(await pin.count(), 0);
+  assert.equal(await atlas.locator(".dungeon-inset").count(), 0);
+  const marker = atlas.locator(".dungeon-marker.mandatory");
+  const dot = await marker.boundingBox();
+  await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  assert.equal(await marker.getAttribute("data-dungeon-id"), "189303");
+  assert.equal(await pin.getAttribute("data-dungeon-id"), "189303");
+  assert.match(await atlas.locator(".dungeon-inset img").getAttribute("src"), /1420\.webp$/);
+  assert.ok(await library.evaluate(el => el.classList.contains("mandatory")));
+  await panel.locator(".dungeon-legend").getByRole("button", { name: "Clear", exact: true }).click();
+  assert.equal(await atlas.locator(".dungeon-marker:is(.mandatory, .selected)").count(), 0);
+
+  await search.fill("");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const zg = atlas.locator('.dungeon-marker[data-dungeon-id="1977"]');
+  const before = await zg.boundingBox();
+  await zg.hover();
+  assert.match(await status.innerText(), /Zul'Gurub/);
+  assert.ok(await card(1977).evaluate(el => {
+    const row = el.getBoundingClientRect(), list = el.parentElement.getBoundingClientRect();
+    return el.classList.contains("preview") && row.top >= list.top - 1 && row.bottom <= list.bottom + 1;
+  }));
+  assert.deepEqual(await zg.boundingBox(), before);
+});
+
 function professionControls(panel, name) {
   const button = label => panel.getByRole("button", { name: label, exact: true });
   return {

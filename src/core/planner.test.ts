@@ -3,7 +3,8 @@ import { deflateSync, strToU8 } from "fflate";
 import { betterRoute, createRoutePlanner, RouteSearch, planRoute, optimizeRoute, scoreRoute } from "./planner";
 import { optimizeRouteParallel } from "./parallel";
 import { editQuestBlock, prepareStructuralEdits } from "./routeEditing";
-import { decodeForPrint, decodeGuide, encodeForPrint, encodeGuide, encodeGuideText, guideFromFile, guideToFile, guideToLua, parseProfile, parseProfileExport } from "./addon";
+import { decodeForPrint, decodeGuide, encodeForPrint, encodeGuide, encodeGuideText, guideFromFile, guideToFile, guideToLua, parseProfile, parseProfileExport, readAddonRoute } from "./addon";
+import { comparisonInputDifferences } from "./guideComparison";
 import { applyProfile, createProgress, filterExclusiveGoals } from "./guide";
 import { located, mobXp, questXpFactor, defaultDungeons, factionAvailable, zoneDistance } from "./data";
 import { applyCommonQuestOverrides, QUEST_OVERRIDES } from "./foreverData";
@@ -1333,6 +1334,47 @@ const preferences: PlanPreferences = {
   reputationGoals: [],
   includeClassQuests: true,
 };
+
+describe("custom route starts", () => {
+  it("chooses the closer quest from the selected zone and preserves the snapshot through exports and replay", async () => {
+    const data = dataset();
+    data.quests = [12, 13].map(zone => {
+      const scout = npc(zone, zone, 50, 50, "Scout");
+      return quest({ id: zone, name: "Scout " + zone, level: 1, zone, xp: 200, start: scout, end: scout });
+    });
+    data.questById = new Map(data.quests.map(q => [q.id, q]));
+    data.children.clear();
+    data.terrain = { distance: (a, b) => a.zone === b.zone ? Math.abs(a.x - b.x) * 30 : 8000, path: () => undefined };
+    const snapshot = { ...character, source: "addon" as const, zone: 12, zoneName: "Elwynn Forest", x: 48, y: 50 };
+    const request = { character: snapshot, preferences: { ...preferences, targetLevel: 2 } };
+    const normal = await planRoute(data, request);
+    const startPosition = { zone: 13, x: 52, y: 50 };
+    const custom = await planRoute(data, { ...request, startPosition });
+    expect(normal.steps.find(s => s.kind === "accept")).toMatchObject({ questId: 12, walkFrom: { zone: 12, x: 48, y: 50 } });
+    expect(normal.startPosition).toBeUndefined();
+    expect(custom.steps.find(s => s.kind === "accept")).toMatchObject({ questId: 13, walkFrom: startPosition });
+    expect(custom.summary.estimatedMinutes).toBeCloseTo(normal.summary.estimatedMinutes);
+    expect(comparisonInputDifferences(normal, custom)).toEqual(["Route starting positions differ."]);
+    expect(snapshot).toMatchObject({ zone: 12, x: 48, y: 50 });
+    for (const saved of [custom, guideFromFile(guideToFile(custom)), readAddonRoute(encodeGuide(custom)).guide]) {
+      expect(saved.character).toEqual(snapshot);
+      expect(saved.startPosition).toEqual(startPosition);
+      const result = await prepareStructuralEdits(data, saved, createProgress(saved));
+      expect(result.blocks.map(block => block.questId)).toContain(13);
+    }
+  });
+
+  it("rejects invalid starting positions in requests and malformed coordinates in saved guides", async () => {
+    const data = dataset();
+    const guide = await planRoute(data, { character, preferences });
+    for (const point of [{ zone: 12, x: -0.1, y: 10 }, { zone: 12, x: 10, y: 101 },
+      { zone: 12, x: NaN, y: 10 }, { zone: 12.5, x: 10, y: 10 }]) {
+      expect(() => createRoutePlanner(data, { character, preferences, startPosition: point })).toThrow(/starting zone/);
+      expect(() => guideFromFile(guideToFile({ ...guide, startPosition: point }))).toThrow();
+    }
+    expect(() => createRoutePlanner(data, { character, preferences, startPosition: { zone: 99, x: 10, y: 10 } })).toThrow(/starting zone/);
+  });
+});
 
 describe("strict quest edits", () => {
   it("rejects a quicker route that loses an expiring selected reputation reward", async () => {

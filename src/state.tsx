@@ -48,7 +48,7 @@ interface AppContextValue {
   dataProgress: number;
   dataError: string | null;
   settings: AppSettings;
-  setSettings: (next: AppSettings) => void;
+  setSettings: (next: AppSettings) => Promise<boolean>;
   guides: Guide[];
   restoreBackup: (backup: Backup) => Promise<boolean>;
   activeId: string | null;
@@ -211,19 +211,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Restore replaces the whole snapshot, including settings and character data.
   // Queue these writes under the same lock, and discard an edit from before a restore.
   const saveField = useCallback((write: () => void, recover: () => void, label: string) => {
-    void withLibraryLock(() => {
-      if (loadLibraryEpoch() === libraryEpoch) write();
-      else recover();
+    return withLibraryLock(() => {
+      if (loadLibraryEpoch() !== libraryEpoch) {
+        recover();
+        return false;
+      }
+      write();
+      return true;
     }).catch(() => {
       recover();
       notify(`Could not save ${label}. Local storage may be full or unavailable.`, "error");
+      return false;
     });
   }, [libraryEpoch, notify]);
 
   const setSettings = useCallback((next: AppSettings) => {
     const changes = Object.fromEntries(Object.entries(next).filter(([key, value]) => settings[key as keyof AppSettings] !== value));
     setSettingsState(next);
-    saveField(() => {
+    return saveField(() => {
       const merged = { ...loadSettings(defaultSettings()), ...changes };
       saveSettings(merged);
       setSettingsState(displayed => displayed === next ? merged : displayed);

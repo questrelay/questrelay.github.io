@@ -5,6 +5,18 @@ released under the MIT license (see `LICENSE`).
 
 ## Quest data and maps
 
+The Forever dungeon catalog uses Blizzard’s published instance list and client
+build 1.60.1.71346. Quest objectives and rewards for the five added party
+dungeons are adapted from data recorded by Efficient Games under CC BY 4.0.
+Quest contacts are checked against recorded interactions and dungeon guides.
+The entrances are cross-checked against Forever Dungeon Routes.
+[Blizzard’s dungeon overview](https://news.blizzard.com/en-us/article/24301455/explore-the-new-dungeons-of-world-of-warcraft-forever) ·
+[Efficient Games](https://efficient.games) ·
+[Recorded quests](https://github.com/JIVESCORP/eg-link-output-wowf/blob/d74e924305bd6b602a99ee6973e0d3b0c6b6ea89/data/wowf/1.60.1.71346/quests.enUS.json) ·
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ·
+[Alcaz Prison quest contacts](https://www.icy-veins.com/wow-forever/alcaz-prison-quests) ·
+[Forever Dungeon Routes entrances](https://github.com/Checkov23/ForeverDungeonRoutes/blob/main/ForeverDungeonRoutes/Data/Entrances.lua)
+
 Efficient Games recorded native flight-master offers on Forever 1.60.1.71139
 under CC BY 4.0. `python scripts/recorded-taxi-itineraries.py` extracts the
 station sequence for each recorded multi-stop ticket. For example, Thorium Point
