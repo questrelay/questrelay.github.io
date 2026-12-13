@@ -1,6 +1,6 @@
 -- Quest Relay guide data placeholder.
 -- The desktop app writes this file with your guides.
-QuestRelayDataVersion = "0.0.5"
+QuestRelayDataVersion = "0.0.6"
 QuestRelayActive = nil
 QuestRelayGuideOrder = {}
 QuestRelayGuides = {}
