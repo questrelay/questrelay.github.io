@@ -550,6 +550,11 @@ local function dialogQuestID()
   if type(id) == "number" and id > 0 then return id end
 end
 
+local function dialogueNPC()
+  local guid = readDialogueValue(UnitGUID, "npc")
+  return type(guid) == "string" and tonumber(guid:match("^Creature%-[^-]+%-[^-]+%-[^-]+%-[^-]+%-(%d+)%-")) or nil
+end
+
 local function offerClosures(questId)
   local closures = QuestRelayQuestClosures and QuestRelayQuestClosures[questId]
   if QuestRelayHordeQuestClosures and QuestRelayHordeQuestClosures[questId]
@@ -640,8 +645,7 @@ local function explainEarlyOffer(self, questId)
   local hasIntro
   for _, rule in pairs(closures) do if rule == "breadcrumb" then hasIntro = true break end end
   if not hasIntro then return end
-  local guid = readDialogueValue(UnitGUID, "npc")
-  local npc = type(guid) == "string" and tonumber(guid:match("^Creature%-[^-]+%-[^-]+%-[^-]+%-[^-]+%-(%d+)%-"))
+  local npc = dialogueNPC()
   if not npc then return end
   local state = self:State()
   if not state or state.browsing or (state.breadcrumbNotices and state.breadcrumbNotices[questId]) then return end
@@ -684,6 +688,130 @@ local function classicOfferID(slot) return select(5, GetAvailableQuestInfo(slot)
 local function gossipRowCount(rows)
   local count = type(rows) == "table" and readDialogueValue(arrayLength, rows)
   return positiveInteger(count) and count or 0
+end
+
+-- Reusable tools appear as bag targets even on guides that predate this
+-- handler. The quest on that step is the eventual exchange, not an offer.
+local toolDialogue = {
+  [11511] = { providers = { [9528]=true, [9529]=true }, "I need a Cenarion beacon." },
+  [12384] = { providers = { [10307]=true }, "I lost the Cache of Mau'ari. What can I do?" },
+  [13370] = { providers = { [11056]=true, [11057]=true }, "I need a vitreous focuser." },
+  [12846] = { providers = { [10856]=true, [10857]=true, [11536]=true }, "I need another Argent Dawn Commission." },
+}
+
+-- Only follow the documented path to the requested objective. A new
+-- GOSSIP_SHOW supplies each page, including the option's live index.
+local bear = { "What do you represent, spirit?", "I seek to understand the importance of strength of the body.",
+  "I seek to understand the importance of strength of the heart.",
+  "I have heard your words, Great Bear Spirit, and I understand. I now seek your blessings to fully learn the way of the Claw." }
+local scout = { "I'm here to retrieve your report." }
+local report = { "I need a report for Executor Zygand." }
+local lunaclaw = { "You have fought well, spirit. I ask you to grant me the strength of your body and the stength of your heart.",
+  "You have fought well, spirit. I ask you to grant me the strength of your body and the strength of your heart." }
+local objectiveDialogue = {
+  collect = {
+    [592] = { [2530]={} }, -- Stun Yenniku with the Soul Gem, then interact manually.
+    [8534] = { [15610]=scout }, [8738] = { [15609]=scout }, [8739] = { [15611]=scout },
+    [94897] = { [259013]={ "Retrieve the heirloom." } },
+    [99141] = { [1496]=report, [251001]=report, [10666]=report },
+  },
+  talk = {
+    [1950] = { [6626]={ "Please tell me the Phrase.." } },
+    [2954] = { [7918]={ "What function do you serve?", "What are the Plates of Uldum?", "Where are the Plates of Uldum?",
+      'Excuse me? We\'ve been "rescheduled for visitation"? What does that mean?!',
+      "So... what's inside Uldum?", "I will return when I have the Plates of Uldum." } },
+    [3377] = { [8436]={ "I wish to hear your tale.", "Please continue, Zamael.", "Let me think about it, Zamael." } },
+    [4022] = { [9459]={ "I present you with proof of my deeds, Cyrus." } },
+    [4866] = { [9563]={ "Milk me, John.", "Do it... Do it now." } },
+    [5929] = { [11956]=bear }, [5930] = { [11956]=bear },
+    [8304] = {
+      [15170]={ "Hello, Rutgar. The Commander has sent me here to gather some information about his missing wife.",
+        "That sounds dangerous.", "What happened to her after that?", "Natalia?", "What demands?",
+        "Lost it? What do you mean?", "Possessed by what?", "I'll be back once I straighten this mess out." },
+      [15171]={ "Hello, Frankal. I've heard that you might have some information as to the whereabouts of Mistress Natalia Mar'alith.",
+        "That's what I like to hear.", "That's odd.", "You couldn't handle a lone night elf priestess?",
+        "I've been meaning to ask you about that monkey.", "Then what?",
+        "What a story! So she went into Hive'Regal and that was the last you saw of her?", "Thanks for the information, Frankal." },
+    },
+    [9165] = { [16254]={ "Yes, sir! Thank you, sir!" } },
+  },
+  use = {
+    [2078]={ [6669]={ "Turn the key to start the machine." } },
+    [4921]={ [10668]={ "I inspect the body further." } },
+    [6001]={ [12144]=lunaclaw }, [6002]={ [12144]=lunaclaw },
+  },
+}
+
+-- Return true to reserve this conversation even when it has to stay manual.
+-- Don't let an unavailable option fall through to another quest or reward.
+local function guideConversation(self)
+  local step = self:CurrentStep()
+  local kind = step and objectiveDialogue[step.kind]
+  if not kind or not positiveInteger(step.quest) then return end
+  local item = step.kind == "collect" and step.shoppingItem
+  local tool = item and toolDialogue[item.id]
+  local objective = kind[step.quest]
+  local contact = positiveInteger(step.npc) and step.npc
+  if not tool and not objective and not (contact and step.kind == "talk") then return end
+  local npc = dialogueNPC()
+  if not npc then return true end
+  if contact and contact ~= npc then return end
+  if tool then
+    if not tool.providers[npc] then return end
+    if self:BagItemCount(item.id) ~= 0 then return true end
+    return true, tool, npc
+  end
+  if not contact and not (objective and objective[npc]) then return end
+  return true, objective and objective[npc], npc
+end
+
+local function optionText(text)
+  return text:lower():gsub("’", "'"):gsub("%s+", " "):gsub("^ ", ""):gsub("[ .?!]+$", "")
+end
+
+local lastDialogue, lastSpeaker
+local function chooseDialogue(choices, npc)
+  local selectOption, key, selectedText
+  local function matches(text)
+    if type(text) ~= "string" then return false end
+    local label = optionText(text)
+    for _, choice in ipairs(choices) do
+      if optionText(choice) == label then selectedText = label; return true end
+    end
+    return false
+  end
+  if C_GossipInfo and C_GossipInfo.GetOptions then
+    local rows = readDialogueValue(C_GossipInfo.GetOptions)
+    for index = 1, gossipRowCount(rows) do
+      local row = readDialogueValue(rawget, rows, index)
+      if type(row) == "table" and matches(readDialogueValue(rawget, row, "name")) then
+        if selectOption then return end
+        local status = readDialogueValue(rawget, row, "status")
+        local available = Enum and Enum.GossipOptionStatus and Enum.GossipOptionStatus.Available
+        if status ~= nil and available ~= nil and status ~= available then return end
+        local order = readDialogueValue(rawget, row, "orderIndex")
+        local id = readDialogueValue(rawget, row, "gossipOptionID")
+        if C_GossipInfo.SelectOptionByIndex and (order == 0 or positiveInteger(order)) then
+          selectOption, key = C_GossipInfo.SelectOptionByIndex, order
+        elseif C_GossipInfo.SelectOption and positiveInteger(id) then
+          selectOption, key = C_GossipInfo.SelectOption, id
+        else return end
+      end
+    end
+  elseif GetGossipOptions and SelectGossipOption then
+    local rows = readDialogueValue(function() return { GetGossipOptions() } end)
+    for i = 1, gossipRowCount(rows), 2 do
+      if publicValue(rows[i+1]) == "gossip" and matches(publicValue(rows[i])) then
+        if selectOption then return end
+        selectOption, key = SelectGossipOption, (i+1)/2
+      end
+    end
+  end
+  -- A refresh can arrive before the server delivers an item or quest credit.
+  if selectOption and (lastDialogue ~= selectedText or lastSpeaker ~= npc) then
+    lastDialogue, lastSpeaker = selectedText, npc
+    pcall(selectOption, key)
+  end
 end
 
 local function availableOffers(self)
@@ -751,8 +879,15 @@ local function selectReadyReward(self)
   if fallback then fallback(fallbackKey); return true end
 end
 
-function QuestRelay:AutoQuestGossip()
+function QuestRelay:AutoQuestGossip(event)
   if IsShiftKeyDown and IsShiftKeyDown() then return end
+  local reserved, choices, npc = guideConversation(self)
+  if reserved then
+    if choices and event ~= "QUEST_GREETING" and QuestRelayDB.settings.autoAccept == true and not self:IsBrowsing() then
+      chooseDialogue(choices, npc)
+    end
+    return
+  end
   local offers = availableOffers(self)
   local autoTurnIn = QuestRelayDB.settings.autoTurnIn == true
   if autoTurnIn and selectReadyReward(self) then return end
@@ -774,6 +909,7 @@ end
 
 function QuestRelay:AutoQuestDetail()
   if IsShiftKeyDown and IsShiftKeyDown() then return end
+  if guideConversation(self) then return end
   local questId = dialogQuestID()
   if not questId then return end
   explainEarlyOffer(self, questId)
@@ -1330,7 +1466,7 @@ local function automateDialogue(event)
   local method = dialogueActions[event]
   local ok, narrates = pcall(spokenReads, event)
   if not (ok and narrates and C_Timer and C_Timer.After) then
-    QuestRelay[method](QuestRelay)
+    QuestRelay[method](QuestRelay, event)
     return
   end
   local textAPI = dialogueText[event]
@@ -1344,7 +1480,7 @@ local function automateDialogue(event)
   local function act()
     if not currentPage() then return end
     pendingDialogue = nil
-    QuestRelay[method](QuestRelay)
+    QuestRelay[method](QuestRelay, event)
   end
   -- Spoken defers reading NPC menus by 0.1 seconds; selecting an entry closes
   -- the menu and cancels that read. Populated quest pages are captured at once.
@@ -1558,6 +1694,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
       end
     end
   elseif event == "GOSSIP_CLOSED" then
+    lastDialogue, lastSpeaker = nil, nil
     if pendingDialogue and not dialogueText[pendingDialogue.event] then pendingDialogue = nil end
   elseif event == "QUEST_FINISHED" then
     pendingDialogue = nil

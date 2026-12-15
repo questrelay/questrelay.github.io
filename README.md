@@ -332,6 +332,13 @@ quests, when no reward is usable, and when a quest offers a mount, companion
 pet, bag, recipe, trinket, tabard, shirt, or a rare or epic item. `/qr auto`
 switches accepting, turning in and reward choices on or off together.
 
+**Accept guide quests and select matching dialogue** also handles supported
+NPC conversations. For example, after *Cleansing Felwood* the guide asks
+for a Cenarion Beacon before opening a Salve quest. It checks your bags
+before requesting a replacement and waits for the item to arrive. If the
+wording is unfamiliar or more than one option matches, choose the line
+yourself. Dialogue matching currently uses English menu text.
+
 Hold **Shift** while you talk to a quest giver or flight master to handle that
 conversation yourself, even with automation on.
 
@@ -414,9 +421,17 @@ The planner is deliberately transparent and small:
    to the surrounding zone so the route does not alternate between Stormwind
    and Elwynn every second quest.
 5. Compare promising quest batches using their shared objectives and actual travel.
-   A batch can include up to ten overlapping outdoor quests. The planner only
-   picks up outdoor quests for later fights if it can leave ten quest-log slots
-   free for current work. When a guide already includes two independent offers
+   Under **Quest pickups** on **Character** or **Your journey → Content**, you
+   can adjust two limits for each guide. Both default to 10.
+   - **Outdoor quest batch size** (1–40) limits how many quests with overlapping
+     objectives the planner groups into one trip. Larger batches can save travel.
+     Smaller batches leave more space in your log and fewer quests to track.
+   - **Advance pickup reserve** (0–40) keeps slots free when you accept a quest
+     for a fight at a higher level. With 10 reserved, advance pickups stop at
+     30 of 40 occupied slots. Set 0 to allow the last slot or 40 to turn off
+     advance pickups. Current quests can still use the reserved slots.
+
+   When a guide already includes two independent offers
    from the same NPC, it can pick up the second before a local errand if there
    is room. Timed quests and prerequisite hand-ins keep their pickup windows.
    The search tries fresh routes and alternatives that reuse the beginning of its

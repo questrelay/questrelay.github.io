@@ -6,8 +6,9 @@ import { carriedQuestId, missingTurnInMaterials, openingBagItems, questLogReady,
 import type { PlannerQuestIndex } from "./plannerIndex";
 import type { CharacterProfile, Dataset, GuideStep, Quest } from "./types";
 import { APPRENTICE_RIDING, openingSpells, ridingReward } from "./riding";
+import { QUEST_LOG_CAPACITY } from "./questPickupSettings";
 
-export const QUEST_LOG_CAPACITY = 40;
+export { QUEST_LOG_CAPACITY };
 export class InvalidRouteError extends Error {}
 
 /** Recheck the final marker against each row, including the loot source shared by item objectives. */

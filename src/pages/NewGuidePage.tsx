@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { guideForProfile, sameCharacter, useApp } from "../state";
 import { CharacterEditor } from "../components/CharacterEditor";
+import { QuestPickupSettings, advancePickupHint } from "../components/QuestPickupSettings";
+import { questPickupSettings } from "../core/questPickupSettings";
 import { PreferencesEditor } from "../components/PreferencesEditor";
 import { GenerationView } from "../components/GenerationView";
 import { StartPositionField } from "../components/StartPositionField";
@@ -172,6 +174,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
   const preferredZones = preferences.preferredZones.map((id) => dataset.zoneById.get(id)?.name).filter(Boolean);
   const excludedZones = preferences.excludedZones.map((id) => dataset.zoneById.get(id)?.name).filter(Boolean);
   const mandatoryDungeonCount = (preferences.mandatoryDungeons ?? []).length;
+  const { questBatchSize, advancePickupReserve } = questPickupSettings(preferences);
   const syncAgeMinutes = profile?.source === "addon" && profile.updatedAt
     ? Math.max(0, (Date.now() - Date.parse(profile.updatedAt)) / 60_000)
     : null;
@@ -270,7 +273,9 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
             <SectionTitle title="Who is leveling?" hint={!validCharacter && source?.generationOptionsUnavailable
               ? "Choose the race and class for this route. The addon export did not identify a playable combination."
               : "Pick a fresh character or start from the one you already play."} />
-            <CharacterEditor character={character} onChange={setCharacter} targetLevel={targetLevel} onTargetChange={setTargetLevel} />
+            <CharacterEditor character={character} onChange={setCharacter} targetLevel={targetLevel} onTargetChange={setTargetLevel}>
+              <QuestPickupSettings value={choices} onChange={setPreferences} />
+            </CharacterEditor>
             <div className="wizard-footer">
               <span className="muted small">Your race and class decide which quests are available.</span>
               <Button variant="primary" disabled={!validCharacter} onClick={() => setStep("journey")}>Continue <ArrowRight size={16} /></Button>
@@ -421,6 +426,11 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
                     <span>Starting bind · the route can rebind when it saves time</span>
                   </div>
                 )}
+                <div className="review-card">
+                  <span className="eyebrow">Quest pickups</span>
+                  <strong>{questBatchSize === 1 ? "One quest per batch" : `Up to ${questBatchSize} quests per batch`}</strong>
+                  <span>{advancePickupHint(advancePickupReserve)}</span>
+                </div>
                 <div className="review-card">
                   <span className="eyebrow">Reputation goals</span>
                   <strong>{preferences.reputationGoals.length ? `${preferences.reputationGoals.length} selected` : "None"}</strong>

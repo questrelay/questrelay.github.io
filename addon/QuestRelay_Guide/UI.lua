@@ -1213,7 +1213,7 @@ function QuestRelay:CreateSettingsWindow()
 
   local automation = self.SettingsPages.automation
   checkbox(automation, 0, "Take the guide's flight automatically", "autoFly")
-  checkbox(automation, -30, "Accept the guide's quests automatically", "autoAccept")
+  checkbox(automation, -30, "Accept guide quests and select matching dialogue", "autoAccept")
   checkbox(automation, -60, "Turn in completed quests automatically", "autoTurnIn")
   checkbox(automation, -90, "Choose quest rewards automatically", "autoReward", nil, 24)
   checkbox(automation, -120, "Prefer gear upgrades over vendor value", "autoUpgrade", nil, 24)

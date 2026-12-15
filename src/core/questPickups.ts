@@ -3,7 +3,7 @@ import { sameMapPosition } from "./mapWalks";
 import type { PlannerQuestIndex } from "./plannerIndex";
 import { carriedQuestId } from "./questInventory";
 import { prerequisiteTurnInsMet } from "./questOfferRelations";
-import { QUEST_LOG_CAPACITY } from "./routeValidation";
+import { QUEST_LOG_CAPACITY } from "./questPickupSettings";
 import type { CharacterProfile, Dataset, GuideStep, Quest } from "./types";
 
 function independentOffer(quest: Quest, zone: number, index: PlannerQuestIndex, deliveries: ReadonlySet<number>): boolean {
@@ -18,7 +18,7 @@ function independentOffer(quest: Quest, zone: number, index: PlannerQuestIndex, 
 
 /** Collect already-planned offers before leaving an NPC for an outdoor errand.
  * The return visit and every objective stay at their original locations. */
-export function advanceLocalPickups(world: Dataset, character: CharacterProfile, index: PlannerQuestIndex, steps: GuideStep[]): GuideStep[] {
+export function advanceLocalPickups(world: Dataset, character: CharacterProfile, index: PlannerQuestIndex, steps: GuideStep[], batchSize: number): GuideStep[] {
   const log = character.questLog ?? [];
   const held = new Set(log.filter(entry => !entry.failed).map(entry => carriedQuestId(world, entry, character)).filter(id => id != null));
   const reserved = log.length - held.size;
@@ -67,9 +67,12 @@ export function advanceLocalPickups(world: Dataset, character: CharacterProfile,
     if (steps[at]?.kind !== "turnin" || !sameContact(steps[at])) continue;
     while (steps[at]?.kind === "turnin" && sameContact(steps[at])) at++;
 
+    // A second visit to the same giver must not enlarge an already full batch.
+    let remaining = batchSize;
+    for (let j = output.length - 1; j >= 0 && output[j].kind === "accept"; j--) remaining--;
     // Stop at the first pickup that must keep its place. Earlier pickups then
     // cannot take the last slot from a planned pickup on the return visit.
-    for (; at < steps.length && held.size + reserved < QUEST_LOG_CAPACITY; at++) {
+    for (; remaining > 0 && at < steps.length && held.size + reserved < QUEST_LOG_CAPACITY; at++, remaining--) {
       const pickup = steps[at];
       const q = pickup.questId != null ? world.questById.get(pickup.questId) : undefined;
       if (pickup.kind !== "accept" || !sameContact(pickup) || !q || q.start?.id !== step.npcId ||

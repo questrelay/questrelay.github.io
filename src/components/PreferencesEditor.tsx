@@ -1,4 +1,6 @@
 import { TrainingPreferences } from "./TrainingPreferences";
+import { QuestPickupSettings } from "./QuestPickupSettings";
+import { DEFAULT_QUEST_PICKUPS } from "../core/questPickupSettings";
 import { ZonePreferences } from "./ZonePreferences";
 import { lazy, Suspense, useMemo, useState } from "react";
 import type { CharacterProfile, PlanPreferences, Standing } from "../core/types";
@@ -127,6 +129,7 @@ export function PreferencesEditor({ value, onChange, character }: { value: PlanP
               hint="With a group, fight outdoor elites at their level. Solo routes wait until you are three levels above them."
             />
           </div>
+          <QuestPickupSettings value={value} onChange={onChange} />
         </div>
       )}
 
@@ -223,7 +226,7 @@ export function PreferencesEditor({ value, onChange, character }: { value: PlanP
       )}
 
       <div className="preference-footer">
-        <Button variant="ghost" size="sm" onClick={() => onChange({ ...value, preferredZones: [], excludedZones: [], dungeons: [], mandatoryDungeons: [], reputationGoals: [], professions: [], routineClassTraining: false, professionTargets: [] })}>
+        <Button variant="ghost" size="sm" onClick={() => onChange({ ...value, ...DEFAULT_QUEST_PICKUPS, preferredZones: [], excludedZones: [], dungeons: [], mandatoryDungeons: [], reputationGoals: [], professions: [], routineClassTraining: false, professionTargets: [] })}>
           Reset choices
         </Button>
         <span className="muted small">You can change these at any time and generate a new version.</span>

@@ -87,7 +87,8 @@ import { isStartPosition, sameMapPosition } from "./mapWalks";
 import { sourcesBeforeAuction, supportedAuctionPoints } from "./auctionStandings";
 import { combineAuctionTrips, isAuctionPurchase } from "./shoppingTrips";
 import { ownedFarmTool } from "./questFarmTools";
-import { InvalidRouteError, QUEST_LOG_CAPACITY, validateRoute } from "./routeValidation";
+import { InvalidRouteError, validateRoute } from "./routeValidation";
+import { QUEST_LOG_CAPACITY, questPickupSettings } from "./questPickupSettings";
 import { canAcquireItem, canBuyQuestItem, vendorPurchaseCopper, vendorPurchaseStanding, vendorPurchaseUnits, canDoUnmappedInstanceObjective, canFightNpc, canLootNpc, canPickChestLock, canPickPocket, combatNpcLevel, dungeonContainsArea, eligibleItemLocations, hasLootEvidence, isKillObjective, minimumFightLevel, objectiveFightLevel, questStarterObjective, type CombatMode } from "./combat";
 import { prerequisiteOrders } from "./reputationPrerequisites";
 import { advanceLocalPickups } from "./questPickups";
@@ -161,8 +162,8 @@ interface PlannerState {
   bagItems: Map<number, number>;
   wornExchangeItems: ReadonlySet<number>;
   unidentifiedLogEntries: number;
-  /** Also reserve one batch of log slots when taking quests for later levels. */
   questBatchSize: number;
+  advancePickupReserve: number;
   /** Quests in the log whose objectives are all done: only the turn-in is left. */
   ready: Set<number>;
   /** Quests completed but not turned in yet; the route can turn them in later. */
@@ -811,10 +812,12 @@ async function generateRoute(dataset: Dataset, index: PlannerQuestIndex, flights
       ready.add(id);
     }
   }
+  const pickups = questPickupSettings(request.preferences, options.replay);
+  if (!options.replay) request = { ...request, preferences: { ...request.preferences, ...pickups } };
   let state: PlannerState = {
     evaluatedAt: now,
     lockQuestOrder: options.replay?.lockQuestOrder,
-    questBatchSize: options.replay && options.replay.questBatchSize !== MAX_BATCH_QUESTS ? 5 : MAX_BATCH_QUESTS,
+    ...pickups,
     dataset,
     index,
     flights,
@@ -1077,7 +1080,9 @@ function finishGuide(state: PlannerState, options: PlanOptions): Guide {
   if (failure) throw new InvalidRouteError(`Quest Relay rejected an invalid route. ${failure}`);
   const earlyQuestPickups = !options.replay || options.replay.earlyQuestPickups === true;
   if (earlyQuestPickups) {
-    const steps = advanceLocalPickups(dataset, state.character, state.index, state.steps);
+    // Replaying older guides must retain their original same-giver pickup order.
+    const localLimit = options.replay && options.replay.preferences.questBatchSize == null ? QUEST_LOG_CAPACITY : state.questBatchSize;
+    const steps = advanceLocalPickups(dataset, state.character, state.index, state.steps, localLimit);
     if (steps !== state.steps && !validateRoute(dataset, state.character, state.index, steps, state.importedDeadlines, state.evaluatedAt)) {
       state.steps = steps;
     }
@@ -5289,10 +5294,10 @@ function buildCandidates(state: PlannerState): Candidate[] {
   const breadcrumbFor = state.index.breadcrumbs;
 
   // Pick up unfinished work only when already passing its giver and a later level
-  // on this route can make it safe. Leave room for a full questing batch.
+  // on this route can make it safe. Keep the selected reserve for current work.
   const position = state.position;
   if (position.zone != null && position.x != null && position.y != null &&
-    freeQuestSlots(state) > state.questBatchSize) {
+    freeQuestSlots(state) > state.advancePickupReserve) {
     const here = { zone: position.zone, x: position.x, y: position.y };
     for (const quest of state.index.pickupsInZone(position.zone)) {
       if (quest.instantTurnIn || state.inLog.has(quest.id) || state.done.has(quest.id) || state.index.dungeonFor(quest) ||
@@ -5625,7 +5630,6 @@ function withinBatchRadius(dataset: Dataset, from: Location, to: Location): bool
   if (zoneDistance(dataset, to.zone, from, to) > BATCH_RADIUS) return false;
   return (dataset.terrain?.distance(from, to) ?? 0) <= BATCH_RADIUS;
 }
-const MAX_BATCH_QUESTS = 10;
 /** A completed quest is mostly a free turn-in; a small base keeps it on the route. */
 const READY_TURNIN_BASE = 300;
 const PENDING_TURNIN_BASE = 120;
@@ -5731,7 +5735,7 @@ function canBatchQuest(state: PlannerState, quest: Quest): boolean {
 
 /** The other available quests that can be done in the same trip as the seed. */
 function findQuestBatch(state: PlannerState, seed: Quest): Quest[] {
-  if (state.ready.has(seed.id) || !canBatchQuest(state, seed)) return [seed];
+  if (state.questBatchSize === 1 || state.ready.has(seed.id) || !canBatchQuest(state, seed)) return [seed];
   if (!state.inLog.has(seed.id) && !plannedQuestStart(state, seed)) return [seed];
   const region = regionOf(seed.zone);
   if (region == null) return [seed];

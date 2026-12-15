@@ -808,6 +808,10 @@ export interface CharacterProfile {
 }
 
 export interface PlanPreferences {
+  /** Maximum number of outdoor quests grouped by overlapping objectives. */
+  questBatchSize?: number;
+  /** Free quest-log slots to leave after accepting work for a later level. */
+  advancePickupReserve?: number;
   routineClassTraining?: boolean;
   professionTargets?: { id: number; target: number }[];
   targetLevel: number;

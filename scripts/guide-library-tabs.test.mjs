@@ -158,6 +158,50 @@ const guide = {
     xpBreakdown: { quests: 0, mobs: 0, dungeons: 0, exploration: 0 } },
 };
 
+test("Quest pickups can be set independently on the first screen of new and regenerated guides", async t => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  t.after(() => page.close());
+  await page.addInitScript(saved => localStorage.setItem("questrelay.v1.guides", JSON.stringify([saved])),
+    { ...guide, preferences: { ...guide.preferences, questBatchSize: 7, advancePickupReserve: 0 } });
+  const url = server.resolvedUrls.local[0];
+  const batch = page.getByRole("combobox", { name: "Outdoor quest batch size" });
+  const reserve = page.getByRole("combobox", { name: "Advance pickup reserve" });
+  const description = () => reserve.evaluate(select => document.getElementById(select.getAttribute("aria-describedby")).innerText);
+  const values = async () => [await batch.inputValue({ timeout: 10000 }), await reserve.inputValue()];
+  await page.goto(url + "#/new");
+  assert.deepEqual(await values(), ["10", "10"]);
+  assert.match(await description(), /30 of 40/);
+  await page.setViewportSize({ width: 1024, height: 760 });
+  await page.evaluate(() => document.fonts.ready);
+  const [left, right] = await Promise.all([batch.boundingBox(), reserve.boundingBox()]);
+  if (right.x > left.x + left.width) assert.ok(Math.abs(left.y - right.y) < 2, "Side-by-side pickup selectors stay aligned");
+  await page.setViewportSize({ width: 320, height: 760 });
+  assert.ok(await page.locator(".quest-pickups").evaluate(section => section.scrollWidth <= section.clientWidth));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await batch.selectOption("3");
+  await reserve.selectOption("14");
+  assert.match(await description(), /26 of 40/);
+  await page.getByRole("button", { name: "Your journey" }).click();
+  assert.deepEqual(await values(), ["3", "14"]);
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  const review = page.locator(".review-card").filter({ hasText: "Quest pickups" });
+  assert.match(await review.innerText(), /3 quests per batch/);
+  assert.match(await review.innerText(), /26 of 40/);
+  await page.getByRole("button", { name: "Your journey" }).click();
+  await reserve.selectOption("40");
+  assert.match(await description(), /disabled/i);
+  await page.getByRole("button", { name: "Character", exact: true }).click();
+  assert.deepEqual(await values(), ["3", "40"]);
+  await page.getByRole("button", { name: "Reset pickups" }).click();
+  assert.deepEqual(await values(), ["10", "10"]);
+  await page.goto(url + "#/regenerate/shared");
+  await page.reload();
+  assert.deepEqual(await values(), ["7", "0"]);
+  assert.match(await description(), /last free slot/i);
+  await page.getByRole("button", { name: "Reset choices" }).click();
+  assert.deepEqual(await values(), ["10", "10"]);
+});
+
 test("Starting position changes the regenerated route, survives reopening and stays separate from the addon profile", async t => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   t.after(() => page.close());

@@ -1,6 +1,7 @@
 import { verifiedPassengerSnapshot } from "./passengerObservations";
 import { CLASS_TRAVEL_SPELLS, sanitizeClassTravel } from "./classTravel";
 import { savedBundleItems } from "./questBundleItems";
+import { DEFAULT_QUEST_PICKUPS } from "./questPickupSettings";
 import { verifiedTaxiMenu } from "./taxiMenu";
 import type {
   AppSettings,
@@ -141,6 +142,7 @@ export function defaultSettings(): AppSettings {
 export function defaultPreferences(targetLevel = 60): PlanPreferences {
   return {
     targetLevel,
+    ...DEFAULT_QUEST_PICKUPS,
     professions: [],
     preferredZones: [],
     excludedZones: [],

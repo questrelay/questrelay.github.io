@@ -60,6 +60,44 @@ do
   controls.done:RunScript("OnClick")
   assert(QuestRelay:CurrentStep() == collect and QuestRelay:IsDone(fly.id) and not QuestRelay:IsBrowsing(),
     "Mark done records the chosen step and resumes tracking the next unfinished one")
+  local savedPlates, savedTarget, savedName = C_NamePlate, TargetFrame, UnitName
+  local savedIndex = C_QuestLog.GetLogIndexForQuestID
+  local giver = { id="giver", kind="accept", quest=2, questName="New task", title="Accept New task", npcName="Giver" }
+  local receiver = { id="receiver", kind="turnin", quest=1, questName=collect.questName, title="Turn in the fangs", npcName="Receiver" }
+  guide.steps = { giver, receiver }
+  QuestRelayDB.progress = { test = { done = {} } }
+  local plates = { nameplate1=CreateFrame("Frame"), nameplate2=CreateFrame("Frame") }
+  C_NamePlate = { GetNamePlateForUnit=function(unit) return plates[unit] end }
+  TargetFrame = CreateFrame("Frame")
+  function UnitName(unit)
+    if unit == "nameplate1" or unit == "target" then return "Giver" end
+    if unit == "nameplate2" then return "Receiver" end
+  end
+  C_QuestLog.GetLogIndexForQuestID = function(id) if id == 1 then return 1 end end
+  local function marked(frame) return frame.questRelayMarker and frame.questRelayMarker.diamond:IsVisible() or false end
+  local function checkMarkers(giving, receiving)
+    assert(marked(plates.nameplate1) == giving and marked(TargetFrame) == giving and marked(plates.nameplate2) == receiving,
+      "only the currently displayed step should mark its NPC and target")
+  end
+  QuestRelay:RefreshAll()
+  checkMarkers(true, false)
+  controls.next:RunScript("OnClick"); checkMarkers(false, true)
+  controls.prev:RunScript("OnClick"); checkMarkers(true, false)
+  controls.done:RunScript("OnClick"); checkMarkers(false, true)
+  controls.prev:RunScript("OnClick"); checkMarkers(true, false)
+  assert(QuestRelay:IsDone(giver.id), "returning to a marker must leave manual completion intact")
+  controls.next:RunScript("OnClick"); checkMarkers(false, true)
+  controls.done:RunScript("OnClick"); checkMarkers(false, false)
+  controls.prev:RunScript("OnClick")
+  assert(QuestRelay:CurrentStep() == receiver and QuestRelay:IsBrowsing(), "Previous can review the final step from Guide complete")
+  checkMarkers(false, true)
+  controls.next:RunScript("OnClick"); checkMarkers(false, false)
+  assert(not QuestRelay:CurrentStep() and QuestRelay:Progress() == 2, "Next returns to Guide complete without changing progress")
+  C_QuestLog.GetLogIndexForQuestID = function(id) if id == 2 then return 1 end end
+  controls.prev:RunScript("OnClick"); checkMarkers(false, false)
+  controls.prev:RunScript("OnClick"); checkMarkers(false, false)
+  C_NamePlate, TargetFrame, UnitName = savedPlates, savedTarget, savedName
+  C_QuestLog.GetLogIndexForQuestID = savedIndex
   guide.steps, QuestRelayDB.progress, DEFAULT_CHAT_FRAME = nil, progress, chat
 end
 function QuestRelay:CurrentStep() return step end

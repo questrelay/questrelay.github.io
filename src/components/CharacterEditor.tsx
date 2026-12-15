@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { CharacterProfile } from "../core/types";
 import { classInfo, raceClassAllowed, raceInfo } from "../core/data";
 import { isDesktop } from "../core/desktop";
@@ -17,7 +17,9 @@ export function CharacterEditor({
   showTarget = true,
   compact = false,
   onGuideOpened,
+  children,
 }: {
+  children?: ReactNode;
   character: CharacterProfile;
   onChange: (character: CharacterProfile) => void;
   targetLevel: number;
@@ -134,6 +136,7 @@ export function CharacterEditor({
         <span className="muted small">Ground travel: {groundTravelPace(dataset, character)}</span>
         {character.hearth && <span className="muted small">Hearth: {character.hearth}</span>}
       </div>
+      {children}
     </div>
   );
 }

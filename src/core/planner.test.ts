@@ -1586,16 +1586,20 @@ describe("objective combat readiness", () => {
     expect(guide.summary.xpBreakdown.mobs).toBe(0);
   });
 
-  it.each([[29, true], [30, false]] as const)(
-    "reserves ten slots for current quests when %i slots are occupied", async (occupied, takeEarly) => {
+  it.each([
+    [undefined, 29, true], [undefined, 30, false],
+    [3, 36, true], [3, 37, false], [0, 38, true], [40, 0, false],
+  ] as const)(
+    "applies an advance pickup reserve of %s with %i slots occupied", async (advancePickupReserve, occupied, takeEarly) => {
       const { data, hunt, training } = huntFixture(8000);
       const questLog = Array.from({ length: occupied }, (_, i) => ({ title: `Occupied ${i}` }));
-      const guide = await planRoute(data, {
-        character: { ...start, questLog }, preferences: { ...preferences, targetLevel: 58 },
-      });
+      const request = { character: { ...start, questLog },
+        preferences: { ...preferences, targetLevel: 58, questBatchSize: 2, advancePickupReserve } };
+      const guide = await planRoute(data, request);
       const dispatch = guide.steps.findIndex(s => s.kind === "accept" && s.questId === training.id);
       expect(dispatch).toBeGreaterThanOrEqual(0);
       expect(guide.steps.slice(0, dispatch).some(s => s.kind === "accept" && s.questId === hunt.id)).toBe(takeEarly);
+      expect((await planRoute(data, request, { replay: guide.replayRecipe })).steps).toEqual(guide.steps);
     });
 
   it("finishes a deliberately deferred pickup that becomes safe at the target without a reputation goal", async () => {
@@ -2905,6 +2909,19 @@ describe("anytime optimizer", () => {
 });
 
 describe("quest log", () => {
+  it("keeps pickup limits across file and addon exports and rejects out-of-range settings", async () => {
+    const limits = { questBatchSize: 4, advancePickupReserve: 0 };
+    const guide = await planRoute(dataset(), { character, preferences: { ...preferences, ...limits, targetLevel: 2 } });
+    for (const saved of [guideFromFile(guideToFile(guide)), readAddonRoute(encodeGuide(guide)).guide]) {
+      expect(saved.preferences).toMatchObject(limits);
+    }
+    for (const invalid of [{ questBatchSize: 0 }, { questBatchSize: 2.5 }, { advancePickupReserve: -1 }, { advancePickupReserve: 41 }]) {
+      const bad = { ...guide, preferences: { ...guide.preferences, ...invalid } };
+      expect(() => guideFromFile(guideToFile(bad))).toThrow();
+      expect(() => readAddonRoute(encodeGuide(bad))).toThrow();
+    }
+  });
+
   it("takes an independent quest before leaving a shared giver for a different camp", async () => {
     const data = dataset();
     const giver = npc(11548, 12, 50, 50, "Loh'atu");
@@ -2946,25 +2963,27 @@ describe("quest log", () => {
     ]);
   });
 
-  it("picks up ten of eleven overlapping quests before leaving for the shared camp", async () => {
+  it.each([undefined, 1, 3, 11, 40])("limits overlapping outdoor quests to the selected batch size of %s", async questBatchSize => {
     const data = dataset();
     const hunt = data.quests[0];
     data.quests = Array.from({ length: 11 }, (_, i) => ({ ...hunt, id: 600 + i, name: `Wolf hunt ${i}` }));
     data.questById = new Map(data.quests.map(q => [q.id, q]));
     data.children.clear();
     data.meta.xpTable = Array(61).fill(3000);
-    const request = { character, preferences: { ...preferences, targetLevel: 2 } };
+    const request = { character, preferences: { ...preferences, targetLevel: 2, questBatchSize, advancePickupReserve: 40 } };
     const guide = await planRoute(data, request);
     const firstTrip = (route: Guide) => route.steps.slice(0, route.steps.findIndex(s => s.kind === "kill"))
       .filter(s => s.kind === "accept").map(s => s.questId);
     const pickups = firstTrip(guide);
-    expect(pickups).toHaveLength(10);
+    expect(pickups).toHaveLength(Math.min(questBatchSize ?? 10, 11));
     const work = decodeGuide(encodeGuide(guide)).steps.find(s => s.kind === "kill");
-    expect(work?.objectiveRefs?.map(ref => ref.questId)).toEqual(pickups);
+    if (pickups.length > 1) expect(work?.objectiveRefs?.map(ref => ref.questId)).toEqual(pickups);
+    expect(guide.replayRecipe?.questBatchSize).toBe(questBatchSize ?? 10);
     expect((await planRoute(data, request, { replay: guide.replayRecipe })).steps).toEqual(guide.steps);
 
+    if (questBatchSize !== undefined) return;
     // Previously saved guides must still reproduce their five-quest trip when edited.
-    const legacy = { ...guide.replayRecipe!, questBatchSize: undefined,
+    const legacy = { ...guide.replayRecipe!, preferences, questBatchSize: undefined,
       actions: [{ ...guide.replayRecipe!.actions[0], last: 11, questIds: [600, 601, 602, 603, 604] }] };
     expect(firstTrip(await planRoute(data, request, { replay: legacy }))).toHaveLength(5);
   });

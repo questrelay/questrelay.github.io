@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.95"
+QuestRelay.VERSION = "0.0.96"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -898,14 +898,17 @@ function QuestRelay:Next()
     -- Walk through completed steps while browsing, but resume normal progress as soon
     -- as the next step is still unfinished.
     self:SetCurrent(nextStep.id, self:IsDone(nextStep.id))
+  elseif index == #steps and self:IsBrowsing() and not self:FirstUndone() then
+    -- Leave review mode so CurrentStep returns to the completion screen.
+    self:SetCurrent(current.id, false)
   end
 end
 
 function QuestRelay:Prev()
   local steps = self:Steps()
   local current = self:CurrentStep()
-  if not current then return end
-  local index = self:StepIndex(current.id)
+  -- Guide complete sits one position after the final step.
+  local index = current and self:StepIndex(current.id) or (#steps + 1)
   if index and index > 1 then
     self:SetCurrent(steps[index - 1].id, true)
   end
