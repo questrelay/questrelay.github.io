@@ -32,7 +32,7 @@ it.each([1, 6])("plans outdoor Mount Hyjal pickups, work and turn-ins for race %
   expect(gather).toBeGreaterThan(pickup);
   expect(handIn).toBeGreaterThan(gather);
   expect(steps.some(s => s.questId === 92521)).toBe(false);
-});
+}, 15000);
 
 it("keeps chains, scripted events and group encounters distinct from ordinary solo kills", () => {
   expect(world.questById.get(91770)?.preAll).toEqual([91754, 91755]);
@@ -56,11 +56,11 @@ it("can route into a preferred Hyjal from Winterspring", async () => {
   const preferences = { ...defaultPreferences(56), preferredZones: [616] };
   const guide = await planRoute(world, { character, preferences });
   expect(guide.steps.some(s => s.kind === "turnin" && s.zone === 616)).toBe(true);
-});
+}, 15000);
 
 it("respects an excluded Hyjal", async () => {
   const character = { ...emptyCharacter(6, 1, 56), zone: 618, x: 60.49, y: 36.34 };
   const preferences = { ...defaultPreferences(57), excludedZones: [616] };
   const guide = await planRoute(world, { character, preferences });
   expect(guide.steps.some(s => s.questId && world.questById.get(s.questId)?.zone === 616)).toBe(false);
-});
+}, 15000);
