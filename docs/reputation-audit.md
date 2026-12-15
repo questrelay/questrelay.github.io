@@ -1,21 +1,23 @@
 # Reputation evidence by faction
 
-Reviewed December 15, 2026, using [public Forever recordings through December 14](https://github.com/JIVESCORP/eg-link-output-wowf/tree/cc1a3c7a35079b9d1b5e4fdbbd742d7fbaad036a/data/wowf), the [client reward table](https://wago.tools/db2/QuestFactionReward?build=1.60.1.71139), [Blizzard's hotfixes](https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-december-8-2026) and the [farming references](reputation-methods.md). The [53-faction table](reputation-audit.csv) counts the evidence available for each faction in Quest Relay. Support varies by activity and rank.
+Reviewed December 15, 2026, using [public Forever recordings through December 14](https://github.com/JIVESCORP/eg-link-output-wowf/tree/cc1a3c7a35079b9d1b5e4fdbbd742d7fbaad036a/data/wowf), the [client reward table](https://wago.tools/db2/QuestFactionReward?build=1.60.1.71139), [Blizzard's hotfixes](https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-december-8-2026) and the [farming references](reputation-methods.md). The [55-faction table](reputation-audit.csv) counts the evidence available for each faction in Quest Relay. Support varies by activity and rank.
 
 ## What the records establish
 
 | Question | Result | Limit |
 | --- | --- | --- |
-| Does a quest have a recorded definition? | 2,549 of 2,925 quests that pay reputation or require a standing | A quest definition can omit conditions the server checks when you speak to an NPC. |
-| Does the minimum level match? | 2,548 of those 2,549 | The Expert Frost Protection Potion writ retains Blizzard's level 20 requirement. Its recorded quest minimum is 1. |
+| Does a quest have a recorded definition? | 2,576 of 2,952 quests that pay reputation or require a standing | A quest definition can omit conditions the server checks when you speak to an NPC. |
+| Does the minimum level match? | 2,575 of those 2,576 | The Expert Frost Protection Potion writ retains Blizzard's level 20 requirement. Its recorded quest minimum is 1. |
 | Do the item quantities match? | 75 of 84 material exchanges have recorded definitions. All 75 match exactly. | The other nine have published material lists below. These counts include one-time writs and exclude kill-only circuits. |
-| Do explicit standing objectives match? | All 84 available definitions match out of 174 quests with minimum standing objectives | Pickup conditions and maximum ranks are separate checks. |
-| Is there a recorded gain? | 1,292 of 2,902 paying quests have a matching gain for at least one selected faction. This covers 31 factions. | A match cannot establish every rank, bonus, alternative faction or repeat limit. |
-| Can we tell what standing the player had when handing in a gated quest? | For 10 of 403 quests with a standing condition, a usable event changed that same bar. All observed starting values satisfied the modeled conditions. | Even a valid hand-in above a threshold cannot prove the exact point at which the quest first appeared. |
+| Do explicit standing objectives match? | All 86 available definitions match out of 176 quests with minimum standing objectives | Pickup conditions and maximum ranks are separate checks. |
+| Is there a recorded gain? | 1,301 of 2,929 paying quests have a matching gain for at least one selected faction. This covers 33 factions. | A match cannot establish every rank, bonus, alternative faction or repeat limit. |
+| Can we tell what standing the player had when handing in a gated quest? | For 10 of 412 quests with a standing condition, a usable event changed that same bar. All observed starting values satisfied the modeled conditions. | Even a valid hand-in above a threshold cannot prove the exact point at which the quest first appeared. |
 
-The [quest requirements table](reputation-requirements.csv) lists each modeled minimum, the first excluded standing, prerequisite quest IDs and available evidence. Two quests each have conditions on two factions, giving 405 rows for 403 quests. Caer Darrow is a hidden condition outside the selectable goals. A blank packet or observation field means that evidence is unavailable. Prior points are cumulative from Neutral. A listed objective can be a condition for completion even if the quest is offered earlier.
+The [quest requirements table](reputation-requirements.csv) lists each modeled minimum, the first excluded standing, prerequisite quest IDs and available evidence. Two quests each have conditions on two factions, giving 414 rows for 412 quests. Caer Darrow is a hidden condition outside the selectable goals. A blank packet or observation field means that evidence is unavailable. Prior points are cumulative from Neutral. A listed objective can be a condition for completion even if the quest is offered earlier.
 
 For Timbermaw Hold, the recorded direct rewards agree for all 18 paying quests. Eight also have a matching player event. None of its nine quests with a standing requirement had a usable event that establishes the starting reputation on the gated bar. The [Timbermaw route](reputation-methods.md#timbermaw-hold) therefore also relies on published unlocks and synced quest history.
+
+The [Mount Hyjal supplement](mount-hyjal.md) adds 18 Barkskin Burrow and five Guardians of Hyjal quest rewards. All 23 match recorded client definitions. Six and three respectively also match observed gains. The two Barkskin standing objectives have recorded thresholds. The Unfriendly cutoff for approaching villagers is a planning precaution based on the opening sequence. The recordings do not confirm every NPC’s first offer.
 
 ## Changes to generated guides
 

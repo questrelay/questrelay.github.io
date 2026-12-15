@@ -46,6 +46,7 @@ import reviewed_contact_approaches
 import passenger_transit
 import reviewed_instance_doors
 import forever_dungeons
+import forever_hyjal
 import forever_reputation_quests
 import reviewed_regional_contacts
 import forever_regional_windows
@@ -804,7 +805,11 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "maps").mkdir(parents=True, exist_ok=True)
 
-    con = open_db(db_path)
+    source = open_db(db_path)
+    try:
+        con, hyjal = forever_hyjal.include(source)
+    finally:
+        source.close()
     subprocess.run(["node", str(HERE / "terrain.mjs"), str(db_path), str(out / "terrain.bin")], check=True)
     maps = load_maps(con, maps_dir)
     map_by_area = {m["area"]: m for m in maps if m["area"] and m["kind"] == 3}
@@ -1972,6 +1977,8 @@ def main() -> None:
         forever_quest_xp.apply(q, r["xp_observed"], questxp, recorded_xp)
         forever_quest_money.apply(q, recorded_money)
         forever_reputation_quests.apply(q)
+        if qid in hyjal:
+            forever_hyjal.apply(q, hyjal[qid])
         for variant in reviewed_pickpockets.quest_variants(q, quest_ids):
             forever_contact_handins.apply(variant, contact_handins)
             if variant.get("instantTurnIn") and (r["special_flags"] or 0) & 1:
@@ -1994,7 +2001,11 @@ def main() -> None:
     for zid in sorted(used_zones):
         raw = zones_raw[zid]
         levels = sorted(zone_levels.get(zid, []))
-        if levels:
+        if zid == 616:
+            # The zone starts at 55 even though the first quest is below the 8th percentile.
+            # https://raiddex.com/en/wow-forever/guides/mount-hyjal-guide
+            lo, hi = 55, 60
+        elif levels:
             lo = levels[max(0, int(len(levels) * 0.08))]
             hi = levels[min(len(levels) - 1, int(len(levels) * 0.92))]
         elif zid == 41:

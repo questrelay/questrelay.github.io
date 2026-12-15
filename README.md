@@ -470,6 +470,7 @@ The committed data in `public/data/forever/` is extracted from Factoruide's
 Forever database. The terrain and quest-loot camp build requires Node.js 22.15
 or newer and the project dependencies installed with `npm ci`.
 Rebuilding the dungeon floor textures requires Python with Pillow 11.2.1 or newer.
+Use the [pinned database and Mount Hyjal supplement](docs/mount-hyjal.md) to reproduce the bundled catalog.
 
 ```sh
 # default source: ../factoruide/data (or set FG_DATA_DIR)
