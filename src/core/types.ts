@@ -1010,6 +1010,8 @@ export interface RouteReplayRecipe {
   compareZoneVisits?: boolean;
   /** Reproduce earlier guides with their original pickup order when absent. */
   earlyQuestPickups?: true;
+  /** Older guides used five quests per outdoor batch and reserved five log slots. */
+  questBatchSize?: number;
   reputationSeed?: number;
   preserveDeficits?: [number, number][];
   lockQuestOrder?: true;

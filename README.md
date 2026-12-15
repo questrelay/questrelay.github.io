@@ -414,9 +414,9 @@ The planner is deliberately transparent and small:
    to the surrounding zone so the route does not alternate between Stormwind
    and Elwynn every second quest.
 5. Compare promising quest batches using their shared objectives and actual travel.
-   A batch can include up to five overlapping outdoor quests. An advance pickup
-   for a fight you can only do at a later level normally leaves five quest-log
-   slots for current work. When a guide already includes two independent offers
+   A batch can include up to ten overlapping outdoor quests. The planner only
+   picks up outdoor quests for later fights if it can leave ten quest-log slots
+   free for current work. When a guide already includes two independent offers
    from the same NPC, it can pick up the second before a local errand if there
    is room. Timed quests and prerequisite hand-ins keep their pickup windows.
    The search tries fresh routes and alternatives that reuse the beginning of its

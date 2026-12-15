@@ -161,6 +161,8 @@ interface PlannerState {
   bagItems: Map<number, number>;
   wornExchangeItems: ReadonlySet<number>;
   unidentifiedLogEntries: number;
+  /** Also reserve one batch of log slots when taking quests for later levels. */
+  questBatchSize: number;
   /** Quests in the log whose objectives are all done: only the turn-in is left. */
   ready: Set<number>;
   /** Quests completed but not turned in yet; the route can turn them in later. */
@@ -812,6 +814,7 @@ async function generateRoute(dataset: Dataset, index: PlannerQuestIndex, flights
   let state: PlannerState = {
     evaluatedAt: now,
     lockQuestOrder: options.replay?.lockQuestOrder,
+    questBatchSize: options.replay && options.replay.questBatchSize !== MAX_BATCH_QUESTS ? 5 : MAX_BATCH_QUESTS,
     dataset,
     index,
     flights,
@@ -1092,6 +1095,7 @@ function finishGuide(state: PlannerState, options: PlanOptions): Guide {
       terrain: Boolean(dataset.terrain), evaluatedAt: state.evaluatedAt, preferences: request.preferences,
       ...(state.compareZoneVisits && {compareZoneVisits: true}),
       ...(earlyQuestPickups && { earlyQuestPickups: true }),
+      questBatchSize: state.questBatchSize,
       startingFlightPoint: request.startingFlightPoint, exactDungeonStops, reputationSeed: options.reputationSeed,
       preserveDeficits: options.preserveDeficits && [...options.preserveDeficits], actions: actions.reverse(), lockQuestOrder: state.lockQuestOrder };
   }
@@ -5288,7 +5292,7 @@ function buildCandidates(state: PlannerState): Candidate[] {
   // on this route can make it safe. Leave room for a full questing batch.
   const position = state.position;
   if (position.zone != null && position.x != null && position.y != null &&
-    freeQuestSlots(state) > MAX_BATCH_QUESTS) {
+    freeQuestSlots(state) > state.questBatchSize) {
     const here = { zone: position.zone, x: position.x, y: position.y };
     for (const quest of state.index.pickupsInZone(position.zone)) {
       if (quest.instantTurnIn || state.inLog.has(quest.id) || state.done.has(quest.id) || state.index.dungeonFor(quest) ||
@@ -5621,7 +5625,7 @@ function withinBatchRadius(dataset: Dataset, from: Location, to: Location): bool
   if (zoneDistance(dataset, to.zone, from, to) > BATCH_RADIUS) return false;
   return (dataset.terrain?.distance(from, to) ?? 0) <= BATCH_RADIUS;
 }
-const MAX_BATCH_QUESTS = 5;
+const MAX_BATCH_QUESTS = 10;
 /** A completed quest is mostly a free turn-in; a small base keeps it on the route. */
 const READY_TURNIN_BASE = 300;
 const PENDING_TURNIN_BASE = 120;
@@ -5747,10 +5751,10 @@ function findQuestBatch(state: PlannerState, seed: Quest): Quest[] {
   let reserved = state.character.bagFreeSlots != null ? reserveBagPickups(state, state.bagItems, seed) : undefined;
   let freeSlots = freeQuestSlots(state) - slotsForPickup(state, seed);
   let changed = true;
-  while (changed && batch.length < MAX_BATCH_QUESTS) {
+  while (changed && batch.length < state.questBatchSize) {
     changed = false;
     for (const candidate of candidates) {
-      if (batch.length >= MAX_BATCH_QUESTS) break;
+      if (batch.length >= state.questBatchSize) break;
       if (batch.some((quest) => quest.id === candidate.id)) continue;
       if (batch.some(quest => state.index.heldConflicts.get(candidate.id)?.has(quest.id))) continue;
       const slots = slotsForPickup(state, candidate);
