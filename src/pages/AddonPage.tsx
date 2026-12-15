@@ -154,6 +154,7 @@ export function AddonPage() {
                 <code>/qr next</code><span>Go to the next step</span>
                 <code>/qr done</code><span>Mark the current step done</span>
                 <code>/qr profile</code><span>Open your profile for copying into the app</span>
+                <code>/qr version</code><span>Show your addon version and any newer one detected</span>
               </div>
             </>
           ) : (

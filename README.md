@@ -233,6 +233,17 @@ For later updates, replace just `QuestRelay_Guide` to keep your exported guide
 data in `QuestRelay_Data`. The desktop app's **Install / update addon** button
 preserves that data for you.
 
+Starting with addon 0.0.94, Quest Relay prints a private chat notice once per
+newer release it sees. It compares addon versions with other Quest Relay users
+in your guild, party, raid or instance group. The hidden addon messages contain
+only the installed version number. A guide written or copied from a newer
+planner can also trigger a notice when you play solo.
+
+Type `/qr version` to see your installed version and any newer version detected.
+The addon cannot poll CurseForge, so a quiet check doesn't guarantee you're
+up to date. Use `/qr version off` to stop the messages and notices for your
+account, or `/qr version on` to resume them.
+
 The tracker keeps **Previous**, **Next**, and **Mark done** beneath the current
 step. Open **Tools** for Rejoin, Dungeons, Profile, Import, and Settings.
 Use the header to switch between compact and full views. Open **Details**
@@ -374,6 +385,7 @@ Regenerate your guide to use the latest flight observations and bag contents.
 | `/qr import` | Paste a guide string |
 | `/qr export` | Copy the active route and progress for **My guides → Import from addon** |
 | `/qr profile` | Copy your compressed character profile for the planner. The string starts with `QRPZ1:`. |
+| `/qr version` | Show the installed addon version and any newer one seen. Add `on` or `off` to control update checks. |
 | `/qr export chat` / `/qr profile chat` | Print the same text to chat instead |
 
 The export windows open with the text already selected. Click **Select all** if
@@ -534,8 +546,9 @@ The **Release addon on CurseForge** workflow packages `QuestRelay_Guide` and its
 licenses for WoW Forever. Players keep the separate `QuestRelay_Data` folder
 that holds desktop-written guides.
 
-1. Set the new addon version in `addon/QuestRelay_Guide/QuestRelay_Guide.toc`
-   and `GUIDE_ADDON_VERSION` in `src/core/addon.ts`. Run `npm run addon:zip`
+1. Set the new addon version in `addon/QuestRelay_Guide/QuestRelay_Guide.toc`,
+   `QuestRelay.VERSION` in `addon/QuestRelay_Guide/Core.lua`, and
+   `GUIDE_ADDON_VERSION` in `src/core/addon.ts`. Run `npm run addon:zip`
    and commit the updated files.
 2. Tag the release commit with `addon-v` followed by the exact addon version.
    For example, `git tag -a addon-v0.0.81 -m "Describe the changes for players"`

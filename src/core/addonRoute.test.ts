@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { deflateSync, strToU8 } from "fflate";
-import { decodeGuide, encodeForPrint, encodeGuide, encodeGuideText, guideToLua, isAddonGuideString, readAddonRoute } from "./addon";
+import { decodeGuide, encodeForPrint, encodeGuide, encodeGuideText, GUIDE_ADDON_VERSION, guideToLua, isAddonGuideString, readAddonRoute } from "./addon";
 import { defaultPreferences, emptyCharacter, olderThanGuideProgress } from "./guide";
 import type { Guide } from "./types";
 
@@ -20,6 +20,14 @@ function route(): Guide {
     { id: "s2", kind: "turnin", title: "Turn in the quest", zone: 267, zoneName: "Hillsbrad", level: 42, questId: 123, xp: 21 }],
   };
 }
+
+it("tells solo players which guide addon ships with the planner in both exports", () => {
+  const guide = route();
+  expect(guideToLua([guide], guide.id)).toContain('QuestRelayGuideAddonVersion = "' + GUIDE_ADDON_VERSION + '"');
+  const fields = encodeGuideText(guide).split("\n")[0].split("~");
+  expect(fields.slice(5, 9)).toEqual(["", "", "", ""]);
+  expect(fields[9]).toBe(GUIDE_ADDON_VERSION);
+});
 
 it("writes the character ID alongside a desktop guide even when Forever supplies no realm", () => {
   const guide = route();
@@ -80,9 +88,17 @@ it("keeps refreshed playable notes and service metadata when the addon retains a
   expect(imported.summary).toEqual(original.summary);
 });
 
-function withProgress(raw: string, progress: unknown) {
+// The addon writes the snapshot and live progress in fixed fields, even
+// when the header carries optional notes or a bundled addon version.
+function withHeaderField(raw: string, index: number, value: unknown) {
   const [header, ...rows] = raw.split("\n");
-  return [header + (header.split("~").length === 5 ? "~~" : "~") + JSON.stringify(progress), ...rows].join("\n");
+  const fields = header.split("~");
+  fields[index] = JSON.stringify(value).replace(/~/g, "\\u007e");
+  return [fields.join("~"), ...rows].join("\n");
+}
+
+function withProgress(raw: string, progress: unknown) {
+  return withHeaderField(raw, 6, progress);
 }
 
 it("preserves full planner fields over both routes into WoW and maps live progress to a separate imported guide", () => {
@@ -102,7 +118,8 @@ it("preserves full planner fields over both routes into WoW and maps live progre
 });
 
 it("recovers earlier guides with available steps, character identity and progress while remembering missing choices", () => {
-  const raw = encodeGuideText(route());
+  const [header, ...rows] = encodeGuideText(route()).split("\n");
+  const raw = [header.split("~").slice(0, 5).join("~"), ...rows].join("\n");
   const imported = readAddonRoute(withProgress(raw,{completed:["s1"], currentStepId:"s2",identity:{name:"Rider",realm:"Lights Forge",race:6,class:1,level:44,xp:129}}));
   expect(imported.guide.steps).toEqual(decodeGuide(raw).steps);
   expect(imported.guide.character).toMatchObject({name:"Rider",realm:"Lights Forge",race:6,class:1,level:41});
@@ -200,8 +217,7 @@ it("rejects malformed route fields before a pasted guide can enter the library",
     {...snapshot, generationSettings:{workers:-1,budgetMs:"bad"}},
   ];
   for (const damaged of corrupted) {
-    const [header, ...steps] = raw.split("\n");
-    const exported = [header + "~" + JSON.stringify(damaged).replace(/~/g,"\\u007e"), ...steps].join("\n");
+    const exported = withHeaderField(raw, 5, damaged);
     expect(() => readAddonRoute(exported)).toThrow();
   }
 });

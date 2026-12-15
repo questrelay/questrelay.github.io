@@ -545,6 +545,7 @@ function QuestRelay:ImportGuideString(text)
   selectGuide(self, name, true)
   self:RefreshAll()
   self:Print(string.format("Imported |cffffffff%s|r (%d steps).", name, #guide.steps))
+  if header[10] and self.ObserveAddonVersion then self:ObserveAddonVersion(header[10]) end
   return true
 end
 
@@ -907,6 +908,7 @@ function QuestRelay:ShowImport()
 end
 
 function QuestRelay:PrintHelp()
+  self:Print("|cffe3bc64/qr version [on|off]|r show the addon version or toggle update checks for this account")
   self:Print("|cffe3bc64/qr dungeon [name]|r open the live dungeon quest checklist")
   self:Print("|cffe3bc64/qr|r show or hide the guide")
   self:Print("|cffe3bc64/qr next|r / |cffe3bc64prev|r move between steps")
@@ -947,6 +949,8 @@ SlashCmdList["QUESTRELAY"] = function(message)
   command = (command or ""):lower()
   if command == "" or command == "toggle" then
     QuestRelay:ToggleUI()
+  elseif command == "version" then
+    QuestRelay:VersionCommand(rest:lower())
   elseif command == "show" then
     QuestRelay:ShowUI()
   elseif command == "hide" then

@@ -240,6 +240,8 @@ export function encodeGuideText(guide: Guide, withPlannerSnapshot = false, progr
     header[7] ??= "";
     header[8] = guide.editedCopy ? "copy1" : "notes1";
   }
+  // Older addons ignore the optional field after the snapshot, progress and notes.
+  header[9] = GUIDE_ADDON_VERSION;
   const lines = guide.steps.map((step) => {
     const rep = checkedReputationTarget(step.reputationTarget);
     const landing = (step.kind === "transport" || step.kind === "fly") && checkedLanding(step.arrival);
@@ -539,6 +541,7 @@ export function guideToLua(guides: Guide[], activeId: string | null, progress?: 
     "-- Quest Relay generates this guide data. Manual edits will be overwritten.",
     "-- This addon is data only. The QuestRelay_Guide addon reads it.",
     `QuestRelayDataVersion = "${appVersion}"`,
+    `QuestRelayGuideAddonVersion = "${GUIDE_ADDON_VERSION}"`,
     "QuestRelayActive = " + (active ? luaString(keys.get(active.id)!) : "nil"),
     "QuestRelayGuideOrder = {",
   ];
@@ -635,7 +638,7 @@ export const DATA_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
 Guides.lua
 `;
 
-export const GUIDE_ADDON_VERSION = "0.0.93";
+export const GUIDE_ADDON_VERSION = "0.0.94";
 
 /** TOC files are safer with the Windows line endings the game writes itself. */
 export function crlf(text: string): string {
