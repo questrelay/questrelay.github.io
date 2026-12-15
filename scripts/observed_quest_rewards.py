@@ -1,12 +1,39 @@
-"""Reviewed one-time Forever quest payouts.
+"""Reviewed Forever quest payouts.
 
-Evidence and the retained exceptions are documented in docs/observed-quest-rewards.md.
+See docs/observed-quest-rewards.md and docs/reputation-audit.md. A direct
+quest award does not establish any unobserved gains for related factions.
 """
 
 import forever_city_quests
 
 # Quest: (faction, previous Classic amount or None, standard Forever amount).
 REWARDS = {
+    # Ratchet. The six observed payouts for 888 are in the cartel manifest.
+    887: ((470, 75, 100),),
+    895: ((470, 100, 150),),
+    3505: ((76, 75, 100),),
+    # Both the first and repeat exchanges pay the fourth battleground faction.
+    8367: ((2798, None, 150),), 8371: ((2799, None, 150),),
+    8385: ((2799, None, 100),), 8388: ((2798, None, 100),),
+    # Missing direct rewards in the merged quest database. Do not extend
+    # race-specific awards to the other side (e.g. Horde on Alliance 95786).
+    78916: ((47, None, 200),),
+    78917: ((81, None, 200), (76, None, 200), (68, None, 200)),
+    92858: ((470, None, 100),),
+    94841: ((2827, None, 10),),
+    95315: ((2826, None, 10),),
+    95786: ((72, None, 100),),
+    96797: ((2740, None, 100),),
+    97405: ((54, None, 100),),
+    97536: ((369, None, 100),),
+    98096: ((69, None, 10),),
+    98205: ((369, None, 100),),
+    98215: ((369, None, 100),),
+    98216: ((47, None, 150),),
+    98231: ((369, None, 100),),
+    98233: ((72, None, 100),),
+    98310: ((47, None, 150),),
+    98313: ((47, None, 10),),
     890: ((470, 10, 50),),
     892: ((470, 10, 50),),
     902: ((470, 100, 150),),
@@ -23,6 +50,16 @@ REWARDS = {
     96997: ((68, None, 25),),
     97196: ((81, None, 150), (2787, None, 300)),
 }
+
+# These are signed client override amounts in hundredths of a point, converted
+# to whole points. Receipts for 1368, 1370 and 1373 show both bars changing.
+for ally, opponent, groups in (
+    (92, 93, ((1368, 1382), (1370, 1384, 93045), (1373,))),
+    (93, 92, ((1367, 1385), (1369, 1386), (1371,))),
+):
+    for (old, gain, loss), ids in zip(((100, 250, -1250), (None, 500, -2500), (None, 1000, -5000)), groups):
+        for qid in ids:
+            REWARDS[qid] = ((ally, old, gain), (opponent, -500 if old else None, loss))
 
 SKYBORNE_MOUNT_QUEST = 96996
 SKYBORNE_RACES = 0x0000000300000000

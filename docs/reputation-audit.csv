@@ -1,0 +1,54 @@
+id,faction,paying,packet,direct,receipt,both,items,cost_match,conditions,prior
+21,Booty Bay,134,134,63,106,40,4,4,3,0
+47,Ironforge,327,326,241,140,67,1,1,0,0
+54,Gnomeregan Exiles,219,218,114,110,25,1,1,0,0
+59,Thorium Brotherhood,25,16,16,0,0,4,0,9,0
+67,Horde,242,241,19,226,13,1,1,0,0
+68,Undercity,414,413,265,336,189,2,2,0,0
+69,Darnassus,356,354,269,167,94,7,7,0,0
+72,Stormwind,419,418,378,203,179,1,1,1,1
+76,Orgrimmar,398,394,238,329,182,3,3,0,0
+81,Thunder Bluff,366,365,199,310,151,5,5,0,0
+83,Leatherworking - Elemental,2,2,2,0,0,0,0,0,0
+86,Leatherworking - Dragonscale,2,2,2,0,0,0,0,0,0
+87,Bloodsail Buccaneers,3,3,3,0,0,0,0,3,0
+92,Gelkis Clan Centaur,22,22,22,9,9,0,0,22,8
+93,Magram Clan Centaur,23,23,23,0,0,0,0,23,0
+169,Steamwheedle Cartel,80,79,11,71,4,8,7,0,0
+270,Zandalar Tribe,81,30,30,0,0,3,1,78,0
+349,Ravenholdt,12,12,12,1,1,1,1,1,0
+369,Gadgetzan,92,89,38,76,29,5,4,1,0
+469,Alliance,123,123,18,88,3,0,0,0,0
+470,Ratchet,97,96,58,80,45,4,3,1,0
+471,Wildhammer Clan,20,20,20,0,0,1,1,0,0
+509,The League of Arathor,2,2,2,0,0,1,1,0,0
+510,The Defilers,2,2,2,0,0,1,1,0,0
+529,Argent Dawn,216,118,117,32,32,9,9,109,0
+530,Darkspear Trolls,342,341,139,297,103,3,3,0,0
+549,Leatherworking - Tribal,2,2,2,0,0,0,0,0,0
+550,Engineering - Goblin,1,1,1,0,0,0,0,0,0
+551,Engineering - Gnome,2,2,2,0,0,0,0,0,0
+576,Timbermaw Hold,18,18,18,8,8,4,4,9,0
+577,Everlook,87,86,20,71,9,3,3,1,0
+589,Wintersaber Trainers,3,1,1,0,0,1,1,2,0
+609,Cenarion Circle,197,100,99,31,31,0,0,44,0
+729,Frostwolf Clan,2,2,2,0,0,1,1,0,0
+730,Stormpike Guard,2,2,2,0,0,1,1,0,0
+749,Hydraxian Waterlords,1,0,0,0,0,0,0,1,0
+809,Shen'dralar,19,19,19,1,1,3,3,0,0
+889,Warsong Outriders,3,3,3,0,0,1,1,0,0
+890,Silverwing Sentinels,3,3,3,0,0,1,1,0,0
+909,Darkmoon Faire,5,5,5,0,0,0,0,0,0
+910,Brood of Nozdormu,103,4,3,0,0,0,0,92,0
+2586,Azeroth Commerce Authority,25,25,25,1,1,24,24,1,0
+2587,Durotar Supply and Logistics,25,25,25,1,1,25,25,1,0
+2740,Kirin Tor,14,14,14,7,7,1,1,1,0
+2758,Nightclaw Druids,14,14,14,11,11,1,1,0,0
+2778,Windshapers,74,74,74,65,65,0,0,0,0
+2779,High Order,68,68,68,42,42,0,0,0,0
+2782,Bolder'ok Clan,4,4,4,2,2,0,0,0,0
+2787,Earthen Ring,20,20,20,17,17,1,1,1,1
+2798,Darkspear Raiders,10,10,10,0,0,1,1,0,0
+2799,Theramore Expeditionary Force,10,10,10,0,0,1,1,0,0
+2826,Brotherhood of the Horse,59,59,59,43,43,0,0,0,0
+2827,Powderfuse,79,79,17,74,16,3,3,0,0

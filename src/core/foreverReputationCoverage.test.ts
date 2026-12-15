@@ -52,8 +52,73 @@ it("retains conflicting or unconfirmed turn-ins and counts already resolved cart
     expect(quest.reputationRewards).toHaveLength(6);
   }
   expect(world.questById.get(97253)!.reputationRewards).toHaveLength(6);
-  expect(world.questById.get(887)!.reputationRewards.find(r => r.faction === 470)?.amount).toBe(75);
+  // The Forever packets establish these direct amounts. Mixed receipt
+  // windows do not establish the towns' shares on 887 and 895.
+  for (const [id, amount] of [[887, 100], [895, 150]])
+    expect(world.questById.get(id)!.reputationRewards).toEqual([{ faction: 470, amount }]);
+  expect(world.questById.get(888)!.reputationRewards).toContainEqual({ faction: 2827, amount: 75 });
   expect(world.questById.get(2766)!.reputationRewards).toContainEqual({faction:87, amount:-500});
+});
+
+async function stockedGuide(race: number, factionId: number, ids: number[], bagItems: Record<number, number>,
+  points = 0, questsDone: number[] = [], level = 60) {
+  const quests = ids.map(id => world.questById.get(id)!);
+  // Below 60 the planner requires at least one level of progress before
+  // the reputation phase. A ready neutral quest earns the final point.
+  const lead = level < 60 ? world.questById.get(2872) : undefined;
+  if (lead) quests.push(lead);
+  const data = { ...world, quests, questById: new Map(quests.map(q => [q.id, q])),
+    repeatables: world.repeatables.filter(r => ids.includes(r.id)), mobReputation: [], dungeons: [], children: new Map() };
+  const place = (lead ?? quests[0]).end!;
+  const min = points >= 9000 ? 9000 : points >= 3000 ? 3000 : 0;
+  const character: CharacterProfile = { name: "Supplied", source: "addon", race, class: 1,
+    level: lead ? level - 1 : level, xp: lead ? world.meta.xpTable[level - 1] - 1 : 0,
+    zone: place.zone!, x: place.x!, y: place.y!, bagItems, questsDone, professions: [],
+    questLog: lead ? [{ questId: lead.id, title: lead.name, readyForTurnIn: true }] : [],
+    reputations: [{ id: factionId, name: "Standing", value: points, standing: min === 0 ? 4 : min === 3000 ? 5 : 6,
+      min, max: min === 0 ? 3000 : min === 3000 ? 9000 : 21000 }] };
+  const guide = await planRoute(data, { character,
+    preferences: { ...defaultPreferences(level), reputationGoals: [{ factionId, target: "exalted" }] } });
+  const steps = decodeGuide(encodeGuideText(guide)).steps;
+  return { steps, points: guide.summary.reputations.find(r => r.factionId === factionId)?.earned ?? points };
+}
+
+it.each([[6, 2787, 98477, 98476], [1, 2740, 96603, 96602]])(
+  "uses actual mote stock for race %i and stops repeat deliveries at Honored", async (race, faction, first, repeat) => {
+    const run = (held: number, points = 0, done: number[] = [], level = 60) =>
+      stockedGuide(race, faction, [first, repeat], { 274964: held }, points, done, level);
+    expect((await run(9)).points).toBe(0);
+    expect((await run(25, 0, [], 47)).points).toBe(0);
+    expect((await run(10, 0, [], 48)).points).toBe(500);
+    const ready = await run(24);
+    expect(ready.points).toBe(800);
+    const intro = ready.steps.findIndex(s => s.questId === first && s.kind === "turnin");
+    expect(intro).toBeGreaterThanOrEqual(0);
+    expect(ready.steps.findIndex(s => s.questId === repeat)).toBeGreaterThan(intro);
+    expect((await run(50, 8850, [first])).points).toBe(9000);
+    expect((await run(50, 9000, [first])).points).toBe(9000);
+    expect((await run(5, 0, [first])).points).toBe(150);
+  });
+
+it.each([[6, 2798, 8367, 8388], [1, 2799, 8371, 8385]])(
+  "requires all four kinds of marks for the combined battleground quests on race %i", async (race, faction, first, repeat) => {
+    const run = (count: number, done: number[] = []) => stockedGuide(race, faction, [first, repeat],
+      { 20558: 9, 20559: 9, 20560: 9, 274895: count }, 0, done);
+    expect((await run(2)).points).toBe(0);
+    expect((await run(3)).points).toBe(150);
+    expect((await run(8)).points).toBe(250);
+    expect((await run(9, [first])).points).toBe(300);
+  });
+
+it("keeps both sides of Desolace reputation changes and the new Call of Earth minimum", () => {
+  for (const [id, faction, delta] of [[1367, 93, 250], [1368, 92, 250], [1370, 92, 500],
+    [1371, 93, 1000], [1373, 92, 1000], [93045, 92, 500]]) {
+    const q = world.questById.get(id)!;
+    expect(q.repObjectives).toContainEqual([faction, id === 93045 ? 9000 : 3000]);
+    expect(q.reputationRewards).toContainEqual({ faction, amount: delta });
+    expect(q.reputationRewards).toContainEqual({ faction: faction === 92 ? 93 : 92, amount: -5 * delta });
+  }
+  for (const id of [92466, 92467, 92468]) expect(world.questById.get(id)?.minLevel).toBe(4);
 });
 
 it.each([
@@ -149,6 +214,7 @@ it("recognizes journal class quests for the class option and preserves shared Ra
 it.each([
   [8195, 270, 33, 25], [8238, 270, 33, 25], [8239, 270, 33, 25], [8466, 576, 361, 50],
   [8467, 576, 361, 50], [8469, 576, 618, 50], [7737, 59, 51, 25],
+  [2881, 471, 47, 25], [8249, 349, 36, 50], [96246, 576, 16, 100], [93459, 2758, 16593, 200],
 ])("credits complete carried sets for previously completed quest %i", async (id, faction, zone, gain) => {
   const quest = world.questById.get(id)!;
   const points = id === 7737 ? 8950 : 42000 - gain * 2;
@@ -156,17 +222,25 @@ it.each([
   const data = { ...world, quests: [quest], questById: new Map([[id, quest]]), children: new Map(), repeatables: records, mobReputation: [] };
   const stock = Object.fromEntries(quest.objectives.map(o => [o.target!, o.amount * 3]));
   const request = { character: { name: "Courier", source: "addon" as const, race: 3, class: 3, level: 60,
-    xp: 0, zone, questsDone: [...quest.preAny, id], questLog: [], professions: [], bagItems: stock,
+    xp: 0, zone, questsDone: [...quest.preAny, ...quest.preAll, id], questLog: [], professions: [], bagItems: stock,
     reputations: [{ id: faction, name: "Faction", standing: 7, min: 0, max: 42000, value: points }] },
     preferences: { ...defaultPreferences(60), dungeons: [], mandatoryDungeons: [],
       reputationGoals: [{ factionId: faction, target: "exalted" as const }] } };
   const route = await planRoute(data, request, { background: true });
   expect(route.summary.reputations[0].earned).toBe(points + gain * 2);
+  expect(route.steps.filter(s => s.kind === "collect")).toHaveLength(0);
   const partial = { ...stock, [quest.objectives[0].target!]: quest.objectives[0].amount - 1 };
   for (const [bagItems, excludedZones] of [[partial, []], [stock, [zone]]] as const) {
-    const blocked = await planRoute(data, { character: { ...request.character, bagItems },
+    const result = await planRoute(data, { character: { ...request.character, bagItems },
       preferences: { ...request.preferences, excludedZones: [...excludedZones] } }, { background: true });
-    expect(blocked.summary.reputations[0].earned).toBe(points);
+    // Nafien accepts stock after 8461, but mobs only drop new feathers after 8460.
+    if (!excludedZones.length && [8466, 8469, 93459].includes(id)) {
+      expect(result.summary.reputations[0].earned).toBe(points + gain * 2);
+      expect(result.steps.find(s => s.kind === "collect")).toMatchObject({
+        zone, title: expect.stringContaining("×6"), shoppingItem: { id: quest.objectives[0].target, bagTarget: 10 },
+      });
+      expect(result.steps.find(s => s.deliveryCount)?.detail).not.toContain("Gadgetzan");
+    } else expect(result.summary.reputations[0].earned).toBe(points);
   }
 });
 

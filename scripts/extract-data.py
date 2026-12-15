@@ -46,6 +46,7 @@ import reviewed_contact_approaches
 import passenger_transit
 import reviewed_instance_doors
 import forever_dungeons
+import forever_reputation_quests
 import reviewed_regional_contacts
 import forever_regional_windows
 import forever_riding
@@ -253,6 +254,7 @@ QUEST_ACTIVITY_AREAS = {
     2199: 1537, 2361: 1537, 3375: 1537,  # Talvash's Ironforge hand-ins
     4121: 46, 4122: 46,  # Grark and his escort in Burning Steppes
     7848: 1584,  # The Core Fragment is inside Blackrock Depths
+    8464: 618, 8469: 618,  # Salfa and the Winterfall camps are in Winterspring.
     7629: 2057,  # Release the imp at the Scholomance alchemy lab.
     7463: 10027,  # Class-sorted Arcane Refreshment sends the mage to Hydrospawn in Dire Maul East.
 }
@@ -1000,6 +1002,8 @@ def main() -> None:
             if eid not in npcs and "level" in fields:
                 npcs[eid] = dict(id=eid, name=fields["name"], min_level=fields["level"], max_level=fields["level"],
                                  rank=fields["rank"], subname=None, zone_id=None, faction_id=None, friendly_to=None, npc_flags=0)
+    # The base row has an elite rank but no levels or zone.
+    npcs[270451].update(min_level=62, max_level=62, zone_id=46)
     for key, (zone, x, y) in reviewed.ENTITY_PINS.items():
         kind, identity = key.split("/")
         points = spawns.setdefault((kind, int(identity)), [])
@@ -1100,7 +1104,8 @@ def main() -> None:
                 existing["observedLoot"] = True
 
     for item, name in ((266424, "Twilight Page"), (265821, "Twilight Key"), (18802, "Shadowy Potion"),
-                       (211816, "Warsong Battle Drum")):
+                       (211816, "Warsong Battle Drum"), (forever_reputation_quests.MOTE, forever_reputation_quests.MOTE_NAME),
+                       *forever_reputation_quests.TOOLS.items()):
         items[item] = {"id": item, "name": name, "item_level": 1, "required_level": None, "start_quest": None}
         item_names[item] = name
     item_sources[266424].append({"type": "object", "id": 623246, "chance": 1.0, "observedLoot": True})
@@ -1110,7 +1115,14 @@ def main() -> None:
     # Both a recorded loot window and an independent player identify this
     # Neophyte. The small sample cannot establish an eligible player's rate.
     item_sources[266427].append({"type": "npc", "id": 256798, "chance": 0, "observedLoot": True})
+    # https://www.wowhead.com/forever/npc=270451/executor-asharell
+    item_sources[279415] = [{"type": "npc", "id": 270451, "chance": round(167 / 228, 6), "observedLoot": True}]
     apply_reviewed_loot(item_sources, items, item_names)
+    # Measured Forever drops.
+    # https://wowfwiki.com/wiki/Al%27Aketh_Cultist%27s_Ear
+    for source in item_sources[258771]:
+        if source["type"] == "npc" and source["id"] == 252664 and not source["chance"]:
+            source.update(chance=round(34 / 137, 6), observedLoot=True)
     apply_reference_yields(item_sources, npcs)
     for npc in negolash.SUMMONED_NPCS:
         spawns.pop(("npc", npc), None)
@@ -1120,10 +1132,12 @@ def main() -> None:
     quest_rows = rows(
         con,
         f"SELECT * FROM m_quest WHERE (COALESCE(hidden, 0) = 0 OR id IN ({book_links})) "
-        "AND COALESCE(status, 'available') != 'removed' ORDER BY id",
+        # Blizzard's Forever hotfix 24315281 excludes the repeatable Encrypted Twilight Texts.
+        "AND id != 8319 AND COALESCE(status, 'available') != 'removed' ORDER BY id",
     )
     dungeon_packets = forever_dungeons.quest_packets()
     quest_rows = forever_dungeons.merge_quest_rows(quest_rows, dungeon_packets)
+    forever_reputation_quests.add_quests(quest_rows)
     quest_ids = {r["id"] for r in quest_rows}
     # An old quest can remain in an imported completion history after it is retired.
     historical_quest_ids = {r["id"] for r in rows(con, "SELECT id FROM m_quest")}
@@ -1156,6 +1170,7 @@ def main() -> None:
     for qid, role, kind, eid in contact_evidence["contacts"]:
         if qid in quest_ids and not relations[qid][role]:
             relations[qid][role].append((kind, eid))
+    forever_reputation_quests.add_contacts(relations)
     forever_regional_windows.apply_relations(relations, links)
     forever_riding.apply_relations(relations, links)
     # Forever accepts all volumes at the two librarians. Some late volumes
@@ -1175,6 +1190,10 @@ def main() -> None:
     ):
         if r["quest_id"] in quest_ids:
             objectives[r["quest_id"]].append(dict(r))
+    # Three Kings of Flame, Forever 1.60.1.71346. The third item now drops in Burning Steppes.
+    for objective in objectives.get(8961, []):
+        if objective["type"] == "item" and objective["target_id"] == 21989:
+            objective["target_id"] = 279415
     objectives[94879] = [{"quest_id": 94879, "idx": 1, "type": "item", "target_id": 266424,
                           "amount": 5, "text": None, "extra": None}]
     objectives[94888] = [{"quest_id": 94888, "idx": 1, "type": "creature", "target_id": 272737,
@@ -1935,6 +1954,8 @@ def main() -> None:
         reviewed_object_keys.apply(q, r, spawns)
         reviewed_faction_contacts.apply(q)
         reviewed_quest_starters.apply(q, choose_entity, instance_entrances)
+        if qid == 8961:
+            q["objectivesText"] = q["objectivesText"].replace("Cinder of Cynders", "Ash of Asharell")
         forever_client_starters.apply(q, r["source_item_id"], start_refs, item_names)
         forever_regional_windows.apply_quest(q, spawns)
         forever_riding.apply_quest(q, npc_names, spawns)
@@ -1950,6 +1971,7 @@ def main() -> None:
         forever_direct_exchanges.apply(q, direct_exchanges)
         forever_quest_xp.apply(q, r["xp_observed"], questxp, recorded_xp)
         forever_quest_money.apply(q, recorded_money)
+        forever_reputation_quests.apply(q)
         for variant in reviewed_pickpockets.quest_variants(q, quest_ids):
             forever_contact_handins.apply(variant, contact_handins)
             if variant.get("instantTurnIn") and (r["special_flags"] or 0) & 1:
@@ -2364,6 +2386,17 @@ def main() -> None:
                         "end": choose_entity(relations.get(qid, {}).get("end", []), quest["zone"]),
                     }
                 )
+    # December 8 Forever hotfix 24315281. Only supply faction writs changed.
+    # A maximum cash payout is not a guaranteed travel budget.
+    for record in repeatables:
+        quest = quest_by_id[record["id"]]
+        if not quest.get("requiredWrit") or {r["faction"] for r in record["rewards"]} != {2586, 2587}:
+            continue
+        for reward in quest["reputationRewards"]:
+            reward["amount"] = {75: 175, 125: 225, 200: 300}.get(reward["amount"], reward["amount"])
+        minimum = {175: 1, 225: 20, 300: 35}[quest["reputationRewards"][0]["amount"]]
+        quest["minLevel"] = max(quest["minLevel"], minimum)
+        record.update(schedule="once", maxTurnInsPerReset=1, minLevel=quest["minLevel"], rewards=quest["reputationRewards"])
     # The catalog describes one side or giver for these Classic turn-in families.
     # Counterparts have their own faction, prerequisite, material cost and ender.
     # Mirror the catalog's acquisition policy only for the same material.
@@ -2374,10 +2407,23 @@ def main() -> None:
     }
     # These outdoor recipients also accept additional complete sets. Keep the
     # ordinary quest route for acquiring the first set, including ZG's raid.
-    carried_turnins = {*APPRAISED_EGGS, *reviewed_instance_objectives.LIBRARY_BOOKS, 8195, 8238, 8239, 8466, 8467, 8469, 7736, 7737, 8241, 8242}
+    # Reviewed outdoor sets can also be farmed after the first delivery.
+    # Drop prerequisites are independent of the giver. See docs/reputation-methods.md.
+    outdoor_sets = {8466: (21377, "Deadwood furbolgs in Felwood"),
+                    8467: (21377, "Deadwood furbolgs in Felwood"),
+                    8469: (21383, "Winterfall furbolgs in Winterspring"),
+                    93459: (258771, "Al'Aketh Stormchasers on Zephras Isle")}
+    carried_turnins = {*APPRAISED_EGGS, *reviewed_instance_objectives.LIBRARY_BOOKS, *outdoor_sets,
+                       2881, 8195, 8238, 8239, 8249, 7736, 7737, 8241, 8242, 96246,
+                       *forever_reputation_quests.REPEATS}
+    # Repeat a complete local quest, including a new pickup each trip.
+    circuits = {
+        4970: "Hunt Shardtooths and Chillwinds in Winterspring for five meats of each kind.",
+        5201: "At Winterfall Village, defeat five Winterfall Shaman and five Winterfall Ursa.",
+    }
     by_id = {record["id"]: record for record in repeatables}
     repeatable_flags = {r["id"] for r in quest_rows if int(r["special_flags"] or 0) & 1}
-    for qid in sorted(set(other_givers) | carried_turnins):
+    for qid in sorted(set(other_givers) | carried_turnins | set(circuits)):
         quest, reference = quest_by_id.get(qid), by_id.get(other_givers.get(qid))
         if not quest or qid in by_id or qid not in repeatable_flags:
             continue
@@ -2385,12 +2431,22 @@ def main() -> None:
                   for o in quest["objectives"] if o["type"] == "item"]
         if qid in APPRAISED_EGGS and [(i["id"], i["amount"]) for i in inputs] != [(APPRAISED_EGGS[qid], 1)]:
             raise ValueError(f"Review the changed egg exchange for quest {qid}: {inputs}")
-        if not inputs or (qid in other_givers and (not reference or
+        if (not inputs and qid not in circuits) or (qid in other_givers and (not reference or
                 {i["id"] for i in inputs} != {i["id"] for i in reference["requiredItems"]})):
             continue
+        farm = None
+        if qid in outdoor_sets:
+            item, camp = outdoor_sets[qid]
+            if [(i["id"], i["amount"]) for i in inputs] != [(item, 5)]:
+                raise ValueError(f"Review the changed outdoor exchange for quest {qid}: {inputs}")
+            farm = {"item": item, "ceiling": 42000,
+                    "instruction": f"Loot {inputs[0]['name']} from {camp}. Save sets of five for {quest['end']['name']}."}
         repeatables.append({
             "id": qid, "name": quest["name"], "minLevel": quest["minLevel"],
-            "schedule": "repeatable", "maxTurnInsPerReset": None, "readyOnly": reference["readyOnly"] if reference else True,
+            "schedule": "repeatable", "maxTurnInsPerReset": None,
+            "readyOnly": reference["readyOnly"] if reference else not farm and qid not in circuits,
+            **({"questCircuit": circuits[qid]} if qid in circuits else {}),
+            **({"farm": farm} if farm else {}),
             **({"carriedAlternative": True} if qid in carried_turnins else {}),
             **({"libraryBook": reviewed_instance_objectives.LIBRARY_BOOKS[qid]} if qid in reviewed_instance_objectives.LIBRARY_BOOKS else {}),
             "preAll": quest["preAll"], "preAny": quest["preAny"],

@@ -3,6 +3,7 @@ import { ZonePreferences } from "./ZonePreferences";
 import { lazy, Suspense, useMemo, useState } from "react";
 import type { CharacterProfile, PlanPreferences, Standing } from "../core/types";
 import { factionAvailable } from "../core/data";
+import { reputationAdvice } from "../core/reputationAdvice";
 import { normalizeProfessions } from "../core/professions";
 import { STANDINGS, reputationPointsLabel, reputationStanding } from "../core/guide";
 import { useApp } from "../state";
@@ -19,6 +20,7 @@ export function PreferencesEditor({ value, onChange, character }: { value: PlanP
   const [zoneQuery, setZoneQuery] = useState("");
   const [dungeonQuery, setDungeonQuery] = useState("");
   const [reputationQuery, setReputationQuery] = useState("");
+  const [previewFaction, setPreviewFaction] = useState<number>();
   if (!dataset) return null;
 
   const professionProgress = useMemo(() => {
@@ -38,6 +40,9 @@ export function PreferencesEditor({ value, onChange, character }: { value: PlanP
   }, [character.reputations]);
 
   const reputationGoal = (id: number) => value.reputationGoals.find((goal) => goal.factionId === id);
+  const preview = factions.find(f => f.id === previewFaction) ??
+    factions.find(f => reputationGoal(f.id)) ?? factions[0];
+  const advice = preview && reputationAdvice(preview.id, reputationById.get(preview.id)?.value);
 
   const removeConflicts = (id: number) => {
     const faction = dataset.factionById.get(id);
@@ -162,10 +167,13 @@ export function PreferencesEditor({ value, onChange, character }: { value: PlanP
               const conflictName = conflictId != null ? dataset.factionById.get(conflictId)?.name : undefined;
               const blocked = !goal && Boolean(conflictName);
               return (
-                <div key={faction.id} className={`reputation-choice${goal ? " selected" : ""}${blocked ? " blocked" : ""}`}>
+                <div key={faction.id} className={`reputation-choice${goal ? " selected" : ""}${blocked ? " blocked" : ""}`}
+                  onPointerEnter={() => setPreviewFaction(faction.id)} onFocus={() => setPreviewFaction(faction.id)}>
                   <button
                     type="button"
                     className="reputation-name"
+                    aria-pressed={Boolean(goal)}
+                    aria-describedby={preview?.id === faction.id ? "faction-farm-preview" : undefined}
                     onClick={() => toggleReputation(faction.id)}
                     disabled={blocked}
                     title={
@@ -204,6 +212,12 @@ export function PreferencesEditor({ value, onChange, character }: { value: PlanP
             })}
           </div>
           {factions.length === 0 && <p className="muted small">No faction matches that search.</p>}
+          {preview && advice && (
+            <aside className="reputation-advice small" id="faction-farm-preview" aria-label="Farming advice">
+              <strong>{preview.name}</strong>
+              <p>{advice}</p>
+            </aside>
+          )}
           <p className="muted small">Opposing factions and specialisations can't be combined.</p>
         </div>
       )}

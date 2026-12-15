@@ -72,6 +72,8 @@ import { INN_PLACES, innForHearth } from "./innPlaces";
 import { nearestAuctionHouse } from "./auctionHouses";
 import { canShopForQuestItem, MARKET_CRAFTS } from "./foreverData";
 import { CLASSIC_RANK_START, clampReputation, expiringKills, factionGain, killBatchLimit, killStandings, passesRepGate, questRewardAmount, questRewardApplies, startingReputation } from "./reputationSources";
+import { dungeonReputation, type DungeonReputation } from "./dungeonReputation";
+import { reputationAdvice } from "./reputationAdvice";
 import { APPRENTICE_RIDING, apprenticeFee, openingSpells, ridingReward } from "./riding";
 import { campNearPoint, campPullLocation, DEFAULT_RESPAWN_SECONDS, estimateCampSeconds, planCampFarm, type CampFarmPlan, type CampOffer, type CampStock, type ReputationCamp } from "./reputationCamps";
 import { dropsOneAtATime, lootIdleMinutes, medianRareRespawn, respawnIdleMinutes, sharedCampAt, sharedFarmDelay } from "./lootTiming";
@@ -863,7 +865,7 @@ async function generateRoute(dataset: Dataset, index: PlannerQuestIndex, flights
     reputation: startingReputation(dataset, request.character),
     knownSpells: openingSpells(dataset, character, index.completedAtStart),
     reputationHistory: undefined,
-    repSources: new Map(dataset.repeatables.filter(r => !r.carriedAlternative).map(r => [r.id, r])),
+    repSources: new Map(dataset.repeatables.filter(r => !r.carriedAlternative && !r.questCircuit).map(r => [r.id, r])),
     repTurnIns: new Map(),
     repFactions: new Set(reputationGoals.map((goal) => goal.factionId)),
     repTargets: new Map(reputationGoals.map((goal) => [goal.factionId, goal.target])),
@@ -4014,6 +4016,16 @@ function addFarmDelivery(state: PlannerState, quest: Quest, record: RepeatableQu
   if (count <= 0) return false;
   const held = state.bagItems.get(input.id) ?? 0;
   const missing = ready ? 0 : Math.max(0, input.amount * count - held);
+  // Direct exchanges can be stockpiled. Keep ordinary quest drops at one
+  // turn-in per trip and assume just one stack when bag space is unknown.
+  let batch = input.amount;
+  if (missing && record.carriedAlternative && quest.instantTurnIn) {
+    const capacity = state.bagSpace.quantityLimit(state.bagItems, input.id) ??
+      state.character.bagStackSizes?.[input.id] ?? state.dataset.meta.generalBagStacks?.[input.id] ?? input.amount;
+    batch = Math.floor(capacity / input.amount) * input.amount;
+    if (batch < input.amount) return false;
+  }
+  const firstMissing = Math.min(missing, batch - held);
   let work = 0;
   let source: Location | undefined;
   let firstCollection = 0;
@@ -4029,7 +4041,7 @@ function addFarmDelivery(state: PlannerState, quest: Quest, record: RepeatableQu
   } else if (missing) {
     work = Infinity;
     for (const point of points) {
-      const trips = Math.ceil(missing / input.amount);
+      const trips = Math.ceil((missing + held) / batch);
       const roundTrip = journeyMinutes(state, end, point) + journeyMinutes(state, point, end);
       // Include time finding/pulling mobs as well as the expected fights per drop.
       const pulls = expectedAttempts(missing, point);
@@ -4041,9 +4053,8 @@ function addFarmDelivery(state: PlannerState, quest: Quest, record: RepeatableQu
         ? lootIdleMinutes(amount, point.chance!, dropsOneAtATime(input.id, point.sourceId),
           Math.max(1, point.count ?? 1), (point.respawnSeconds ?? 390) - cast, secondsPerPull)
         : lootRespawnWaitMinutes(state, point, kills, secondsPerPull, input.id, amount, 0, cast);
-      const firstAmount = Math.min(missing, input.amount - held);
-      const firstPulls = expectedAttempts(firstAmount, point);
-      const firstWait = idle(firstAmount, firstPulls);
+      const firstPulls = expectedAttempts(firstMissing, point);
+      const firstWait = idle(firstMissing, firstPulls);
       // Only trips between batches can overlap a respawn. Later trips cannot
       // erase a wait that already occurs before the first hand-in.
       const wait = Math.max(firstWait, idle(missing, pulls) - (trips - 1) * roundTrip);
@@ -4068,7 +4079,6 @@ function addFarmDelivery(state: PlannerState, quest: Quest, record: RepeatableQu
     work -= journeyMinutes(state, end, source) + journeyMinutes(state, source, end) + firstCollection;
     moveTo(state, source);
     state.minutes += firstCollection;
-    const firstMissing = Math.min(missing, input.amount - held);
     addStep(state, { kind: "collect", title: `${farm.cooldownSeconds ? "Zap giants and collect" : "Collect"} ${input.name} ×${firstMissing}`,
       detail: farm.instruction, zone: source.zone, x: source.x, y: source.y, questId: quest.id, questName: quest.name,
       ...(quest.instantTurnIn && { shoppingItem: { id: input.id, bagTarget: held + firstMissing } }),
@@ -4098,11 +4108,15 @@ function addFarmDelivery(state: PlannerState, quest: Quest, record: RepeatableQu
   const earned = after - before;
   const destination = dungeon ? `${record.end!.name} in Dire Maul North with your group` : record.end!.name;
   const notes = [missing ? farm.instruction : `Deliver the materials to ${destination}.`, supplies.join(", ") + "."];
-  if (source) notes.push(`${itemSourceHint(state.dataset, source) ?? "Collect"} near ${source.x.toFixed(0)}, ${source.y.toFixed(0)}. Return to ${destination} after each batch.`);
+  if (source) {
+    const trips = missing > firstMissing ? ` Return to ${destination} after each batch of up to ${batch}.` : "";
+    notes.push(`${itemSourceHint(state.dataset, source) ?? "Collect"} near ${source.x.toFixed(0)}, ${source.y.toFixed(0)}.${trips}`);
+  }
   if (record.rewards.some(r => r.faction === 2827 && r.standingBelow === 21000))
     notes.push(`Each eligible faction earns ${perTurnIn} reputation per turn-in. Forever records show Powderfuse gains at Honored. The guide counts its share until Revered. Higher-standing payouts to the other cartel factions are Classic estimates.`);
   else if (record.rewards.length > 1) notes.push(`Each turn-in awards ${perTurnIn} reputation with Booty Bay, Gadgetzan, Ratchet and Everlook. High-standing payouts are Classic estimates.`);
-  else notes.push("Classic estimate for Gadgetzan through Honored. The reward at Revered is unverified.");
+  else if (faction === 369) notes.push("Classic estimate for Gadgetzan through Honored. The reward at Revered is unverified.");
+  else notes.push(`Each set earns ${perTurnIn} reputation with ${name}. Stop when you reach the target standing.`);
   const xp = record.schedule === "once" ? Math.round(quest.xp * questXpFactor(state.level, quest.level)) : 0;
   if (record.schedule === "once") state.questCount++;
   card.id = addStep(state, {
@@ -4193,7 +4207,7 @@ function supplyReputationDelivery(state: PlannerState, quest: Quest, record: Rep
 function addReputationDelivery(state: PlannerState, faction: number, name: string, target: number, expiringOnly = false,
   onlyId?: number, filter?: (record: RepeatableQuest) => boolean): boolean {
   const candidates = state.dataset.repeatables
-    .filter(record => (!filter || filter(record)) && (onlyId === undefined || onlyId === record.id))
+    .filter(record => !record.questCircuit && (!filter || filter(record)) && (onlyId === undefined || onlyId === record.id))
     .map(record => ({ record, gain: factionGain(record.rewards, faction, state) }))
     .filter(candidate => candidate.gain > 0)
     .sort((a, b) => b.gain - a.gain);
@@ -4203,7 +4217,7 @@ function addReputationDelivery(state: PlannerState, faction: number, name: strin
     if (!quest) continue;
     if (expiringOnly && ![record.maxRepGate, quest.maxRepGate].some(gate =>
       gate && (gate[0] !== faction || (gate[1] != null && gate[1] < target)))) continue;
-    if (record.carriedAlternative && !record.requiredItems.every(i => (state.bagItems.get(i.id) ?? 0) >= i.amount)) continue;
+    if (record.carriedAlternative && !record.farm && !record.requiredItems.every(i => (state.bagItems.get(i.id) ?? 0) >= i.amount)) continue;
     if (!reputationQuestAllowed(state, quest, true, record)) {
       const before = state.reputation.get(faction) ?? 0;
       const trial = withReputationPrerequisites(state, quest, route => reputationQuestAllowed(route, quest, true, record)
@@ -4797,11 +4811,53 @@ function nextStandingUnlock(state: PlannerState, faction: number, target: number
   return next;
 }
 
+/** A repeat starts with fresh counters. Price a complete loop from the giver,
+ * even if the first quest used imported partial credit or carried materials. */
+function addQuestCircuit(state: PlannerState, record: RepeatableQuest, faction: number, name: string, target: number): boolean {
+  const quest = state.dataset.questById.get(record.id);
+  if (!quest || !record.questCircuit || !state.done.has(quest.id) || state.inLog.has(quest.id) ||
+      quest.minLevel > state.level || !hasRace(quest, state.character.race) || !hasClass(quest, state.character.class) ||
+      state.prefs.excludedZones.includes(quest.zone) || !reputationQuestAllowed(state, quest)) return false;
+  const giver = deliveryLocation(state, quest.start);
+  if (!giver || quest.start?.id !== quest.end?.id) return false;
+  const before = state.reputation.get(faction) ?? 0;
+  const payout = factionGain(record.rewards, faction, state);
+  if (payout <= 0 || before >= target) return false;
+  const count = Math.ceil((target - before) / payout);
+  const started = state.minutes;
+  moveTo(state, giver);
+  const loop = forkPlannerState(state);
+  loop.done.delete(quest.id);
+  for (const item of record.requiredItems) loop.bagItems.delete(item.id);
+  // The index keeps any imported counters for the first trip only.
+  const work = loop.index.objectivesFor(quest);
+  if (work.length !== quest.objectives.length || work.some((o, i) => o.amount !== quest.objectives[i].amount) ||
+      !canWorkQuest(loop, quest)) return false;
+  const trip = questValue(loop, quest);
+  if (!trip.end || !Number.isFinite(trip.minutes) || trip.minutes <= 0) return false;
+  state.minutes += count * trip.minutes;
+  for (const item of record.requiredItems) spendBagItem(state, item.id, count * item.amount);
+  refreshMaterialReadiness(state);
+  const card: PayoutCard = {};
+  addReputationRewards(state, record.rewards, 42000, `delivery/${record.id}`, quest.name, card, count);
+  const after = state.reputation.get(faction)!;
+  card.id = addStep(state, {
+    kind: "reputation", questId: quest.id, questName: quest.name, deliveryCount: count,
+    title: `Repeat ${quest.name} ×${count}`,
+    detail: `Accept from ${quest.start!.name}. ${record.questCircuit} Return for ${payout} reputation and take the quest again until you reach the target.`,
+    ...npcFields(quest.start), zone: giver.zone, x: giver.x, y: giver.y,
+    reputationTarget: { faction, name, points: Math.min(target, after) },
+    reputationFarm: { faction, gain: after - before, seconds: (state.minutes - started) * 60 },
+  }).id;
+  return after > before;
+}
+
 /** Compare the time actually charged for travel, materials, dungeon runs and kills.
  * Shared rewards count only while they advance another selected goal. */
 function addFastestReputationFarm(state: PlannerState, faction: number, name: string, target: number, protectedGoals: Set<number>): boolean {
-  const deliveries = state.dataset.repeatables.filter(record => record.farm && factionGain(record.rewards, faction) > 0);
-  if (!deliveries.length) return addReputationGrind(state, faction, name, target, protectedGoals);
+  const deliveries = state.dataset.repeatables.filter(record => (record.farm || record.questCircuit) && factionGain(record.rewards, faction) > 0);
+  const instances = state.index.dungeons.filter(d => dungeonReputation.get(d.id)?.faction === faction);
+  if (!deliveries.length && !instances.length) return addReputationGrind(state, faction, name, target, protectedGoals);
 
   let best: PlannerState | undefined;
   let bestRate = 0;
@@ -4826,8 +4882,16 @@ function addFastestReputationFarm(state: PlannerState, faction: number, name: st
   }
   const kills = forkPlannerState(state);
   if (addReputationGrind(kills, faction, name, target, protectedGoals)) compare(kills);
+  for (const dungeon of instances) {
+    const run = forkPlannerState(state);
+    if (addDungeonFarm(run, dungeon, dungeonReputation.get(dungeon.id)!, name, target)) compare(run);
+  }
   for (const record of deliveries) {
     const delivery = forkPlannerState(state);
+    if (record.questCircuit) {
+      if (addQuestCircuit(delivery, record, faction, name, target)) compare(delivery);
+      continue;
+    }
     if (!addReputationDelivery(delivery, faction, name, target, false, record.id)) continue;
     compare(delivery);
     if (record.schedule !== "once" || (delivery.reputation.get(faction) ?? 0) >= target) continue;
@@ -4901,12 +4965,14 @@ function addReputationPhase(state: PlannerState, optimizeQuestOrder: boolean, se
       madeProgress = true;
       if (introduced.has(goal.factionId)) continue;
       introduced.add(goal.factionId);
+      const advice = reputationAdvice(goal.factionId, earned);
       state.steps.splice(first, 0, {
         id: `s${++state.stepId}`, time, level: state.level, kind: "reputation",
         title: `Level ${targetLevel} reputation: ${factionName} to ${standingLabel(goal.target)}`,
         detail: `${earned.toLocaleString()} / ${targetPoints.toLocaleString()} reputation.` +
           (state.dataset.meta.reputationBases?.[goal.factionId] && !state.character.reputations?.some(r => r.id === goal.factionId)
-            ? " Starting standing estimated from character race and class." : ""),
+            ? " Starting standing estimated from character race and class." : "") +
+          (advice ? ` ${advice}` : ""),
         zone: point.zone ?? 0, zoneName: zoneName(state.dataset, point.zone), x: point.x ?? 50, y: point.y ?? 50,
       });
     }
@@ -4935,6 +5001,8 @@ function addReputationPhase(state: PlannerState, optimizeQuestOrder: boolean, se
             (state.reputation.get(369) ?? -Infinity) >= a.classicStandingCap &&
             a.spillover?.some(s => s.faction === 2827 && !s.continuesAfterCap)));
       const reasons = [`${standingLabel(goal.target)} needs ${(targetPoints - earned).toLocaleString()} more ${factionName} reputation.`];
+      const advice = reputationAdvice(goal.factionId, earned);
+      if (!introduced.has(goal.factionId) && advice) reasons.push(advice);
       if (cappedPouches) reasons.push("Water Pouch Bounty rewards are estimated through Honored. Payouts at Revered are unverified.");
       if (cappedCove) reasons.push("The guide counts Powderfuse from Lost Rigger Cove pirates while they still pay Gadgetzan reputation. Whether they keep paying Powderfuse after the Gadgetzan cap is unverified on Forever.");
       if (goal.factionId === 2827 && earned >= standingPoints("revered") && state.repTurnIns.has(7726)) {
@@ -6553,6 +6621,46 @@ interface DungeonStop {
 }
 
 const DUNGEON_VISIT_MINUTES = 24;
+
+function creditDungeonBosses(state: PlannerState, dungeon: Dungeon, source: DungeonReputation, runs: number,
+  card: PayoutCard, stop = source.ceiling) {
+  const before = state.reputation.get(source.faction) ?? 0;
+  // A standing card auto-completes mid-run. Never spend the remaining
+  // bosses of that run on the next leg of the route.
+  const gain = Math.max(0, Math.min(stop - before, source.ceiling - before, source.bosses * runs));
+  if (gain > 0) {
+    state.reputation.set(source.faction, before + gain);
+    recordPayout(state, source.faction, gain, `dungeon/${dungeon.id}`, `${dungeon.name} bosses`, card);
+  }
+  return gain;
+}
+
+/** Only ordinary selected instances can be reset. Stop at the next gate so
+ * newly available quests compete before another block of runs is scheduled. */
+function addDungeonFarm(state: PlannerState, dungeon: Dungeon, source: DungeonReputation, name: string, target: number): boolean {
+  const { faction, ceiling, bosses } = source;
+  const { zone, x, y } = dungeon.entrance;
+  const before = state.reputation.get(faction) ?? 0;
+  const stop = Math.min(target, ceiling);
+  if (before >= stop || dungeon.instanceType !== 1 || !zone || x == null || y == null ||
+      state.level < dungeon.levelMin - 1 || state.prefs.excludedZones.includes(zone)) return false;
+  const runs = Math.ceil((stop - before) / bosses);
+  const started = state.minutes;
+  moveTo(state, { zone, x, y }, `Travel to ${dungeon.name}`);
+  state.minutes += runs * DUNGEON_VISIT_MINUTES;
+  state.dungeonRuns += runs;
+  state.dungeonRunsDone.add(dungeon.id);
+  const card: PayoutCard = {};
+  const gain = creditDungeonBosses(state, dungeon, source, runs, card, stop);
+  card.id = addStep(state, {
+    kind: "reputation", dungeonId: dungeon.id, zone, x, y, minCombatLevel: dungeon.levelMin - 1,
+    title: `Run ${dungeon.name} for ${name}${runs > 1 ? ` (up to ${runs} clears)` : ""}`,
+    detail: `${source.route} ${source.extra} The estimate counts only those bosses. Stop at the displayed reputation target.`,
+    reputationTarget: { faction, name, points: stop },
+    reputationFarm: { faction, gain, seconds: (state.minutes - started) * 60 },
+  }).id;
+  return true;
+}
 const DUNGEON_COMBAT_XP_SHARE = 0.12;
 
 function questTurnInXp(level: number, quest: Quest): number {
@@ -7432,7 +7540,12 @@ function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exac
     }
     if (partial) instructions.push(partial.instruction);
     const trackedQuest = partial?.quest ?? [...partialQuests][0];
-    addStep(state, {
+    const source = partial || partialQuests.size ? undefined : dungeonReputation.get(dungeon.id);
+    const goal = source && state.repTargets.get(source.faction);
+    const countBosses = source && goal && (state.reputation.get(source.faction) ?? 0) <
+      Math.min(source.ceiling, standingPoints(goal));
+    if (source && countBosses) instructions.push(source.route, source.extra);
+    const step = addStep(state, {
       kind: "dungeon",
       minCombatLevel: Math.max(minimum, partial?.minimum ?? 0),
       dungeonId: dungeon.id,
@@ -7447,6 +7560,7 @@ function runDungeon(state: PlannerState, dungeon: Dungeon, quests: Quest[], exac
       ...(trackedQuest ? { questId: trackedQuest.id, questName: trackedQuest.name } : {}),
       ...(partial && !questRewards.length ? { shoppingItem: { id: partial.item, bagTarget: partial.target } } : {}),
     });
+    if (source && countBosses) creditDungeonBosses(state, dungeon, source, 1, step);
     addXp(state, xp, "dungeons");
     state.dungeonRuns += 1;
     for (const q of partialQuests) state.questWings.set(q.id, [...(state.questWings.get(q.id) ?? []), dungeon.id]);

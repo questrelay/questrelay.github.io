@@ -2,6 +2,12 @@
 
 The route audit covers every quest shipped with Quest Relay. It distinguishes a quest the planner can complete from pickup, a quest it can finish using the character's inventory or log, and a quest it withheld in the tested conditions.
 
+## December 15 reputation replay
+
+The [reputation methods](reputation-methods.md) describe which dungeon clears, kills and hand-ins count toward a goal. The [evidence review](reputation-audit.md) explains how much of that behavior could be checked against live observations. All 53 level 60 faction test guides passed route checks and preserved their 16,448 steps on addon export and reimport. With empty bags and no quest history, nine reached Exalted, including Timbermaw Hold and the Argent Dawn.
+
+The catalog replay checked 4,818 quests across 60,796 scenarios and 86,665 steps. Of those quests, 4,592 produced a hand-in in at least one scenario. A separate run checked 340 mixed guides and 44,984 steps. Both passed all tested rules. The [coverage report](quest-route-coverage.csv) identifies which scenarios required materials, prior progress or an active quest.
+
 ## December 13 dungeon replay
 
 The planner now routes each Dire Maul and Scarlet Monastery wing separately. *Into the Scarlet Monastery* and *In the Name of the Light* each have bosses in the Library, Armory and Cathedral. The guide records the bosses credited in each wing and schedules the hand-in once the character has all four kills.

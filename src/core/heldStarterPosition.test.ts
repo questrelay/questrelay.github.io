@@ -127,7 +127,7 @@ it("starts the Ancient Leaf from inventory before the separately requested Molte
   expect(steps.find(s => s.kind === "turnin" && s.questId === 7632)?.x).toBeGreaterThan(0);
 });
 
-it("opens the daily Azure Silk Hood writ here and keeps the Cowardly Peon's hand-in coordinates", async () => {
+it("opens the Azure Silk Hood writ here and keeps the Cowardly Peon's hand-in coordinates", async () => {
   const { steps } = await exportScoped([94249], { ...emptyCharacter(2, 1, 60), zone: 331, bagItems: { 264049: 1, 7048: 1 } },
     { ...defaultPreferences(60), reputationGoals: [{ factionId: 2587, target: "exalted" }] });
   const pickup = steps.find(s => s.kind === "accept" && s.sourceItem === 264049);

@@ -36,9 +36,9 @@ it("requires a matching writ even when its merchandise or the unopened container
   expect(confirmed.steps.filter(s => s.kind === "collect").map(s => s.title)).toEqual(["Buy Imperial Plate Chest at the auction house"]);
   expect(confirmed.steps.some(s => s.kind === "turnin" && s.questId === writ.id)).toBe(true);
   expect(questItemRequirements(world)[9179]).toContainEqual([22601, 1]);
-  const daily = world.questById.get(94249)!;
-  expect(daily.requiredWrit).toBe(264049);
-  expect(questItemRequirements(world)[daily.id].filter(([id]) => id === daily.requiredWrit)).toEqual([[264049, 1]]);
+  const supplyWrit = world.questById.get(94249)!;
+  expect(supplyWrit.requiredWrit).toBe(264049);
+  expect(questItemRequirements(world)[supplyWrit.id].filter(([id]) => id === supplyWrit.requiredWrit)).toEqual([[264049, 1]]);
 });
 
 it("requires complete hand-in evidence for optional quest automation", () => {

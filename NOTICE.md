@@ -17,6 +17,13 @@ The entrances are cross-checked against Forever Dungeon Routes.
 [Alcaz Prison quest contacts](https://www.icy-veins.com/wow-forever/alcaz-prison-quests) ·
 [Forever Dungeon Routes entrances](https://github.com/Checkov23/ForeverDungeonRoutes/blob/main/ForeverDungeonRoutes/Data/Entrances.lua)
 
+The [reputation audit](docs/reputation-audit.md), quest requirements and
+reward tables use selected fields from [Efficient Games recordings through
+December 14, 2026](https://github.com/JIVESCORP/eg-link-output-wowf/tree/cc1a3c7a35079b9d1b5e4fdbbd742d7fbaad036a/data/wowf)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Quest Relay
+filters turn-ins, matches the client reward tiers, and groups the results by
+quest and faction.
+
 Efficient Games recorded native flight-master offers on Forever 1.60.1.71139
 under CC BY 4.0. `python scripts/recorded-taxi-itineraries.py` extracts the
 station sequence for each recorded multi-stop ticket. For example, Thorium Point

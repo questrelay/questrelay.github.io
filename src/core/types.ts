@@ -256,11 +256,13 @@ export interface RepeatableQuest {
   preAny?: number[];
   /** Acquisition of at least one input is unverified; a ready log entry proves one delivery. */
   readyOnly?: boolean;
-  /** Extra deliveries funded by inventory, alongside the normal first quest. */
+  /** Extra deliveries alongside the normal first quest. Require stock unless a farm is mapped. */
   carriedAlternative?: boolean;
+  /** Repeat the full local pickup, outdoor work and hand-in after the initial quest. */
+  questCircuit?: string;
   /** Previously handed-in Shen'dralar arcanum, repeatable with one newly carried unique book and its full kit. */
   libraryBook?: number;
-  /** A Classic repeatable with a mapped acquisition loop. Other materials must be on hand. */
+  /** A repeatable with a mapped acquisition loop. Other materials must be on hand. */
   farm?: { item: number; ceiling: number; instruction: string; dungeonId?: number; cooldownSeconds?: number;
     pulls?: (Location & { sourceId: number; respawnSeconds?: number })[] };
   requiredItems: { id: number; name: string; amount: number }[];

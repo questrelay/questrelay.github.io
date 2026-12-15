@@ -826,6 +826,9 @@ code {
 .reputation-check { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 5px; border: 1px solid var(--border); flex: none; }
 .reputation-check.checked { background: var(--green); border-color: var(--green); color: #062016; }
 .reputation-choice .select { width: 104px; min-width: 0; padding-top: 4px; padding-bottom: 4px; font-size: 11.5px; }
+.reputation-advice { padding: 9px 12px; border-left: 2px solid var(--gold); background: var(--panel-2); border-radius: 0 8px 8px 0; color: var(--text-soft); }
+.reputation-advice strong { color: var(--gold); }
+.reputation-advice p { margin: 3px 0 0; line-height: 1.45; min-height: 2.9em; }
 .reputation-sync-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 9px; background: color-mix(in srgb, var(--gold) 5%, var(--panel-2)); border: 1px solid color-mix(in srgb, var(--gold) 18%, var(--border-soft)); }
 .preference-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
 

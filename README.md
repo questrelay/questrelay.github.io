@@ -426,9 +426,13 @@ combines compatible auction-house trips to the same quest giver. When a flight
 point is known to be unavailable, the guide can visit the master to learn it
 before routing a flight there.
 
+Hover over a faction or focus it with the keyboard to see farming advice.
 For reputation goals, the planner first follows the route through the selected
-level, finishes available reputation quests and deliveries, and tries eligible
-outdoor mobs. If a goal falls short, it tests grinding before a quest reward or
+level, finishes available reputation quests and deliveries, and compares
+eligible outdoor camps, repeatable quests and selected dungeon runs. It checks
+for newly available quests as standing increases. See the [reputation methods
+and limits](docs/reputation-methods.md) for the boss paths and standing caps.
+If a goal falls short, it tests grinding before a quest reward or
 level change closes a source, or farming enough to unlock a needed quest.
 Known reputation from required creature kills counts as the route progresses.
 For outdoor farms, Quest Relay compares nearby spawn groups by travel time, time

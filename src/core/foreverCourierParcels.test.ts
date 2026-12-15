@@ -94,6 +94,20 @@ it("exchanges only the still-worn pieces for every class-specific Dungeon Set up
   }
 });
 
+it("takes Ash of Asharell to Bodley for the Forever Dungeon Set 2 chain", async () => {
+  const quest = catalog.questById.get(8961)!;
+  expect(quest.objectives.map(o => o.target)).toEqual([21987, 21988, 279415, 22014]);
+  expect(quest.objectivesText).toContain("Ash of Asharell");
+  expect(quest.objectives[2].locations).toMatchObject([{ source: "npc", sourceId: 270451, zone: 46 }]);
+  expect(catalog.npcs[270451]).toMatchObject({ name: "Executor Asharell", level: 62, rank: 1 });
+  const player = { questLog: [{ questId: 8961, title: quest.name }] };
+  const bagItems = { 21987: 1, 21988: 1, 22014: 1 };
+  const steps = await errands([8961], 6, 59, { ...player, bagItems: { ...bagItems, 279415: 1 } });
+  expect(steps.at(-1)).toMatchObject({ kind: "turnin", questId: 8961, npcId: 16033 });
+  const old = await errands([8961], 6, 59, { ...player, bagItems: { ...bagItems, 21989: 1 } });
+  expect(old.some(s => s.kind === "turnin")).toBe(false);
+});
+
 it("retains the same copy for three Forever starters missing explicit item relations", () => {
   for (const [quest, item] of [[78916, 209693], [79090, 211814], [79098, 211813]]) {
     expect(catalog.questById.get(quest)).toMatchObject({ sourceItem: item, requiredParcel: item });

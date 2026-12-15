@@ -18,14 +18,14 @@ function route(ids: number[], race: number, faction: number, moneyCopper: number
     mobReputation: [], repeatables: world.repeatables.filter(r => ids.includes(r.id)), dungeons: [] };
   const { zone, x, y } = quests[0].end!.locations[0];
   const character = { ...emptyCharacter(race, 1, 60), zone, x, y, bagItems, moneyCopper,
-    reputations: [{ id: faction, name: "Supply", standing: 4, min: 0, max: 3000, value: 3000 - 75 * ids.length }] };
+    reputations: [{ id: faction, name: "Supply", standing: 4, min: 0, max: 3000, value: 3000 - 175 * ids.length }] };
   return planRoute(data, { character, preferences: { ...defaultPreferences(60), reputationGoals: [{ factionId: faction, target: "friendly" }] } });
 }
 
 it.each([[94221, 1, 2586, 264021, 11128], [94227, 6, 2587, 264027, 3848]])(
   "distinguishes owned, unfunded and conditional auction supplies for writ %i", async (id, race, faction, writ, output) => {
     const poor = await route([id], race, faction, 0, { [writ]: 1 });
-    expect(poor.summary.reputations[0]).toMatchObject({ earned: 2925, reached: false });
+    expect(poor.summary.reputations[0]).toMatchObject({ earned: 2825, reached: false });
     for (const money of [1, undefined]) {
       const buy = await route([id], race, faction, money, { [writ]: 1 });
       expect(buy.summary.reputations[0]).toMatchObject({ earned: 3000, reached: true });
@@ -40,11 +40,29 @@ it.each([[94221, 1, 2586, 264021, 11128], [94227, 6, 2587, 264027, 3848]])(
 it("requires separate transactions for two different tradeable writ outputs", async () => {
   const ids = [94221, 94227], bags = { 264021: 1, 264027: 1 };
   const short = await route(ids, 1, 2586, 1, bags);
-  expect(short.summary.reputations[0]).toMatchObject({ earned: 2925, reached: false });
+  expect(short.summary.reputations[0]).toMatchObject({ earned: 2825, reached: false });
   expect(auctionShoppingList(short.steps)).toHaveLength(1);
   const enough = await route(ids, 1, 2586, 2, bags);
   expect(enough.summary.reputations[0]).toMatchObject({ earned: 3000, reached: true });
   expect(auctionShoppingList(enough.steps)).toHaveLength(2);
+});
+
+it("uses the Forever supply writ rates and never plans a second reward for a completed writ", async () => {
+  const writs = world.repeatables.filter(r => r.rewards.some(p => p.faction === 2586));
+  expect(writs).toHaveLength(24);
+  for (const writ of writs) {
+    const expert = writ.id === 94256;
+    expect(writ.schedule).toBe("once");
+    expect(writ.rewards.map(r => r.amount)).toEqual(expert ? [225, 225] : [175, 175]);
+    expect(world.questById.get(writ.id)).toMatchObject({ minLevel: expert ? 20 : 1, reputationRewards: writ.rewards });
+  }
+  const first = await route([94221], 1, 2586, 0, { 264021: 1, 11128: 1 });
+  const quest = world.questById.get(94221)!;
+  const data = { ...world, quests: [quest], questById: new Map([[quest.id, quest]]), children: new Map(),
+    repeatables: writs.filter(r => r.id === quest.id), mobReputation: [], dungeons: [] };
+  const done = await planRoute(data, { character: { ...first.character, questsDone: [quest.id] }, preferences: first.preferences });
+  expect(done.summary.reputations[0]).toMatchObject({ earned: 2825, reached: false });
+  expect(done.steps.some(s => s.questId === quest.id)).toBe(false);
 });
 
 it("prefers the verified nearby Tanaris seller when affordable and preserves faster or unpriced AH options", async () => {
@@ -108,11 +126,11 @@ it.each([[1, 2586], [6, 2587]])("keeps a supported writ ahead of a faster unpric
 it("keeps supported partial progress and treats a loss exchanged between selected goals as incomparable", async () => {
   const market = await route([94221], 1, 2586, 100, { 264021: 1 });
   const base = scoreRoute(market);
-  expect(base.auctionDeficits).toEqual({ 2586: 75 });
+  expect(base.auctionDeficits).toEqual({ 2586: 175 });
   // When neither route has confirmed supplies, an auction option may still improve a partial route.
-  const partial = { ...base, reputationDeficits: { 2586: 75 }, auctionDeficits: undefined };
+  const partial = { ...base, reputationDeficits: { 2586: 175 }, auctionDeficits: undefined };
   expect(compareRouteScores(base, partial)).toBeGreaterThan(0);
-  const a = { ...base, reputationDeficits: { 2586: 0, 47: 0 }, auctionDeficits: { 2586: 75, 47: 0 } };
+  const a = { ...base, reputationDeficits: { 2586: 0, 47: 0 }, auctionDeficits: { 2586: 175, 47: 0 } };
   const b = { ...a, minutes: a.minutes - 10, auctionDeficits: { 2586: 0, 47: 50 } };
   expect(compareRouteScores(a, b)).toBeNull();
   expect(compareRouteScores(b, a)).toBeNull();

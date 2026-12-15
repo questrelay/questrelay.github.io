@@ -69,6 +69,8 @@ def merge_quest_rows(rows, packets):
                         "level": r["level"], "min_level": r["minLevel"], "races_mask": r["races"],
                         "quest_flags": r["flags"], "xp": r["xp"], "reward_money": r["money"],
                         "reputation_reward": json.dumps(r["reputation"])}
+        if r.get("repeatable"):
+            indexed[qid]["special_flags"] = 1
     return [indexed[qid] for qid in sorted(indexed)]
 
 
@@ -81,7 +83,11 @@ def apply_packet(q, packet):
                   96772: "Loot Zarla's Journal from Blazeroar.",
                   97173: "Loot the ritual totem from Elder Shaman Bloodmane.",
                   97198: "Loot the ritual totem from Elder Shaman Bloodmane."}
-    item_directions = {249697: "Loot the claws from Withermaw.", 249696: "Loot the tusks from Bonesnout the Unbroken.",
+    item_directions = {249692: "Loot the head from Varrox Bleakhoof.",
+                       249694: "Collect the Totem of Ursoc before entering the Blackmaw Behemoth arena.",
+                       249693: "Look opposite Elder Shaman Bloodmane for the Totem of Ursol.",
+                       273050: "Collect five Blackmaw Pouches from furbolgs in Blackmaw Hold. Save extra sets for Ekkal.",
+                       249697: "Loot the claws from Withermaw.", 249696: "Loot the tusks from Bonesnout the Unbroken.",
                        271771: "Collect the fragment beside the Achromatic Crystal.",
                        273883: "Loot the head from Tidemistress Ca'zass."}
     q["objectives"] = []
@@ -96,6 +102,13 @@ def apply_packet(q, packet):
         q["objectives"].append(objective)
     q.pop("unresolvedRequirements", None)
     q["preAll"] = sorted(set(q["preAll"]) | set(packet["preAll"]))
+    if q["id"] in (92065, 92066):
+        q["minRepGate"] = [576, 0]
+    if q["id"] == 96246:
+        # Ekkal accepts additional carried sets outside the instance (client type 0).
+        # A new clear has no guaranteed yield of pouches.
+        q.update(area=16, zone=16, instantTurnIn=True, xp=0)
+        q["objectives"][0].pop("instanceArea")
     q["rewardItems"] = [r for r in q["rewardItems"] if not r["choice"]] + [
         dict(id=item, count=1, choice=True) for item in packet["choices"]]
     if q["id"] == 95790:

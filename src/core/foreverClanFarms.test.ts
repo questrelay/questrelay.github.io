@@ -4,6 +4,10 @@ import { loadDataset } from "./data";
 import { defaultPreferences, emptyCharacter } from "./guide";
 import { planRoute } from "./planner";
 import { killStandings } from "./reputationSources";
+import { reputationAdvice } from "./reputationAdvice";
+import { decodeGuide, encodeGuideText, guideToLua } from "./addon";
+import { PlannerQuestIndex } from "./plannerIndex";
+import { validateRoute } from "./routeValidation";
 import type { Dataset } from "./types";
 
 const magram = [4638, 4639, 4640, 4641, 4642, 4644, 4645];
@@ -87,4 +91,121 @@ it("credits the eighteen required kills of Timbermaw Ally separately from the qu
   expect(goal.sources?.filter(s => s.key.startsWith("kill/")).map(s => s.points)).toEqual([30, 30, 30]);
   expect(goal.sources?.find(s => s.key === "quest/8460")?.points).toBe(150);
   expect(guide.steps.some(s => s.reputationFarm)).toBe(false);
+});
+
+it("shows advice for every catalog faction and excludes the disabled Twilight Text repeat", () => {
+  for (const f of world.factions) expect(reputationAdvice(f.id), f.name).toBeTruthy();
+  expect(world.questById.has(8318)).toBe(true);
+  expect(world.questById.has(8319)).toBe(false);
+});
+
+it.each([
+  [2740, 1, "Archmage Celindra", "Arcane Censer"],
+  [2787, 6, "Nuara Tremorhoof", "Elemental Attractor"],
+] as const)("shows the level 48 mote requirements and stops recommending repeats at Honored for %i", async (factionId, race, npc, item) => {
+  const before = reputationAdvice(factionId, 8999)!;
+  for (const text of [npc, item, "level 48", "10 motes", "500", "5 for 150", "Honored"]) expect(before).toContain(text);
+  expect(before).not.toContain("City of Dalaran");
+  const character = { ...emptyCharacter(race, 1, 60), source: "addon" as const,
+    reputations: [{ ...standing(factionId, 9000), standing: 6, min: 9000, max: 21000 }] };
+  const preferences = { ...defaultPreferences(60), reputationGoals: [{ factionId, target: "exalted" as const }] };
+  const guide = await planRoute(world, { character, preferences });
+  const steps = decodeGuide(encodeGuideText(guide)).steps;
+  expect(steps.some(s => s.detail?.includes("More Unstable Magic stops at Honored"))).toBe(true);
+  expect(steps.some(s => s.detail?.includes("5 for 150"))).toBe(false);
+  expect(guide.summary.reputations[0].reached).toBe(false);
+});
+
+it("distinguishes the City of Dalaran kill limit from the mote turn-in limit", () => {
+  expect(reputationAdvice(2740, 8998)).toContain("City of Dalaran");
+  expect(reputationAdvice(2740, 8999)).not.toContain("City of Dalaran");
+  expect(reputationAdvice(2787, 0)).not.toContain("City of Dalaran");
+});
+
+it("revisits Timbermaw offers at Neutral and Friendly and finishes Exalted after ordinary kills stop", async () => {
+  const character = { ...emptyCharacter(6, 1, 60), source: "addon" as const, zone: 361, x: 50.9, y: 85.1,
+    reputations: [standing(576, -3500)], moneyCopper: 2000000, bagItems: {} };
+  const preferences = { ...defaultPreferences(60), dungeons: [16554],
+    reputationGoals: [{ factionId: 576, target: "exalted" as const }] };
+  const guide = await planRoute(world, { character, preferences });
+  const result = guide.summary.reputations[0];
+  expect(result).toMatchObject({ earned: 42000, reached: true });
+  expect(result.sources?.find(s => s.key === "dungeon/16554")?.points).toBeGreaterThan(0);
+  const steps = decodeGuide(encodeGuideText(guide)).steps;
+  const gate = (points: number) => steps.findIndex(s => s.reputationTarget?.points === points);
+  expect(gate(0)).toBeGreaterThan(-1);
+  for (const id of [8470, 8471, 92066])
+    expect(steps.findIndex(s => s.kind === "accept" && s.questId === id)).toBeGreaterThan(gate(0));
+  expect(steps.some(s => s.questId === 92065)).toBe(false);
+  expect(gate(3000)).toBeGreaterThan(gate(0));
+  expect(steps.findIndex(s => s.kind === "accept" && s.questId === 6031)).toBeGreaterThan(gate(3000));
+  expect(gate(21000)).toBeGreaterThan(gate(3000));
+  expect(steps.slice(gate(21000)).some(s => s.deliveryCount && s.deliveryCount > 1 &&
+    [8466, 8467, 8469].includes(s.questId!))).toBe(true);
+  expect(validateRoute(world, character, new PlannerQuestIndex(world, { character, preferences }), guide.steps, new Map())).toBeUndefined();
+  expect(guideToLua([guide], guide.id)).toContain("reputationTarget={faction=576");
+});
+
+async function dungeonFarm(id: number, start: number, selected = true, excludedZones: number[] = [],
+  questIds: number[] = [], questsDone: number[] = [], level = 60, mandatory = false) {
+  const dungeon = { ...world.dungeonById.get(id)!, quests: questIds };
+  const quests = questIds.map(q => world.questById.get(q)!);
+  const data = { ...world, dungeons: [dungeon], dungeonById: new Map([[id, dungeon]]), quests,
+    questById: new Map(quests.map(q => [q.id, q])), children: new Map(), mobReputation: [], repeatables: [] };
+  const factionId = id === 16554 ? 576 : 529;
+  const character = { ...emptyCharacter(6, 1, level), source: "addon" as const, questsDone,
+    zone: dungeon.entrance.zone!, x: dungeon.entrance.x!, y: dungeon.entrance.y!, reputations: [standing(factionId, start)] };
+  return planRoute(data, { character, preferences: { ...defaultPreferences(level), dungeons: selected ? [id] : [],
+    mandatoryDungeons: mandatory ? [id] : [], excludedZones, reputationGoals: [{ factionId, target: "exalted" }] } });
+}
+
+it("caps Blackmaw boss kills at Friendly and counts a required clear only once", async () => {
+  const guide = await dungeonFarm(16554, 1600, true, [], [], [], 60, true);
+  expect(guide.summary.dungeons).toBe(2);
+  expect(guide.summary.reputations[0]).toMatchObject({ earned: 3000, reached: false });
+  expect(guide.summary.reputations[0].sources).toContainEqual(expect.objectContaining({ key: "dungeon/16554", points: 1400 }));
+  expect(guide.steps.filter(s => s.kind === "dungeon")).toHaveLength(1);
+  expect(guide.steps.find(s => s.reputationFarm)).toMatchObject({ dungeonId: 16554, reputationFarm: { gain: 700 } });
+  for (const route of [await dungeonFarm(16554, 3000), await dungeonFarm(16554, 0, false),
+    await dungeonFarm(16554, 0, true, [16]), await dungeonFarm(16554, 0, true, [], [], [], 50)])
+    expect(route.summary.dungeons).toBe(0);
+});
+
+it("pays the two Neutral Blackmaw quests above the boss cap and checks the counter-offensive", async () => {
+  for (const done of [[], [86814]]) {
+    const guide = await dungeonFarm(16554, 3000, true, [], [92065, 92066], done);
+    expect(guide.summary.reputations[0].earned).toBe(done.length ? 3300 : 3150);
+    expect(guide.summary.dungeons).toBe(1);
+    expect(guide.steps.some(s => s.questId === 92065)).toBe(Boolean(done.length));
+  }
+});
+
+it("credits only the reputation needed before a mid-run unlock", async () => {
+  const guide = await dungeonFarm(16554, -250, true, [], [92066]);
+  const first = guide.steps.find(s => s.reputationFarm);
+  expect(first).toMatchObject({ dungeonId: 16554, reputationTarget: { points: 0 }, reputationFarm: { gain: 250 } });
+  expect(guide.steps.findIndex(s => s.kind === "accept" && s.questId === 92066)).toBeGreaterThan(guide.steps.indexOf(first!));
+});
+
+it.each([[2017, 125], [2057, 225]])("can finish Argent Dawn via selected dungeon %i with no remaining quests", async (id, perRun) => {
+  const guide = await dungeonFarm(id, 42000 - 2 * perRun);
+  expect(guide.summary.dungeons).toBe(2);
+  expect(guide.summary.reputations[0]).toMatchObject({ earned: 42000, reached: true });
+  expect(guide.steps.find(s => s.reputationFarm)).toMatchObject({ dungeonId: id, reputationTarget: { points: 42000 } });
+});
+
+it("rechecks Rivern's second quest at 1,500 and prices full Wintersaber trips", async () => {
+  const character = { ...emptyCharacter(4, 1, 60), source: "addon" as const, zone: 618, x: 49.9, y: 9.8,
+    bagItems: {}, reputations: [standing(589, 1300)] };
+  const preferences = { ...defaultPreferences(60), reputationGoals: [{ factionId: 589, target: "friendly" as const }] };
+  const guide = await planRoute(world, { character, preferences });
+  expect(guide.summary.reputations[0]).toMatchObject({ earned: 3000, reached: true });
+  const first = guide.steps.findIndex(s => s.reputationTarget?.points === 1500);
+  expect(first).toBeGreaterThan(-1);
+  expect(guide.steps[first]).toMatchObject({ questId: 4970, deliveryCount: 3 });
+  expect(guide.steps.findIndex(s => s.kind === "accept" && s.questId === 5201)).toBeGreaterThan(first);
+  expect(guide.steps.find(s => s.reputationTarget?.points === 3000)).toMatchObject({ questId: 5201, deliveryCount: 29 });
+  expect(validateRoute(world, character, new PlannerQuestIndex(world, { character, preferences }), guide.steps, new Map())).toBeUndefined();
+  const blocked = await planRoute(world, { character, preferences: { ...preferences, excludedZones: [618] } });
+  expect(blocked.summary.reputations[0].earned).toBe(1300);
 });

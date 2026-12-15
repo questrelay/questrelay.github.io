@@ -47,7 +47,7 @@ it.each([[1, 95816, 2586, 270888], [2, 95819, 2587, 270887]])("charges the verif
 it("checks Argent Dawn standing when directing a player to buy the brazier", async () => {
   const q = world.questById.get(8961)!;
   const character = { ...emptyCharacter(1, 1, 59), zone: 139, x: 75.5, y: 54, questsDone: [8960],
-    bagItems: { 21987: 1, 21988: 1, 21989: 1 }, questLog: [{ questId: q.id, title: q.name }] };
+    bagItems: { 21987: 1, 21988: 1, 279415: 1 }, questLog: [{ questId: q.id, title: q.name }] };
   async function route(points: number, own = false) {
     const bagItems: Record<number, number> = { ...character.bagItems };
     if (own) bagItems[22014] = 1;

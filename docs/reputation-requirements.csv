@@ -1,0 +1,406 @@
+faction,quest_id,quest,minimum_level,minimum_inclusive,stop_before,packet_build,packet_minimum,packet_stop_before,observed_prior_points,required_quests,any_of_quests
+Argent Dawn,5504,Mantles of the Dawn,55,Revered,,1.60.1.71346,Revered,,,,
+Argent Dawn,5507,Mantles of the Dawn,55,Revered,,1.60.1.71346,Revered,,,,
+Argent Dawn,5513,Mantles of the Dawn,55,Revered,,1.60.1.71346,Revered,,,,
+Argent Dawn,5517,Chromatic Mantle of the Dawn,55,Exalted,,1.60.1.71346,Exalted,,,,
+Argent Dawn,5521,Chromatic Mantle of the Dawn,55,Exalted,,1.60.1.71309,Exalted,,,,
+Argent Dawn,5524,Chromatic Mantle of the Dawn,55,Exalted,,1.60.1.71346,Exalted,,,,
+Argent Dawn,9034,Dreadnaught Breastplate,60,Honored,,,,,,,9033
+Argent Dawn,9036,Dreadnaught Legplates,60,Honored,,,,,,,9033
+Argent Dawn,9037,Dreadnaught Helmet,60,Honored,,,,,,,9033
+Argent Dawn,9038,Dreadnaught Pauldrons,60,Honored,,,,,,,9033
+Argent Dawn,9039,Dreadnaught Sabatons,60,Honored,,,,,,,9033
+Argent Dawn,9040,Dreadnaught Gauntlets,60,Honored,,,,,,,9033
+Argent Dawn,9041,Dreadnaught Waistguard,60,Honored,,,,,,,9033
+Argent Dawn,9042,Dreadnaught Bracers,60,Honored,,,,,,,9033
+Argent Dawn,9043,Redemption Tunic,60,Honored,,,,,,,9033
+Argent Dawn,9044,Redemption Legguards,60,Honored,,,,,,,9033
+Argent Dawn,9045,Redemption Headpiece,60,Honored,,,,,,,9033
+Argent Dawn,9046,Redemption Spaulders,60,Honored,,,,,,,9033
+Argent Dawn,9047,Redemption Boots,60,Honored,,,,,,,9033
+Argent Dawn,9048,Redemption Handguards,60,Honored,,,,,,,9033
+Argent Dawn,9049,Redemption Girdle,60,Honored,,,,,,,9033
+Argent Dawn,9050,Redemption Wristguards,60,Honored,,,,,,,9033
+Argent Dawn,9054,Cryptstalker Tunic,60,Honored,,,,,,,9033
+Argent Dawn,9055,Cryptstalker Legguards,60,Honored,,,,,,,9033
+Argent Dawn,9056,Cryptstalker Headpiece,60,Honored,,,,,,,9033
+Argent Dawn,9057,Cryptstalker Spaulders,60,Honored,,,,,,,9033
+Argent Dawn,9058,Cryptstalker Boots,60,Honored,,,,,,,9033
+Argent Dawn,9059,Cryptstalker Handguards,60,Honored,,,,,,,9033
+Argent Dawn,9060,Cryptstalker Girdle,60,Honored,,,,,,,9033
+Argent Dawn,9061,Cryptstalker Wristguards,60,Honored,,,,,,,9033
+Argent Dawn,9068,Earthshatter Tunic,60,Honored,,,,,,,9033
+Argent Dawn,9069,Earthshatter Legguards,60,Honored,,,,,,,9033
+Argent Dawn,9070,Earthshatter Headpiece,60,Honored,,,,,,,9033
+Argent Dawn,9071,Earthshatter Spaulders,60,Honored,,,,,,,9033
+Argent Dawn,9072,Earthshatter Boots,60,Honored,,,,,,,9033
+Argent Dawn,9073,Earthshatter Handguards,60,Honored,,,,,,,9033
+Argent Dawn,9074,Earthshatter Girdle,60,Honored,,,,,,,9033
+Argent Dawn,9075,Earthshatter Wristguards,60,Honored,,,,,,,9033
+Argent Dawn,9077,Bonescythe Breastplate,60,Honored,,,,,,,9033
+Argent Dawn,9078,Bonescythe Legplates,60,Honored,,,,,,,9033
+Argent Dawn,9079,Bonescythe Helmet,60,Honored,,,,,,,9033
+Argent Dawn,9080,Bonescythe Pauldrons,60,Honored,,,,,,,9033
+Argent Dawn,9081,Bonescythe Sabatons,60,Honored,,,,,,,9033
+Argent Dawn,9082,Bonescythe Gauntlets,60,Honored,,,,,,,9033
+Argent Dawn,9083,Bonescythe Waistguard,60,Honored,,,,,,,9033
+Argent Dawn,9084,Bonescythe Bracers,60,Honored,,,,,,,9033
+Argent Dawn,9086,Dreamwalker Tunic,60,Honored,,,,,,,9033
+Argent Dawn,9087,Dreamwalker Legguards,60,Honored,,,,,,,9033
+Argent Dawn,9088,Dreamwalker Headpiece,60,Honored,,,,,,,9033
+Argent Dawn,9089,Dreamwalker Spaulders,60,Honored,,,,,,,9033
+Argent Dawn,9090,Dreamwalker Boots,60,Honored,,,,,,,9033
+Argent Dawn,9091,Dreamwalker Handguards,60,Honored,,,,,,,9033
+Argent Dawn,9092,Dreamwalker Girdle,60,Honored,,,,,,,9033
+Argent Dawn,9093,Dreamwalker Wristguards,60,Honored,,,,,,,9033
+Argent Dawn,9095,Frostfire Robe,60,Honored,,,,,,,9033
+Argent Dawn,9096,Frostfire Leggings,60,Honored,,,,,,,9033
+Argent Dawn,9097,Frostfire Circlet,60,Honored,,,,,,,9033
+Argent Dawn,9098,Frostfire Shoulderpads,60,Honored,,,,,,,9033
+Argent Dawn,9099,Frostfire Sandals,60,Honored,,,,,,,9033
+Argent Dawn,9100,Frostfire Gloves,60,Honored,,,,,,,9033
+Argent Dawn,9101,Frostfire Belt,60,Honored,,,,,,,9033
+Argent Dawn,9102,Frostfire Bindings,60,Honored,,,,,,,9033
+Argent Dawn,9103,Plagueheart Robe,60,Honored,,,,,,,9033
+Argent Dawn,9104,Plagueheart Leggings,60,Honored,,,,,,,9033
+Argent Dawn,9105,Plagueheart Circlet,60,Honored,,,,,,,9033
+Argent Dawn,9106,Plagueheart Shoulderpads,60,Honored,,,,,,,9033
+Argent Dawn,9107,Plagueheart Sandals,60,Honored,,,,,,,9033
+Argent Dawn,9108,Plagueheart Gloves,60,Honored,,,,,,,9033
+Argent Dawn,9109,Plagueheart Belt,60,Honored,,,,,,,9033
+Argent Dawn,9110,Plagueheart Bindings,60,Honored,,,,,,,9033
+Argent Dawn,9111,Robe of Faith,60,Honored,,,,,,,9033
+Argent Dawn,9112,Leggings of Faith,60,Honored,,,,,,,9033
+Argent Dawn,9113,Circlet of Faith,60,Honored,,,,,,,9033
+Argent Dawn,9114,Shoulderpads of Faith,60,Honored,,,,,,,9033
+Argent Dawn,9115,Sandals of Faith,60,Honored,,,,,,,9033
+Argent Dawn,9116,Gloves of Faith,60,Honored,,,,,,,9033
+Argent Dawn,9117,Belt of Faith,60,Honored,,,,,,,9033
+Argent Dawn,9118,Bindings of Faith,60,Honored,,,,,,,9033
+Argent Dawn,9121,The Dread Citadel - Naxxramas,60,Honored,Revered,1.60.1.71346,Honored,,,,
+Argent Dawn,9122,The Dread Citadel - Naxxramas,60,Revered,Exalted,1.60.1.71346,Revered,,,,
+Argent Dawn,9123,The Dread Citadel - Naxxramas,60,Exalted,,1.60.1.71346,Exalted,,,,
+Argent Dawn,9124,Cryptstalker Armor Doesn't Make Itself...,55,Friendly,,1.60.1.71346,,,,,
+Argent Dawn,9125,Crypt Fiend Parts,55,Friendly,,,,,,,9124
+Argent Dawn,9126,Bonescythe Digs,55,Friendly,,1.60.1.71346,,,,,
+Argent Dawn,9127,Bone Fragments,55,Friendly,,,,,,,9126
+Argent Dawn,9128,The Elemental Equation,55,Friendly,,1.60.1.71346,,,,,
+Argent Dawn,9129,Core of Elements,55,Friendly,,,,,,,9128
+Argent Dawn,9131,Binding the Dreadnaught,55,Friendly,,1.60.1.71346,,,,,
+Argent Dawn,9132,Dark Iron Scraps,55,Friendly,,,,,,,9131
+Argent Dawn,9136,Savage Flora,55,Friendly,,1.60.1.71346,,,,,
+Argent Dawn,9137,Savage Fronds,55,Friendly,,,,,,,9136
+Argent Dawn,9141,"They Call Me ""The Rooster""",55,Friendly,,1.60.1.71346,,,,,
+Argent Dawn,9142,Craftsman's Writ,55,Friendly,,,,,,,9141
+Argent Dawn,9211,The Ice Guard,60,Honored,,,,,,,
+Argent Dawn,9213,The Shadow Guard,60,Honored,,,,,,,
+Argent Dawn,9221,Superior Armaments of Battle - Friend of the Dawn,55,Friendly,Friendly +5999,,,,,,
+Argent Dawn,9222,Epic Armaments of Battle - Friend of the Dawn,55,Friendly,Friendly +5999,,,,,,
+Argent Dawn,9223,Superior Armaments of Battle - Honored Amongst the Dawn,55,Honored,Honored +11999,,,,,,
+Argent Dawn,9224,Epic Armaments of Battle - Honored Amongst the Dawn,55,Honored,Honored +11999,,,,,,
+Argent Dawn,9225,Epic Armaments of Battle - Revered Amongst the Dawn,55,Revered,Revered +20999,,,,,,
+Argent Dawn,9226,Superior Armaments of Battle - Revered Amongst the Dawn,55,Revered,Revered +20999,,,,,,
+Argent Dawn,9227,Superior Armaments of Battle - Exalted Amongst the Dawn,55,Exalted,,,,,,,
+Argent Dawn,9228,Epic Armaments of Battle - Exalted Amongst the Dawn,55,Exalted,,,,,,,
+Argent Dawn,9233,Omarion's Handbook,60,Revered,,1.60.1.71346,,,,,9121 | 9122 | 9123
+Argent Dawn,9236,Icebane Breastplate,60,Exalted,,,,,,,9233
+Argent Dawn,9237,Glacial Cloak,60,Exalted,,,,,,,9233
+Argent Dawn,9240,Glacial Vest,60,Exalted,,,,,,,9233
+Argent Dawn,9243,Polar Tunic,60,Exalted,,,,,,,9233
+Argent Dawn,9246,Icy Scale Breastplate,60,Exalted,,,,,,,9233
+Azeroth Commerce Authority,95816,Sign Me Up!,1,Honored,,1.60.1.71346,,,,,
+Bloodsail Buccaneers,1036,"Avast Ye, Scallywag",55,Friendly,,1.60.1.71346,Friendly,,,,
+Bloodsail Buccaneers,4621,"Avast Ye, Admiral!",55,Friendly,,1.60.1.71309,Friendly,,,,
+Bloodsail Buccaneers,9272,Dressing the Part,49,Neutral,,1.60.1.71346,,,,,
+Booty Bay,1036,"Avast Ye, Scallywag",55,,Hostile,1.60.1.71346,,Hostile,,,
+Booty Bay,4621,"Avast Ye, Admiral!",55,,Hostile,1.60.1.71309,,Hostile,,,
+Booty Bay,9259,Traitor to the Bloodsail,30,,Neutral,1.60.1.71309,,,,,
+Brood of Nozdormu,8302,The Hand of the Righteous,60,,Neutral,,,,,,8301
+Brood of Nozdormu,8303,Anachronos,60,Neutral,,,,,,,8301
+Brood of Nozdormu,8305,Long Forgotten Memories,60,Neutral,,,,,,,8303
+Brood of Nozdormu,8519,A Pawn on the Eternal Board,60,Neutral,,,,,,,8305
+Brood of Nozdormu,8544,Conqueror's Spaulders,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8555,The Charge of the Dragonflights,60,Neutral,,,,,,,8519
+Brood of Nozdormu,8559,Conqueror's Greaves,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8560,Conqueror's Legguards,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8561,Conqueror's Crown,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8562,Conqueror's Breastplate,60,Honored,,,,,,,8579
+Brood of Nozdormu,8575,Azuregos's Magical Ledger,60,Neutral,,,,,,,8555
+Brood of Nozdormu,8576,Translating the Ledger,60,Neutral,,,,,,,8575
+Brood of Nozdormu,8577,"Stewvul, Ex-B.F.F.",60,Neutral,,,,,,,8576
+Brood of Nozdormu,8578,Scrying Goggles? No Problem!,60,Neutral,,,,,,,8577
+Brood of Nozdormu,8584,Never Ask Me About My Business,60,Neutral,,,,,,,8576
+Brood of Nozdormu,8585,The Isle of Dread!,60,Neutral,,,,,,,8584
+Brood of Nozdormu,8586,Dirge's Kickin' Chimaerok Chops,60,Neutral,,,,,,,8585
+Brood of Nozdormu,8587,Return to Narain,60,Neutral,,,,,,,8586
+Brood of Nozdormu,8592,Tiara of the Oracle,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8593,Trousers of the Oracle,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8594,Mantle of the Oracle,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8596,Footwraps of the Oracle,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8597,Draconic for Dummies,60,Neutral,,,,,,,8576
+Brood of Nozdormu,8598,rAnS0m,60,Neutral,,,,,,,8597
+Brood of Nozdormu,8599,Love Song for Narain,60,Neutral,,,,,,,
+Brood of Nozdormu,8602,Stormcaller's Pauldrons,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8603,Vestments of the Oracle,60,Honored,,,,,,,8579
+Brood of Nozdormu,8606,Decoy!,60,Neutral,,,,,,,8598
+Brood of Nozdormu,8620,The Only Prescription,60,Neutral,,,,,,,8606
+Brood of Nozdormu,8621,Stormcaller's Footguards,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8622,Stormcaller's Hauberk,60,Honored,,,,,,,8579
+Brood of Nozdormu,8623,Stormcaller's Diadem,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8624,Stormcaller's Leggings,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8625,Enigma Shoulderpads,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8626,Striker's Footguards,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8627,Avenger's Breastplate,60,Honored,,,,,,,8579
+Brood of Nozdormu,8628,Avenger's Crown,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8629,Avenger's Legguards,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8630,Avenger's Pauldrons,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8631,Enigma Leggings,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8632,Enigma Circlet,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8633,Enigma Robes,60,Honored,,,,,,,8579
+Brood of Nozdormu,8634,Enigma Boots,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8637,Deathdealer's Boots,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8638,Deathdealer's Vest,60,Honored,,,,,,,8579
+Brood of Nozdormu,8639,Deathdealer's Helm,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8640,Deathdealer's Leggings,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8641,Deathdealer's Spaulders,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8655,Avenger's Greaves,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8656,Striker's Hauberk,60,Honored,,,,,,,8579
+Brood of Nozdormu,8657,Striker's Diadem,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8658,Striker's Leggings,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8659,Striker's Pauldrons,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8660,Doomcaller's Footwraps,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8661,Doomcaller's Robes,60,Honored,,,,,,,8579
+Brood of Nozdormu,8662,Doomcaller's Circlet,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8663,Doomcaller's Trousers,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8664,Doomcaller's Mantle,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8665,Genesis Boots,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8666,Genesis Vest,60,Honored,,,,,,,8579
+Brood of Nozdormu,8667,Genesis Helm,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8668,Genesis Trousers,60,Friendly,,,,,,,8579
+Brood of Nozdormu,8669,Genesis Shoulderpads,60,Neutral,,,,,,,8579
+Brood of Nozdormu,8728,The Good News and The Bad News,60,Neutral,,,,,,8578 | 8587 | 8620,
+Brood of Nozdormu,8729,The Wrath of Neptulon,60,Neutral,,,,,,,8728
+Brood of Nozdormu,8730,Nefarius's Corruption,60,Neutral,,,,,,,8555
+Brood of Nozdormu,8733,"Eranikus, Tyrant of the Dream",60,Neutral,,,,,,,8555
+Brood of Nozdormu,8734,Tyrande and Remulos,60,Neutral,,,,,,,8733
+Brood of Nozdormu,8735,The Nightmare's Corruption,60,Neutral,,,,,,,8734
+Brood of Nozdormu,8736,The Nightmare Manifests,60,Neutral,,,,,,,8735
+Brood of Nozdormu,8741,The Champion Returns,60,Neutral,,,,,,,8736
+Brood of Nozdormu,8742,The Might of Kalimdor,60,Neutral,,,,,,8729 | 8730 | 8741,
+Brood of Nozdormu,8743,Bang a Gong!,60,Neutral,,,,,,,8742
+Brood of Nozdormu,8745,Treasure of the Timeless One,60,Neutral,,,,,,,8742
+Brood of Nozdormu,8747,The Path of the Protector,60,Neutral,,,,,,,
+Brood of Nozdormu,8748,The Path of the Protector,60,Friendly,,,,,,,8747
+Brood of Nozdormu,8749,The Path of the Protector,60,Honored,,,,,,,8748
+Brood of Nozdormu,8750,The Path of the Protector,60,Revered,,,,,,,8749
+Brood of Nozdormu,8751,The Protector of Kalimdor,60,Exalted,,,,,,,8750
+Brood of Nozdormu,8752,The Path of the Conqueror,60,Neutral,,,,,,,
+Brood of Nozdormu,8753,The Path of the Conqueror,60,Friendly,,,,,,,8752
+Brood of Nozdormu,8754,The Path of the Conqueror,60,Honored,,,,,,,8753
+Brood of Nozdormu,8755,The Path of the Conqueror,60,Revered,,,,,,,8754
+Brood of Nozdormu,8756,The Qiraji Conqueror,60,Exalted,,,,,,,8755
+Brood of Nozdormu,8757,The Path of the Invoker,60,Neutral,,,,,,,
+Brood of Nozdormu,8758,The Path of the Invoker,60,Friendly,,,,,,,8757
+Brood of Nozdormu,8759,The Path of the Invoker,60,Honored,,,,,,,8758
+Brood of Nozdormu,8760,The Path of the Invoker,60,Revered,,,,,,,8759
+Brood of Nozdormu,8761,The Grand Invoker,60,Exalted,,,,,,,8760
+Brood of Nozdormu,8764,The Changing of Paths - Protector No More,60,Exalted,,,,,,,8751
+Brood of Nozdormu,8765,The Changing of Paths - Invoker No More,60,Exalted,,,,,,,8761
+Brood of Nozdormu,8766,The Changing of Paths - Conqueror No More,60,Exalted,,,,,,,8756
+Caer Darrow,5461,"The Human, Ras Frostwhisper",57,Friendly +3000,,1.60.1.71346,,,,,5384
+Cenarion Circle,8331,Aurel Goldleaf,60,Friendly,,1.60.1.71346,,,,,
+Cenarion Circle,8332,Dukes of the Council,60,Friendly,,1.60.1.71346,,,,,
+Cenarion Circle,8333,Medallion of Station,60,Friendly,,,,,,,8332
+Cenarion Circle,8341,Lords of the Council,60,Revered,,,,,,,
+Cenarion Circle,8342,Twilight Ring of Lordship,60,Revered,,,,,,,8341
+Cenarion Circle,8343,Goldleaf's Discovery,60,Revered,,,,,,,
+Cenarion Circle,8348,Signet of the Dukes,60,Friendly,,,,,,,8332
+Cenarion Circle,8349,Bor Wildmane,60,Friendly,,,,,,,8332
+Cenarion Circle,8351,Bor Wishes to Speak,60,Revered,,,,,,,8341
+Cenarion Circle,8352,Scepter of the Council,60,Revered,,,,,,,8341
+Cenarion Circle,8363,Abyssal Signets,60,Friendly,,,,,,,8348
+Cenarion Circle,8364,Abyssal Scepters,60,Revered,,,,,,,8352
+Cenarion Circle,8548,Volunteer's Battlegear,60,Friendly,,,,,,,8800
+Cenarion Circle,8556,Signet of Unyielding Strength,60,Honored,,,,,,,
+Cenarion Circle,8557,Drape of Unyielding Strength,60,Revered,,,,,,,
+Cenarion Circle,8558,Sickle of Unyielding Strength,60,Exalted,,,,,,,
+Cenarion Circle,8572,Veteran's Battlegear,60,Honored,,,,,,,8800
+Cenarion Circle,8573,Champion's Battlegear,60,Exalted,,,,,,,8800
+Cenarion Circle,8574,Stalwart's Battlegear,60,Revered,,,,,,,8800
+Cenarion Circle,8689,Shroud of Infinite Wisdom,60,Revered,,,,,,,
+Cenarion Circle,8690,Cloak of the Gathering Storm,60,Revered,,,,,,,
+Cenarion Circle,8691,Drape of Vaulted Secrets,60,Revered,,,,,,,
+Cenarion Circle,8692,Cloak of Unending Life,60,Revered,,,,,,,
+Cenarion Circle,8693,Cloak of Veiled Shadows,60,Revered,,,,,,,
+Cenarion Circle,8694,Shroud of Unspoken Names,60,Revered,,,,,,,
+Cenarion Circle,8695,Cape of Eternal Justice,60,Revered,,,,,,,
+Cenarion Circle,8696,Cloak of the Unseen Path,60,Revered,,,,,,,
+Cenarion Circle,8697,Ring of Infinite Wisdom,60,Honored,,,,,,,
+Cenarion Circle,8698,Ring of the Gathering Storm,60,Honored,,,,,,,
+Cenarion Circle,8699,Band of Vaulted Secrets,60,Honored,,,,,,,
+Cenarion Circle,8700,Band of Unending Life,60,Honored,,,,,,,
+Cenarion Circle,8701,Band of Veiled Shadows,60,Honored,,,,,,,
+Cenarion Circle,8702,Ring of Unspoken Names,60,Honored,,,,,,,
+Cenarion Circle,8703,Ring of Eternal Justice,60,Honored,,,,,,,
+Cenarion Circle,8704,Signet of the Unseen Path,60,Honored,,,,,,,
+Cenarion Circle,8705,Gavel of Infinite Wisdom,60,Exalted,,,,,,,
+Cenarion Circle,8706,Hammer of the Gathering Storm,60,Exalted,,,,,,,
+Cenarion Circle,8707,Blade of Vaulted Secrets,60,Exalted,,,,,,,
+Cenarion Circle,8708,Mace of Unending Life,60,Exalted,,,,,,,
+Cenarion Circle,8709,Dagger of Veiled Shadows,60,Exalted,,,,,,,
+Cenarion Circle,8710,Kris of Unspoken Names,60,Exalted,,,,,,,
+Cenarion Circle,8711,Blade of Eternal Justice,60,Exalted,,,,,,,
+Cenarion Circle,8712,Scythe of the Unseen Path,60,Exalted,,,,,,,
+Cenarion Circle,9248,A Humble Offering,58,Honored,,,,,,,
+Durotar Supply and Logistics,95819,Sign Me Up!,1,Honored,,1.60.1.71346,,,,,
+Earthen Ring,98476,More Unstable Magic,48,,Honored,1.60.1.71346,,,2800 | 2950 | 3000 | 3100 | 3150 | 3250 | 3300 | 3400 | 3450 | 3550 | 3700 | 3850 | 4000 | 4150 | 4300 | 4450 | 4600 | 4750 | 4900 | 5200 | 5350 | 5500 | 5650 | 5800 | 5950 | 6100 | 6250 | 6400 | 6550,98477,
+Everlook,9266,Making Amends,40,,Neutral,,,,,,
+Gadgetzan,9268,War at Sea,40,,Neutral,,,,,,
+Gelkis Clan Centaur,1368,Gelkis Alliance,30,Friendly,,1.60.1.71346,Friendly,,3125,,
+Gelkis Clan Centaur,1370,Stealing Supplies,30,Friendly,,1.60.1.71346,Friendly,,7935,,1368 | 1384
+Gelkis Clan Centaur,1373,Ongeku,30,Friendly,,1.60.1.71346,Friendly,,8435,1370,1370
+Gelkis Clan Centaur,1374,Khan Jehn,30,Friendly,,,,,,,1373
+Gelkis Clan Centaur,1380,Khan Hratha,30,Friendly,,,,,,,1374
+Gelkis Clan Centaur,1382,Strange Alliance,30,Friendly,,1.60.1.71346,Friendly,,,,
+Gelkis Clan Centaur,1384,Raid on the Kolkar,30,Friendly,,1.60.1.71346,Friendly,,,1382,1382
+Gelkis Clan Centaur,92755,Mysterious Mysticism,30,Friendly,,1.60.1.71346,Friendly,,,,
+Gelkis Clan Centaur,92814,I Need a Tailor,30,Friendly,,1.60.1.71309,Friendly,,,,
+Gelkis Clan Centaur,92817,Leather Technique,30,Friendly,,1.60.1.71309,Friendly,,,,
+Gelkis Clan Centaur,93034,Valley of Bones,35,Honored,,1.60.1.71346,Honored,,9435,1373,
+Gelkis Clan Centaur,93035,Ravaging Ravagers,35,Honored,,1.60.1.71346,Honored,,9560,93034,
+Gelkis Clan Centaur,93037,Outing Outcasts,35,Honored,,1.60.1.71346,Honored,,10180,93034,
+Gelkis Clan Centaur,93041,Facing the Truth,35,Honored,,1.60.1.71346,Honored,,10680,93035 | 93037,
+Gelkis Clan Centaur,93044,A Cleansing Cry,35,Honored,,1.60.1.71346,Honored,,,93041,
+Gelkis Clan Centaur,93045,Test Your Theory,35,Honored,,1.60.1.71346,Honored,,,93044,93044
+Gelkis Clan Centaur,93058,Saving Our Own,35,Honored,,1.60.1.71346,Honored,,,,
+Gelkis Clan Centaur,93062,Bone Burying,35,Honored,,1.60.1.71346,Honored,,,,
+Gelkis Clan Centaur,93125,Going Home,35,Honored,,1.60.1.71346,Honored,,,,
+Gelkis Clan Centaur,93128,Khan Jehn,35,Honored,,1.60.1.71346,Honored,,,93122,
+Gelkis Clan Centaur,93227,Buying Friendship: Gelkis,30,Neutral,,1.60.1.71346,Neutral,,,93224,
+Gelkis Clan Centaur,94873,Buying Friendship: Gelkis,30,Neutral,,1.60.1.71346,Neutral,,3375,93225,
+Hydraxian Waterlords,6823,Agent of Hydraxis,55,Honored,,,,,,,6822
+Kirin Tor,96602,More Unstable Magic,48,,Honored,1.60.1.71346,,,,96603,
+Magram Clan Centaur,1367,Magram Alliance,30,Friendly,,1.60.1.71346,Friendly,,,,
+Magram Clan Centaur,1369,Broken Tears,30,Friendly,,1.60.1.71346,Friendly,,,,1367 | 1386
+Magram Clan Centaur,1371,Gizmo for Warug,30,Friendly,,1.60.1.71346,Friendly,,,,1369
+Magram Clan Centaur,1375,Khan Shaka,30,Friendly,,,,,,,1371
+Magram Clan Centaur,1381,Khan Hratha,30,Friendly,,,,,,,1375
+Magram Clan Centaur,1385,Brutal Politics,30,Friendly,,1.60.1.71346,Friendly,,,,
+Magram Clan Centaur,1386,Assault on the Kolkar,30,Friendly,,1.60.1.71346,Friendly,,,1385,1385
+Magram Clan Centaur,92743,A Conqueror's Crown,30,Friendly,,1.60.1.71346,Friendly,,,1369,
+Magram Clan Centaur,92754,A New Need for Shadow Protection,30,Friendly,,1.60.1.71346,Friendly,,,,
+Magram Clan Centaur,92818,"Big, No, MASSIVE Iron Axes",30,Friendly,,1.60.1.71346,Friendly,,,,
+Magram Clan Centaur,92841,Valley of Bones,35,Honored,,1.60.1.71346,Honored,,,92743,
+Magram Clan Centaur,92844,Mountain of Bones,35,Honored,,1.60.1.71346,Honored,,,92841,
+Magram Clan Centaur,92846,Outcast Necromancers,35,Honored,,1.60.1.71346,Honored,,,92841,
+Magram Clan Centaur,92847,Corrupting Tears,35,Honored,,1.60.1.71346,Honored,,,92844 | 92846,
+Magram Clan Centaur,92873,Proof of Concept,35,Honored,,1.60.1.71346,Honored,,,92847,
+Magram Clan Centaur,92893,No Mercy for the Weak,35,Honored,,1.60.1.71346,Honored,,,92873,
+Magram Clan Centaur,92894,Bone Raising,35,Honored,,1.60.1.71346,Honored,,,92873,
+Magram Clan Centaur,93066,Bristleback Retreat,35,Honored,,1.60.1.71346,Honored,,,92893 | 92894,
+Magram Clan Centaur,93129,Threat of Starvation,35,Honored,,1.60.1.71346,Honored,,,93066,
+Magram Clan Centaur,93188,Return to Orgrul,35,Honored,,1.60.1.71346,Honored,,,93072 | 93129,
+Magram Clan Centaur,93196,Khan Jehn,35,Honored,,1.60.1.71346,Honored,,,93188,
+Magram Clan Centaur,93226,Buying Friendship: Magram,30,Neutral,,1.60.1.71346,Neutral,,,93224,
+Magram Clan Centaur,94872,Buying Friendship: Magram,30,Neutral,,1.60.1.71346,Neutral,,,93225,
+Ratchet,9267,Mending Old Wounds,15,,Neutral,,,,,,
+Ravenholdt,6701,Syndicate Emblems,24,Neutral,Neutral +2999,1.60.1.71346,,,,,6681
+Stormwind,484,Young Crocolisk Skins,18,Neutral,,1.60.1.71346,,,5588 | 8478,,
+Thorium Brotherhood,6642,"Favor Amongst the Brotherhood, Dark Iron Ore",60,Neutral +1,,,,,,,
+Thorium Brotherhood,6643,"Favor Amongst the Brotherhood, Fiery Core",60,Neutral +1,,,,,,,
+Thorium Brotherhood,6644,"Favor Amongst the Brotherhood, Lava Core",60,Neutral +1,,,,,,,
+Thorium Brotherhood,6645,"Favor Amongst the Brotherhood, Core Leather",60,Neutral +1,,,,,,,
+Thorium Brotherhood,6646,"Favor Amongst the Brotherhood, Blood of the Mountain",60,Neutral +1,,,,,,,
+Thorium Brotherhood,7736,Restoring Fiery Flux Supplies via Kingsblood,45,Neutral +1,Neutral +2999,,,,,,7722
+Thorium Brotherhood,7737,Gaining Acceptance,45,Friendly,Honored,,,,,,7722
+Thorium Brotherhood,8241,Restoring Fiery Flux Supplies via Iron,45,Neutral +1,Neutral +2999,,,,,,7722
+Thorium Brotherhood,8242,Restoring Fiery Flux Supplies via Heavy Leather,45,Neutral +1,Neutral +2999,,,,,,7722
+Timbermaw Hold,6031,Runecloth,50,Friendly,,1.60.1.71346,,,,,
+Timbermaw Hold,6032,Sacred Cloth,50,Friendly,,1.60.1.71346,,,,,
+Timbermaw Hold,8470,Deadwood Ritual Totem,45,Neutral,,1.60.1.71346,Neutral,,,,
+Timbermaw Hold,8471,Winterfall Ritual Totem,50,Neutral,,1.60.1.71346,Neutral,,,,
+Timbermaw Hold,8481,The Root of All Evil,45,Exalted,,1.60.1.71346,Exalted,,,,
+Timbermaw Hold,8484,The Brokering of Peace,45,Exalted,,1.60.1.71346,Exalted,,,,8481
+Timbermaw Hold,8485,The Brokering of Peace,45,Exalted,,1.60.1.71346,Exalted,,,,8481
+Timbermaw Hold,92065,Blackmaw Reclamation,47,Neutral,,1.60.1.71346,,,,86814,
+Timbermaw Hold,92066,The Twin Bears,47,Neutral,,1.60.1.71346,,,,,
+Wintersaber Trainers,5201,Winterfall Intrusion,58,Neutral +1500,,,,,,,
+Wintersaber Trainers,5981,Rampaging Giants,58,Honored,,,,,,,
+Zandalar Tribe,8041,Strength of Mount Mugamba,58,Friendly,,,,,,,
+Zandalar Tribe,8042,Strength of Mount Mugamba,58,Honored,,,,,,,8041
+Zandalar Tribe,8043,Strength of Mount Mugamba,58,Revered,,,,,,,8042
+Zandalar Tribe,8044,The Rage of Mugamba,58,Exalted,,,,,,,8043
+Zandalar Tribe,8045,The Heathen's Brand,58,Friendly,,,,,,,
+Zandalar Tribe,8046,The Heathen's Brand,58,Honored,,,,,,,8045
+Zandalar Tribe,8047,The Heathen's Brand,58,Revered,,,,,,,8046
+Zandalar Tribe,8048,The Hero's Brand,58,Exalted,,,,,,,8047
+Zandalar Tribe,8049,The Eye of Zuldazar,58,Friendly,,,,,,,
+Zandalar Tribe,8050,The Eye of Zuldazar,58,Honored,,,,,,,8049
+Zandalar Tribe,8051,The Eye of Zuldazar,58,Revered,,,,,,,8050
+Zandalar Tribe,8052,The All-Seeing Eye of Zuldazar,58,Exalted,,,,,,,8051
+Zandalar Tribe,8053,Paragons of Power: The Freethinker's Armguards,58,Friendly,,1.60.1.71346,Friendly,,,,
+Zandalar Tribe,8054,Paragons of Power: The Freethinker's Belt,58,Honored,,1.60.1.71346,Honored,,,,
+Zandalar Tribe,8055,Paragons of Power: The Freethinker's Breastplate,58,Revered,,1.60.1.71346,Revered,,,,
+Zandalar Tribe,8056,Paragons of Power: The Augur's Bracers,58,Friendly,,1.60.1.71346,Friendly,,,,
+Zandalar Tribe,8057,Paragons of Power: The Haruspex's Bracers,58,Friendly,,1.60.1.71346,Friendly,,,,
+Zandalar Tribe,8058,Paragons of Power: The Vindicator's Armguards,58,Friendly,,1.60.1.71346,Friendly,,,,
+Zandalar Tribe,8059,Paragons of Power: The Demoniac's Wraps,58,Friendly,,1.60.1.71346,Friendly,,,,
+Zandalar Tribe,8060,Paragons of Power: The Illusionist's Wraps,58,Friendly,,1.60.1.71346,Friendly,,,,
+Zandalar Tribe,8061,Paragons of Power: The Confessor's Wraps,58,Friendly,,1.60.1.71346,Friendly,,,,
+Zandalar Tribe,8062,Paragons of Power: The Predator's Bracers,58,Friendly,,1.60.1.71346,Friendly,,,,
+Zandalar Tribe,8063,Paragons of Power: The Madcap's Bracers,58,Friendly,,1.60.1.71346,Friendly,,,,
+Zandalar Tribe,8064,Paragons of Power: The Haruspex's Belt,58,Honored,,1.60.1.71346,Honored,,,,
+Zandalar Tribe,8065,Paragons of Power: The Haruspex's Tunic,58,Revered,,1.60.1.71346,Revered,,,,
+Zandalar Tribe,8066,Paragons of Power: The Predator's Belt,58,Honored,,1.60.1.71346,Honored,,,,
+Zandalar Tribe,8067,Paragons of Power: The Predator's Mantle,58,Revered,,1.60.1.71346,Revered,,,,
+Zandalar Tribe,8068,Paragons of Power: The Illusionist's Mantle,58,Honored,,1.60.1.71346,Honored,,,,
+Zandalar Tribe,8069,Paragons of Power: The Illusionist's Robes,58,Revered,,1.60.1.71346,Revered,,,,
+Zandalar Tribe,8070,Paragons of Power: The Confessor's Bindings,58,Honored,,1.60.1.71346,Honored,,,,
+Zandalar Tribe,8071,Paragons of Power: The Confessor's Mantle,58,Revered,,1.60.1.71346,Revered,,,,
+Zandalar Tribe,8072,Paragons of Power: The Madcap's Mantle,58,Honored,,1.60.1.71346,Honored,,,,
+Zandalar Tribe,8073,Paragons of Power: The Madcap's Tunic,58,Revered,,1.60.1.71346,Revered,,,,
+Zandalar Tribe,8074,Paragons of Power: The Augur's Belt,58,Honored,,1.60.1.71346,Honored,,,,
+Zandalar Tribe,8075,Paragons of Power: The Augur's Hauberk,58,Revered,,1.60.1.71346,Revered,,,,
+Zandalar Tribe,8076,Paragons of Power: The Demoniac's Mantle,58,Honored,,1.60.1.71346,Honored,,,,
+Zandalar Tribe,8077,Paragons of Power: The Demoniac's Robes,58,Revered,,1.60.1.71346,Revered,,,,
+Zandalar Tribe,8078,Paragons of Power: The Vindicator's Belt,58,Honored,,1.60.1.71346,Honored,,,,
+Zandalar Tribe,8079,Paragons of Power: The Vindicator's Breastplate,58,Revered,,1.60.1.71346,Revered,,,,
+Zandalar Tribe,8101,The Pebble of Kajaro,58,Friendly,,,,,,,
+Zandalar Tribe,8102,The Pebble of Kajaro,58,Honored,,,,,,,8101
+Zandalar Tribe,8103,The Pebble of Kajaro,58,Revered,,,,,,,8102
+Zandalar Tribe,8104,The Jewel of Kajaro,58,Exalted,,,,,,,8103
+Zandalar Tribe,8106,Kezan's Taint,58,Friendly,,,,,,,
+Zandalar Tribe,8107,Kezan's Taint,58,Honored,,,,,,,8106
+Zandalar Tribe,8108,Kezan's Taint,58,Revered,,,,,,,8107
+Zandalar Tribe,8109,Kezan's Unstoppable Taint,58,Exalted,,,,,,,8108
+Zandalar Tribe,8110,Enchanted South Seas Kelp,58,Friendly,,,,,,,
+Zandalar Tribe,8111,Enchanted South Seas Kelp,58,Honored,,,,,,,8110
+Zandalar Tribe,8112,Enchanted South Seas Kelp,58,Revered,,,,,,,8111
+Zandalar Tribe,8113,Pristine Enchanted South Seas Kelp,58,Exalted,,,,,,,8112
+Zandalar Tribe,8116,Vision of Voodress,58,Friendly,,,,,,,
+Zandalar Tribe,8117,Vision of Voodress,58,Honored,,,,,,,8116
+Zandalar Tribe,8118,Vision of Voodress,58,Revered,,,,,,,8117
+Zandalar Tribe,8119,The Unmarred Vision of Voodress,58,Exalted,,,,,,,8118
+Zandalar Tribe,8141,Zandalarian Shadow Talisman,58,Friendly,,,,,,,
+Zandalar Tribe,8142,Zandalarian Shadow Talisman,58,Honored,,,,,,,8141
+Zandalar Tribe,8143,Zandalarian Shadow Talisman,58,Revered,,,,,,,8142
+Zandalar Tribe,8144,Zandalarian Shadow Mastery Talisman,58,Exalted,,,,,,,8143
+Zandalar Tribe,8145,The Maelstrom's Tendril,58,Friendly,,,,,,,
+Zandalar Tribe,8146,The Maelstrom's Tendril,58,Honored,,,,,,,8145
+Zandalar Tribe,8147,The Maelstrom's Tendril,58,Revered,,,,,,,8146
+Zandalar Tribe,8148,Maelstrom's Wrath,58,Exalted,,,,,,,8147
+Zandalar Tribe,8184,Presence of Might,58,Friendly,,,,,,,
+Zandalar Tribe,8185,Syncretist's Sigil,58,Friendly,,,,,,,
+Zandalar Tribe,8186,Death's Embrace,58,Friendly,,,,,,,
+Zandalar Tribe,8187,Falcon's Call,58,Friendly,,,,,,,
+Zandalar Tribe,8188,Vodouisant's Vigilant Embrace,58,Friendly,,,,,,,
+Zandalar Tribe,8189,Presence of Sight,58,Friendly,,,,,,,
+Zandalar Tribe,8190,Hoodoo Hex,58,Friendly,,,,,,,
+Zandalar Tribe,8191,Prophetic Aura,58,Friendly,,,,,,,
+Zandalar Tribe,8192,Animist's Caress,58,Friendly,,,,,,,
+Zandalar Tribe,8196,Essence Mangoes,58,Honored,,,,,,,
+Zandalar Tribe,8243,Zanza's Potent Potables,58,Revered,,,,,,,
+Zandalar Tribe,8246,Signets of the Zandalar,58,Exalted,,,,,,,
+Zandalar Tribe,9208,The Savage Guard - Arcanum of Protection,58,Honored,,,,,,,
+Zandalar Tribe,9209,The Savage Guard - Arcanum of Rapidity,58,Honored,,,,,,,
+Zandalar Tribe,9210,The Savage Guard - Arcanum of Focus,58,Honored,,,,,,,

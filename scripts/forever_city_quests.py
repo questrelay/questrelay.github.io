@@ -46,6 +46,11 @@ def expected_rewards(direct, side):
 def eligible_receipt(event, quest, side):
     if event.get("repFrom") != "event" or event.get("diplomat") or event.get("sources", 0) < 1:
         return False
+    # Two changes to the same bar in one event window can come from
+    # adjacent hand-ins. Neither supports or contradicts this quest in isolation.
+    recipients = [r.get("factionId") for r in event.get("rep", [])]
+    if len(set(recipients)) != len(recipients):
+        return False
     race = event.get("race")
     if event.get("faction") != SIDE[side] or race in (None, "Human"):
         return False
@@ -100,9 +105,8 @@ def build(root, catalog, database, reward_table):
     recurring = {q["id"] for q in json.loads((catalog / "repeatables.json").read_bytes()) if q["schedule"] != "once"}
     packets, events = defaultdict(dict), defaultdict(list)
     for version, data in datasets(root, "quests.enUS"):
-        if int(version.rsplit(".", 1)[1]) <= 71139:
-            for key, p in data["quests"].items():
-                packets[int(key)][version] = p
+        for key, p in data["quests"].items():
+            packets[int(key)][version] = p
     for version, data in datasets(root, "turn_ins"):
         for key, entries in data["quests"].items():
             if version in packets[int(key)]:
