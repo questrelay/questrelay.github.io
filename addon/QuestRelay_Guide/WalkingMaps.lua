@@ -148,6 +148,7 @@ function QuestRelay:RefreshWorldWalk(canvas, map, width, height, scale)
     if step and offset > 0 and self:IsDone(step.id) then step = nil end
     local index = offset * 2 + 1
     local approach, arrival = step and step.walkPath, step and step.arrivalPath
+    if offset == 0 and self:IsHearthBindStep(step) then arrival = nil end
     if offset > 0 and approach and approach == world.paths[index - 1] then approach = nil end
     if offset == 0 and leg == "rejoin" then approach = points end
     if offset == 0 and (slot == 2 or (riding and slot == 1)) then approach = nil end

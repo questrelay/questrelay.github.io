@@ -56,7 +56,10 @@ local function leg(self, encoded)
 end
 
 local function startStep(self, step)
-  local state = {step = step, approach = leg(self, step.walkPath), arrival = leg(self, step.arrivalPath)}
+  local state = {step = step, approach = leg(self, step.walkPath)}
+  -- An inn detour returns over the same streets. Only the next step may
+  -- use that return walk, via previousArrival, once the bind is finished.
+  if not self:IsHearthBindStep(step) then state.arrival = leg(self, step.arrivalPath) end
   -- Taxi and transport automation advance at boarding. The walk after
   -- landing can therefore belong to the card immediately before this one.
   if step.id then

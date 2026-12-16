@@ -428,8 +428,10 @@ clipboard directly, so one click cannot do the copy itself.
 | `/qr way` | Restore the current step's waypoint or next walking turn. You can also left-click the compass arrow after placing a manual map pin. |
 | `/qr reset` | Reset the current guide's progress |
 
-The addon also shows its own minimap button, drags anywhere, and saves its
-window position, scale, minimal mode and compass settings per account.
+Left-click the Quest Relay minimap button to show or hide the guide.
+Right-click it to open **Settings**, or drag it around the minimap to move it.
+The **Map** tab groups options under **World map** and **Minimap**.
+If you hide the button, type `/qr settings` and choose **Map → Minimap → Show minimap button** to restore it.
 
 ## How the guide is generated
 

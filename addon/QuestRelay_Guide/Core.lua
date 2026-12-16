@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.97"
+QuestRelay.VERSION = "0.0.98"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -702,9 +702,20 @@ function QuestRelay:NavigationStep(step)
   return flight and flight.step == step and not self:IsBrowsing() and flight.card or step
 end
 
+-- Binding at an inn, waiting for a cooldown and using the stone share one step kind.
+function QuestRelay:IsHearthBindStep(step)
+  local title = step and step.kind == "hearth" and step.title
+  return title and (title == "Set hearthstone" or title:find("^Set hearthstone[%s:]") ~= nil)
+end
+
 function QuestRelay:DisplayStepDetail(step, xpLimit)
   step = self:NavigationStep(step)
   local detail = step.detail or ""
+  -- Older guides named the surrounding region here, even for city inns.
+  if self:IsHearthBindStep(step) and detail:match("^Bind at the inn in .+, then return to the route$") then
+    local place = step.title:match("^Set hearthstone:%s*(.+)$")
+    if place then return "Bind at the inn in " .. place .. ", then return to the route" end
+  end
   if step.kind == "turnin" and xpLimit ~= nil then
     local raw, tail = detail:match("^Reward: (%d[%d,]*) XP(.*)$")
     if raw and (xpLimit == 0 or tonumber((raw:gsub(",", ""))) > xpLimit) then

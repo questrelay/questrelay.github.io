@@ -2252,6 +2252,7 @@ describe("hearthstone", () => {
     });
     const rebind = guide.steps.find((step) => step.kind === "hearth" && step.title.startsWith("Set hearthstone"));
     expect(rebind?.title, guide.steps.map(s => s.title).join(", ")).toBe("Set hearthstone: Sentinel Hill");
+    expect(rebind?.detail).toBe("Bind with Heather in Sentinel Hill, then return to the route");
     expect(guide.steps.some((step) => step.title.startsWith("Hearth to Sentinel Hill"))).toBe(true);
     sentinel.friendly = "H";
     const hostile = await planRoute(data, {

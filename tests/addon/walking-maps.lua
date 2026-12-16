@@ -216,6 +216,31 @@ function UnitOnTaxi() return false end
 tick(.55, .54)
 local landingTurn, _, _, _, phase = QuestRelay:WalkingTarget(flight)
 assert(landingTurn and landingTurn.x == .56 and landingTurn.y == .56 and phase == "arrival")
+-- An inn detour can retrace the same street as the route back to a quest giver.
+-- Walking closer to that return path must not put us on it before binding.
+local bind = {id="inn", kind="hearth", title="Set hearthstone: Orgrimmar",
+  detail="Bind at the inn in Durotar, then return to the route",
+  walkPath="1415:45000,50000;50000,50000;55000,50000",
+  arrivalPath="1415:55000,50000;48000,52000;45000,50000"}
+local onward = {id="next", kind="travel", zoneName="Eastern Kingdoms", x=45, y=50}
+current, steps = bind, {bind, onward}
+radius, rotating = 100, "0"
+tick(.45,.50)
+local outbound = tick(.48,.52)
+QuestRelay:RefreshMinimapWalk()
+local toInn, _, _, _, leg = QuestRelay:WalkingTarget(bind)
+assert(leg == "approach" and toInn.x == .5, "crossing the return path must keep the compass pointing toward the inn")
+assert(hasSegment(outbound,320,-200,400,-200) and #outbound == 2, "the world map only shows the way to the inn")
+assert(hasSegment(linesIn(Minimap),0,10,20,10), "the minimap keeps the same outbound turn")
+assert(QuestRelay:RejoinLeg(bind,0).points[1].x == .45, "rejoin must use the path toward the inn")
+tick(.55,.5)
+assert(select(5,QuestRelay:WalkingTarget(bind)) == "approach", "reaching the inn is not a bind")
+current = onward
+tick(.55,.5)
+local afterBind, _, _, _, returnLeg = QuestRelay:WalkingTarget(onward)
+assert(returnLeg == "arrival" and afterBind.x == .48, "the following step can use the walk back after binding")
+assert(QuestRelay:DisplayStepDetail(bind) == "Bind at the inn in Orgrimmar, then return to the route",
+  "saved bind instructions should name the settlement instead of the surrounding region")
 current = nil
 QuestRelay:RefreshWorldWalk(canvas, 77, 800, 400, 1)
 assert(#linesIn(canvas) == 0, "Finished guide left a stale trail")

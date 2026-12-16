@@ -498,9 +498,8 @@ function QuestRelay:CheckHearthstoneBound()
   if self:IsBrowsing() or (UnitOnTaxi and UnitOnTaxi("player")) or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
     or (IsInInstance and IsInInstance()) then return end
   local step = self:CurrentStep()
-  local title = step and step.kind == "hearth" and step.title
-  if not title or not (title == "Set hearthstone" or title:find("^Set hearthstone[%s:]")) then return end
-  local destination = title:match("^Set hearthstone:%s*(.+)$")
+  if not self:IsHearthBindStep(step) then return end
+  local destination = step.title:match("^Set hearthstone:%s*(.+)$")
   local near, distance = self:IsNear(step, 40)
   if not near then
     -- A measured position at a different inn wins over a previous bind name.

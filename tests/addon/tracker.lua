@@ -863,6 +863,54 @@ local function expectPage(selected)
 end
 expectPage("general")
 do
+  local icon, settings = QuestRelay.MinimapButton, QuestRelay.SettingsFrame
+  assert(icon.clicks.LeftButtonUp and icon.clicks.RightButtonUp, "the minimap button accepts both mouse buttons")
+  settings:Hide()
+  QuestRelay:HideUI()
+  icon:RunScript("OnClick", "RightButton")
+  expectPage("general")
+  assert(not QuestRelay.Frame:IsShown(), "opening settings leaves a hidden guide hidden")
+  icon:RunScript("OnClick", "LeftButton")
+  assert(QuestRelay.Frame:IsShown(), "left-click still toggles the guide")
+  tabs.map:RunScript("OnClick")
+  settings:Hide()
+  local originalTime, originalTooltip = GetTime, GameTooltip
+  GetTime = function() return 42 end
+  icon:RunScript("OnDragStart")
+  icon:RunScript("OnDragStop")
+  icon:RunScript("OnClick", "LeftButton")
+  assert(QuestRelay.Frame:IsShown() and not settings:IsShown(), "moving the icon does not toggle either window")
+  icon:RunScript("OnClick", "RightButton")
+  expectPage("map")
+  assert(QuestRelay.Frame:IsShown(), "right-click restores the last settings page without hiding the guide")
+  local lines = {}
+  GameTooltip = { SetOwner=function() end, Show=function() end, AddLine=function(_, line) lines[#lines+1] = line end }
+  icon:RunScript("OnEnter")
+  assert(table.concat(lines, "\n"):find("Right%-click.-settings"), "the tooltip explains the shortcut during a guide")
+  GetTime, GameTooltip = originalTime, originalTooltip
+
+  local world = assert(find(pages.map, "World map"), "world map heading")
+  local mini = assert(find(pages.map, "Minimap"), "minimap heading")
+  local wx, wy = select(4, world:GetPoint())
+  local mx, my = select(4, mini:GetPoint())
+  assert(wx < mx and wy == my, "map headings sit side by side")
+  local checks = QuestRelay.SettingsChecks
+  for _, pair in ipairs({{"mapPins", "showMinimap"}, {"mapRoute", "minimapRoute"}, {"worldFarmAreas", "minimapFarmAreas"}}) do
+    local left, right = checks[pair[1]], checks[pair[2]]
+    local lx, ly = select(2, left:GetPoint())
+    local rx, ry = select(2, right:GetPoint())
+    assert(lx == wx and rx == mx and ly == ry, "map controls line up under their headings")
+    assert(lx + left:GetWidth() + left.children[1]:GetStringWidth() + 10 < rx, "world map labels clear minimap controls")
+  end
+  checks.showMinimap:SetChecked(false)
+  checks.showMinimap:RunScript("OnClick")
+  assert(not icon:IsShown() and settings:IsShown(), "the button can be hidden with settings still open")
+  checks.showMinimap:SetChecked(true)
+  checks.showMinimap:RunScript("OnClick")
+  assert(icon:IsShown(), "the minimap setting restores the button")
+  tabs.general:RunScript("OnClick")
+end
+do
   local originalWidth, originalHeight = UIParent:GetWidth(), UIParent:GetHeight()
   for _, size in ipairs({ { 480, 320 }, { 360, 480 } }) do
     UIParent:SetSize(size[1], size[2])

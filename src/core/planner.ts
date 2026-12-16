@@ -2133,7 +2133,7 @@ function scheduleHearthstones(state: PlannerState, minimumSaving: number, maxWai
       id: `s${++stepId}`,
       kind: "hearth",
       title: set ? `Set hearthstone: ${place}` : `Hearth to ${where}`,
-      detail: set ? `Bind at the inn in ${region}, then return to the route` : `Inn: ${inn.name} · 60 min cooldown`,
+      detail: set ? `Bind with ${inn.name} in ${place}, then return to the route` : `Inn: ${inn.name} · 60 min cooldown`,
       zone: inn.zone,
       zoneName: zoneName(state.dataset, inn.zone),
       x: inn.x,

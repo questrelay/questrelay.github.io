@@ -348,7 +348,7 @@ function QuestRelay:CreateMinimapButton()
   button:SetFrameLevel(8)
   if button.SetFixedFrameStrata then button:SetFixedFrameStrata(true) end
   if button.SetFixedFrameLevel then button:SetFixedFrameLevel(true) end
-  button:RegisterForClicks("LeftButtonUp")
+  button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   button:RegisterForDrag("LeftButton")
   button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
@@ -389,7 +389,8 @@ function QuestRelay:CreateMinimapButton()
     QuestRelayDB.settings.minimapAngle = self.angle or 45
     QuestRelay:PositionMinimapButton(self.angle)
   end)
-  button:SetScript("OnClick", function(self)
+  button:SetScript("OnClick", function(self, mouseButton)
+    if mouseButton == "RightButton" then return QuestRelay:ShowSettings() end
     if self.dragStarted and (GetTime() - self.dragStarted) < 0.7 then
       self.dragStarted = nil
       return
@@ -403,9 +404,9 @@ function QuestRelay:CreateMinimapButton()
     if step then
       GameTooltip:AddLine(QuestRelay:DisplayStepTitle(step, "Current step"), 1, 1, 1, true)
       GameTooltip:AddLine(QuestRelay:NavigationStep(step).zoneName or "", 0.7, 0.76, 0.86)
-    else
-      GameTooltip:AddLine("Click to open the guide", 0.7, 0.76, 0.86)
     end
+    GameTooltip:AddLine("Left-click to toggle the guide", 0.7, 0.76, 0.86)
+    GameTooltip:AddLine("Right-click to open settings", 0.7, 0.76, 0.86)
     GameTooltip:AddLine("Drag around the minimap to move", 0.5, 0.6, 0.7)
     GameTooltip:Show()
   end)
@@ -1067,7 +1068,7 @@ end
 local settingsCategories = {
   { key = "general", label = "General", heading = "Guide window" },
   { key = "compass", label = "Compass", heading = "Compass" },
-  { key = "map", label = "Map", heading = "World map and minimap" },
+  { key = "map", label = "Map", heading = "World map", rightHeading = "Minimap" },
   { key = "automation", label = "Automation", heading = "Automatic actions" },
   { key = "gear", label = "Gear", heading = "Gear comparison" },
   { key = "weights", label = "Gear weights", heading = "Gear weights" },
@@ -1116,14 +1117,17 @@ function QuestRelay:CreateSettingsWindow()
   rule:SetPoint("TOPRIGHT", -6, -39)
   rule:SetHeight(1)
 
+  local rightColumn = 195
   for i, category in ipairs(settingsCategories) do
     local page = CreateFrame("Frame", nil, frame)
     page:SetPoint("TOPLEFT", 158, -85)
     page:SetPoint("BOTTOMRIGHT", -18, 16)
-    local heading = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    heading:SetPoint("BOTTOMLEFT", page, "TOPLEFT", 0, 10)
-    heading:SetText(category.heading)
-    heading:SetTextColor(0.93, 0.78, 0.44)
+    for column, title in ipairs({category.heading, category.rightHeading}) do
+      local heading = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+      heading:SetPoint("BOTTOMLEFT", page, "TOPLEFT", (column - 1) * rightColumn, 10)
+      heading:SetText(title)
+      heading:SetTextColor(0.93, 0.78, 0.44)
+    end
     page:Hide()
     self.SettingsPages[category.key] = page
     self.SettingsTabs[category.key] = settingsTab(frame, i, category)
@@ -1170,24 +1174,24 @@ function QuestRelay:CreateSettingsWindow()
   checkbox(compass, 0, "Show the compass", "compass", function() QuestRelay:RefreshCompass() end)
   checkbox(compass, 0, "Center panel on screen", "compassCentered", function()
     if QuestRelay.Compass then QuestRelay:RestorePosition(QuestRelay.Compass, "compassPoint") end
-  end, 195)
+  end, rightColumn)
   self.SettingsCompassSlider = settingsSlider(compass, 4, -50, "Compass size", "compassScale", 0.7, 1.6, 0.05, percent, function(value)
     if QuestRelay.Compass then
       QuestRelay.Compass:SetScale(value)
       QuestRelay:RefreshCompass()
     end
   end)
-  self.SettingsCompassWidthSlider = settingsSlider(compass, 199, -50, "Maximum width", "compassWidth", 360, 700, 10, tostring, refreshCompassAppearance)
+  self.SettingsCompassWidthSlider = settingsSlider(compass, rightColumn + 4, -50, "Maximum width", "compassWidth", 360, 700, 10, tostring, refreshCompassAppearance)
   self.SettingsCompassFontSizeSlider = settingsSlider(compass, 4, -135, "Font size", "compassFontSize", 9, 22, 1, tostring, refreshCompassAppearance)
   local fontLabel = compass:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  fontLabel:SetPoint("TOPLEFT", 199, -135)
+  fontLabel:SetPoint("TOPLEFT", rightColumn + 4, -135)
   fontLabel:SetText("Font")
   self.CompassFontButtons = {}
   for i, choice in ipairs(self.CompassFontChoices) do
     local key = choice.key
     local button = CreateFrame("CheckButton", nil, compass, "UIRadioButtonTemplate")
     button:SetSize(20, 20)
-    button:SetPoint("TOPLEFT", 197, -157 - (i - 1) * 24)
+    button:SetPoint("TOPLEFT", rightColumn + 2, -157 - (i - 1) * 24)
     if button.SetHitRectInsets then button:SetHitRectInsets(0, -155, 0, 0) end
     local text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     text:SetPoint("LEFT", button, "RIGHT", 6, 0)
@@ -1201,12 +1205,14 @@ function QuestRelay:CreateSettingsWindow()
   end
 
   local map = self.SettingsPages.map
-  checkbox(map, 0, "Show the minimap button", "showMinimap", function() QuestRelay:UpdateMinimapButton() end)
-  checkbox(map, -30, "Numbered pins on the world map", "mapPins", function() QuestRelay:RefreshMapPins() end)
-  checkbox(map, -60, "Ground paths on the world map", "mapRoute", function() QuestRelay:RefreshMapPins() end)
-  checkbox(map, -90, "Ground path on the minimap", "minimapRoute", function() QuestRelay:RefreshMinimapWalk() end)
-  checkbox(map, -120, "Farm areas on the world map", "worldFarmAreas", function() QuestRelay:RefreshMapPins() end)
-  checkbox(map, -150, "Farm areas on the minimap", "minimapFarmAreas", function() QuestRelay:RefreshMinimapWalk() end)
+  local function refreshWorldMap() QuestRelay:RefreshMapPins() end
+  local function refreshMinimap() QuestRelay:RefreshMinimapWalk() end
+  checkbox(map, 0, "Numbered pins", "mapPins", refreshWorldMap)
+  checkbox(map, -30, "Ground paths", "mapRoute", refreshWorldMap)
+  checkbox(map, -60, "Farm areas", "worldFarmAreas", refreshWorldMap)
+  checkbox(map, 0, "Show minimap button", "showMinimap", function() QuestRelay:UpdateMinimapButton() end, rightColumn)
+  checkbox(map, -30, "Ground path", "minimapRoute", refreshMinimap, rightColumn)
+  checkbox(map, -60, "Farm areas", "minimapFarmAreas", refreshMinimap, rightColumn)
 
   local automation = self.SettingsPages.automation
   checkbox(automation, 0, "Take the guide's flight automatically", "autoFly")
