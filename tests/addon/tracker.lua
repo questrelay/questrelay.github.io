@@ -600,12 +600,22 @@ do
   UnitName, GetTime = oldName, oldTime
   step = { id="single-rate", kind="reputation", title="Farm the camp", reputationTarget=step.reputationTarget,
     killTargets={step.killTargets[1], step.killTargets[2]}, killGroups={step.killGroups[1]} }
+  current = -36
+  QuestRelay:RefreshUI()
+  assert(visible("Guard or Scout") and visible("Killed") and visible("Est. kills left") and visible("0") and visible("15")
+    and not visible("0/3"), "equal-rate targets share one live estimate and one recorded count")
+  current = nil
   QuestRelay:RefreshUI()
   assert(visible("0/3") and not visible("Kill any mix") and not visible("Killed") and not visible("Est. kills left")
-    and not visible("0") and not visible("3"), "equal-rate targets share one ordinary count and clear the mixed-rate cells")
-  step.killGroups = nil
+    and not visible("0") and not visible("3"), "unreadable standing falls back to the original shared quota")
   step.killTargets = nil
   step.npcName, step.npc, step.killTarget = "Camp mob", 1234, 5
+  step.killGroups = {{repPerKill=5, npcs={1234}}}
+  current = -75
+  QuestRelay:RefreshUI()
+  assert(visible("Kill Camp mob") and visible("0 killed · estimated 15 left"),
+    "single-mob farms with a known payout show the same live estimate")
+  step.killGroups = nil
   current = 15
   QuestRelay:RefreshUI()
   assert(visible("Kill Camp mob") and visible("0/5") and visible("Bloodsail Buccaneers · 0 rep left · Neutral 15 · Goal met (Neutral)"),

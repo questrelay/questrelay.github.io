@@ -1,4 +1,4 @@
-import type { GroundMountTerrain } from "./groundMountTerrain";
+import { mountRuns, type GroundMountTerrain } from "./groundMountTerrain";
 import type { Location, Zone } from "./types";
 import { BLOCKED, BoundedCache, CELL_YARDS, LARGE, ORIGIN, SURFACE, SWIM, TerrainIndex } from "./terrainGraph";
 import type { TileInfo } from "./terrainGraph";
@@ -6,6 +6,8 @@ import { floorKey, TerrainSearch } from "./terrainSearch";
 import type { Floor } from "./terrainSearch";
 
 interface WorldPoint { map: number; north: number; west: number }
+/** Movement on the edge ending at this point. */
+export interface GroundWaypoint { point: Location; swimming?: boolean; boosted?: boolean }
 interface TerrainEndpoint {
   zone: number;
   x: number;
@@ -308,37 +310,46 @@ export class TerrainRouter {
     const key = [from.zone, from.x, from.y, from.z, to.zone, to.x, to.y, to.z].join("/");
     const cached = this.paths.get(key);
     if (cached !== undefined) return cached ? [from, ...cached, to] : undefined;
-    const result = this.buildPath(from, to);
+    const result = this.buildPath(from, to)?.map(p => p.point);
     this.paths.set(key, result?.slice(1, -1) ?? null);
     return result;
   }
 
-  private buildPath(from: Location, to: Location) {
+  /** Expand the current leg only. Map drawing and addon export still use the compact path. */
+  replayPath(from: Location, to: Location, mode: "foot" | "mount" | "spell"): GroundWaypoint[] | undefined {
+    return this.buildPath(from, to, mode);
+  }
+
+  private buildPath(from: Location, to: Location, mode?: "foot" | "mount" | "spell"): GroundWaypoint[] | undefined {
     const ends = this.ends(from, to);
     if (!ends) return;
     const { a, b, p } = ends;
     if (!this.index.canReach(p.map, a.area, b.area)) {
       if (!this.crossesPierDoor(a, b)) return;
-      const approach = this.path(from, pierDoor[0]), onward = this.path(pierDoor[1], to);
+      const approach = this.buildPath(from, pierDoor[0], mode), onward = this.buildPath(pierDoor[1], to, mode);
       return approach && onward ? [...approach, ...onward] : undefined;
     }
-    if (this.straight(a, b)) return [from, to];
+    const boost = mode === "mount" || mode === "spell";
+    if (this.straight(a, b)) return [{ point: from }, { point: to, swimming: Boolean(a.flags & SWIM),
+      boosted: boost && this.rideableYards(from, to, mode === "spell") > 0 }];
     const walk = this.search.walk(a, b, true);
     const floors = walk && this.search.path(a, b, walk);
     if (!floors) return;
     const startZone = this.zones.get(from.zone), endZone = this.zones.get(to.zone);
-    const path = [from];
+    const run = boost && this.mounts?.matchesWalkGraph && this.rideableYards(from, to, mode === "spell") > 0
+      ? mountRuns(floors, this.mounts)[mode === "spell" ? "prefix" : "longest"] : undefined;
+    const path: GroundWaypoint[] = [{ point: from }];
     for (let i = 0; i < floors.length; i++) {
       const f = floors[i], before = floors[i - 1], after = floors[i + 1];
-      if (before && after && f.row - before.row === after.row - f.row && f.col - before.col === after.col - f.col) continue;
+      if (!mode && before && after && f.row - before.row === after.row - f.row && f.col - before.col === after.col - f.col) continue;
       const point = { map: p.map, north: center(f.row), west: center(f.col) };
       let location = terrainMapPoint(startZone, point)!;
       if (from.zone !== to.zone && (location.x < 0 || location.x > 100 || location.y < 0 || location.y > 100)) {
         location = terrainMapPoint(endZone, point)!;
       }
-      path.push(location);
+      path.push({ point: location, swimming: Boolean(f.flags & SWIM), boosted: run && i > run.start && i <= run.end });
     }
-    path.push(to);
+    path.push({ point: to, swimming: Boolean(b.flags & SWIM) });
     return path;
   }
 }

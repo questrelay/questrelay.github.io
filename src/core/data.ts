@@ -178,6 +178,7 @@ export async function loadDataset(onProgress?: CatalogProgress): Promise<Dataset
       maps,
       flightPoints: flight.points,
       flightLinks: flight.links,
+      transitTracks: flight.tracks,
       zoneById: new Map(zones.map((z) => [z.id, z])),
       questById: new Map(quests.map((q) => [q.id, q])),
       dungeonById: new Map(dungeons.map((d) => [d.id, d])),

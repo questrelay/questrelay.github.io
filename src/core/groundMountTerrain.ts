@@ -1,4 +1,30 @@
 import { unzlibSync } from "fflate";
+import { BLOCKED, SURFACE, SWIM } from "./terrainGraph";
+import type { Floor } from "./terrainSearch";
+
+/** Share the exact directed run between the offline distance index and map playback.
+ * A diagonal needs permission on both corners as well as the two endpoints. */
+export function mountRuns(floors: Floor[], mask: GroundMountTerrain) {
+  const dry = (floor: Floor) => (floor.flags & (SURFACE | SWIM | BLOCKED)) === SURFACE;
+  let run = 0, start = 0;
+  let longest = { start: 0, end: 0, cost: 0 };
+  let prefix = longest;
+  for (let i = 1; i < floors.length; i++) {
+    const a = floors[i - 1], b = floors[i], map = a.tile.map;
+    const dr = Math.abs(a.row - b.row), dc = Math.abs(a.col - b.col);
+    if ((dr || dc) && dr <= 1 && dc <= 1 && dry(a) && dry(b) &&
+        mask.permits(map, a.row, a.col) && mask.permits(map, b.row, b.col) &&
+        mask.permits(map, a.row, b.col) && mask.permits(map, b.row, a.col)) {
+      run += dr && dc ? 14 : 10;
+      if (run > longest.cost) longest = { start, end: i, cost: run };
+      if (start === 0) prefix = longest;
+    } else {
+      start = i;
+      run = 0;
+    }
+  }
+  return { longest, prefix };
+}
 
 /** Nonempty 64x64 tiles of dry ADT ground outside every map-object footprint.
  * A ground flag on the walk graph alone does not establish permission to ride. */

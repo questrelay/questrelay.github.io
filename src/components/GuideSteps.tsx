@@ -6,7 +6,7 @@ import type { CharacterProfile, Dataset, Guide, GuideProgress, GuideStep } from 
 import { GuideStepList } from "./GuideStepList";
 import { GuideMapCard } from "./MapView";
 import { QuestRewardsButton } from "./QuestRewardsButton";
-import { RouteReplayer } from "./RouteReplayer";
+import { RouteReplayer, type Playback } from "./RouteReplayer";
 import { Button, Card } from "./ui";
 const GuideEditDialog = lazy(() => import("./GuideEditDialog"));
 
@@ -22,7 +22,8 @@ interface GuideStepsProps {
 
 export function GuideSteps({ guide, dataset, progress, profile, onToggle, onMakeCurrent, actions }: GuideStepsProps) {
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
-  const [playing, setPlaying] = useState(false);
+  const [playback, setPlayback] = useState<Playback>("idle");
+  const pause = () => { if (playback === "playing") setPlayback("paused"); };
   const [editing, setEditing] = useState(false);
   const current = currentStep(guide, progress);
   const currentIndex = current ? guide.steps.indexOf(current) : 0;
@@ -35,14 +36,14 @@ export function GuideSteps({ guide, dataset, progress, profile, onToggle, onMake
   const rewardLimit = completed ? undefined : remainingXpToCap(dataset.meta, characterLevel, liveXp);
 
   function followCurrent() {
-    setPlaying(false);
+    setPlayback("idle");
     setPreviewIndex(null);
   }
 
   function previewStep(stepId: string) {
     const next = guide.steps.findIndex(step => step.id === stepId);
     if (next < 0) return;
-    setPlaying(false);
+    setPlayback("idle");
     setPreviewIndex(stepId === current?.id ? null : next);
   }
 
@@ -52,7 +53,7 @@ export function GuideSteps({ guide, dataset, progress, profile, onToggle, onMake
         <div className="card-head">
           <div><span className="eyebrow">The route</span><h2>Every step, in order</h2></div>
           <div className="step-header-actions">{actions}<Button size="sm" variant="ghost" disabled={!selected}
-            onClick={() => { setPlaying(false); setEditing(true); }} icon={<Pencil size={14} />}>Edit a copy</Button></div>
+            onClick={() => { pause(); setEditing(true); }} icon={<Pencil size={14} />}>Edit a copy</Button></div>
         </div>
         <GuideStepList guide={guide} dataset={dataset} progress={progress} profile={profile} previewStepId={selected?.id}
           onSelect={step => previewStep(step.id)}
@@ -61,11 +62,11 @@ export function GuideSteps({ guide, dataset, progress, profile, onToggle, onMake
             onToggle(stepId, done);
           }} />
       </Card>
-      <RouteReplayer guide={guide} dataset={dataset} index={index} playing={playing} onPlayingChange={setPlaying}
+      <RouteReplayer guide={guide} dataset={dataset} index={index} playback={playback} onPlaybackChange={setPlayback}
         onSeek={setPreviewIndex}
         rewardAction={selected && <QuestRewardsButton key={selected.id} dataset={dataset} step={selected}
           race={guide.character.race} level={rewardLevel} diplomatRank={guide.character.diplomatRank}
-          xpLimit={rewardLimit} onOpen={() => setPlaying(false)} />}
+          xpLimit={rewardLimit} onOpen={pause} />}
         onMakeCurrent={selected && selected.id !== current?.id ? () => {
           onMakeCurrent(selected);
           followCurrent();

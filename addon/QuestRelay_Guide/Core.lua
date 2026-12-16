@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.96"
+QuestRelay.VERSION = "0.0.97"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -1035,6 +1035,14 @@ function QuestRelay:ReputationFarmProgress(step)
   return value, target.points, name or target.name
 end
 
+-- Previous can select a manually completed farm. For the selected step, live
+-- standing decides whether to track it, independently of the route's checkmark.
+function QuestRelay:FarmTrackingActive(step)
+  local current, goal = self:ReputationFarmProgress(step)
+  if current ~= nil then return current < goal, true end
+  return not self:IsDone(step.id), false
+end
+
 -- Older routes exported the suggested mix in the detail text. Only extend
 -- that list to unlisted pirates where the Forever award and gray tier agree.
 local bloodsailCrew = {[4505]=43, [1562]=40, [1565]=44, [1653]=44, [1561]=40, [4506]=43, [1563]=42, [1564]=42}
@@ -1135,27 +1143,28 @@ local function farmKillGroups(self, step)
     local group = byNpc[target.npc]
     if group and target.name then group.names[#group.names + 1] = target.name end
   end
-  local firstRate, mixed = nil, false
   for _, group in ipairs(groups) do
     local names, ids = group.names, group.ids
-    if #names > 0 then
-      mixed = mixed or (firstRate ~= nil and firstRate ~= group.rate)
-      firstRate = firstRate or group.rate
-      if #ids > 1 then
-        local crew, officers = true, true
-        for _, id in ipairs(ids) do
-          crew, officers = crew and bloodsailCrew[id], officers and bloodsailOfficers[id]
-        end
-        if crew and #ids == 8 then group.label, group.tableLabel = "Any regular Bloodsail crew", "Regular Bloodsail crew"
-        elseif officers and #ids == 7 then group.label, group.tableLabel = "Any named Bloodsail pirate", "Named Bloodsail pirates"
-        elseif crew and #names > 2 then group.label = "Listed Bloodsail crew"
-        elseif officers and #names > 2 then group.label = "Listed named Bloodsail pirates"
-        elseif #names == 1 then group.label = names[1] .. " or equivalent camp mobs"
-        else group.label = table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names] end
+    if #names > 0 and #ids > 1 then
+      local crew, officers = true, true
+      for _, id in ipairs(ids) do
+        crew, officers = crew and bloodsailCrew[id], officers and bloodsailOfficers[id]
       end
+      if crew and #ids == 8 then group.label, group.tableLabel = "Any regular Bloodsail crew", "Regular Bloodsail crew"
+      elseif officers and #ids == 7 then group.label, group.tableLabel = "Any named Bloodsail pirate", "Named Bloodsail pirates"
+      elseif crew and #names > 2 then group.label = "Listed Bloodsail crew"
+      elseif officers and #names > 2 then group.label = "Listed named Bloodsail pirates"
+      elseif #names == 1 then group.label = names[1] .. " or equivalent camp mobs"
+      else group.label = table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names] end
     end
   end
-  return byNpc, mixed
+  return byNpc
+end
+
+local function estimatedKillsLeft(pool, current, goal)
+  if pool and pool.rate > 0 and current ~= nil then
+    return math.ceil(math.max(0, goal - current) / pool.rate)
+  end
 end
 
 -- Older guide strings and Guides.lua files only included the quota in the title.
@@ -1187,9 +1196,18 @@ function QuestRelay:GrindKillProgress(step, target)
   local have, need, name = savedGrindProgress(self, step, target)
   if need and not target then
     local pool = farmKillGroups(self, step)[step.npc]
-    if pool then name = pool.label or name end
+    if pool then
+      return have, need, pool.label or name, estimatedKillsLeft(pool, self:ReputationFarmProgress(step))
+    end
   end
   return have, need, name
+end
+
+function QuestRelay:GrindKillHeadline(step)
+  local have, need, name, left = self:GrindKillProgress(step)
+  if need then
+    return "Kill " .. name, self:ObjectiveCountText({have=have, need=need, farmKillsLeft=left})
+  end
 end
 
 local recentGrindDeaths = {}
@@ -1200,10 +1218,9 @@ function QuestRelay:RecordGrindKill(guid, targetName)
   local kind, id = guid:match("^(%a+)%-[^-]+%-[^-]+%-[^-]+%-[^-]+%-(%d+)%-")
   if kind ~= "Creature" and kind ~= "Vehicle" then return end
   id = tonumber(id)
-  local alternatives, mixed = farmKillGroups(self, step)
+  local alternatives = farmKillGroups(self, step)
   local pool = alternatives[id]
   local target
-  local countExtra = false
   if step.killTargets then
     local filled
     for _, mob in ipairs(step.killTargets) do
@@ -1217,14 +1234,11 @@ function QuestRelay:RecordGrindKill(guid, targetName)
         end
       end
     end
-    if not target and filled and pool and mixed then
-      local current, goal = self:ReputationFarmProgress(step)
-      if current and current < goal then target, countExtra = filled, true end
-    end
+    target = target or filled
     if not target then return end
   end
   local have, need, name = savedGrindProgress(self, step, target)
-  if not need or (have >= need and not countExtra) or self:IsDone(step.id) then return end
+  if not need then return end
   local npc = target and target.npc or tonumber(step.npc) or 0
   if npc > 0 then
     if id ~= npc and (not pool or alternatives[npc] ~= pool) then return end
@@ -1242,6 +1256,9 @@ function QuestRelay:RecordGrindKill(guid, targetName)
     end
     if (issecretvalue and issecretvalue(targetName)) or targetName ~= name then return end
   end
+  -- The plan's suggested mix can run out before the reputation target does.
+  local active, live = self:FarmTrackingActive(step)
+  if not active or (have >= need and not (pool and live)) then return end
   local character = self:CharacterKey()
   if not character then return end
   local now = GetTime()
@@ -2180,7 +2197,7 @@ function QuestRelay:StepObjectives(step)
     return {{namedInTitle = true, objective = {label = "Deliveries", have = have, need = target, done = have >= target}}}, other, {}
   end
   if step.kind == "reputation" and step.killTargets then
-    local alternatives, mixed = farmKillGroups(self, step)
+    local alternatives = farmKillGroups(self, step)
     local current, goal = self:ReputationFarmProgress(step)
     local pooled = {}
     for _, target in ipairs(step.killTargets) do
@@ -2190,10 +2207,8 @@ function QuestRelay:StepObjectives(step)
         local objective = pool and pooled[pool]
         if not objective then
           objective = {label = (pool and pool.label) or name, have = 0, need = 0}
-          if mixed and pool and current then
-            objective.farmKillsLeft = math.ceil(math.max(0, goal - current) / pool.rate)
-            objective.label = pool.tableLabel or objective.label
-          end
+          objective.farmKillsLeft = estimatedKillsLeft(pool, current, goal)
+          if objective.farmKillsLeft ~= nil then objective.label = pool.tableLabel or objective.label end
           focused[#focused + 1] = {objective = objective}
           if pool then pooled[pool] = objective end
         end

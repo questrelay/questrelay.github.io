@@ -72,4 +72,17 @@ assert(shownSpawns(canvas)==0 and shownSpawns(Minimap)==0,"A standing event shou
 QuestRelay:RefreshWorldWalk(canvas,1434,800,400,1)
 QuestRelay:RefreshMinimapWalk()
 assert(shownSpawns(canvas)==0 and shownSpawns(Minimap)==0,"Reaching the target must clear both maps")
+function QuestRelay:IsDone() return true end
+function QuestRelay:IsBrowsing() return true end
+x,y=.1,.5
+now=110; values[369]=150
+QuestRelay:FarmStandingChanged(step)
+QuestRelay:RefreshWorldWalk(canvas,1434,800,400,1)
+QuestRelay:RefreshMinimapWalk()
+assert(shownSpawns(canvas)==2 and shownSpawns(Minimap)==2 and QuestRelay.farmSession,
+  "a revisited farm below its standing goal still shows spawns and measures gains")
+now=115; values[369]=200
+QuestRelay:FarmStandingChanged(step)
+assert(shownSpawns(canvas)==0 and shownSpawns(Minimap)==0 and not QuestRelay.farmSession,
+  "both maps and the rate session stop once the revisited goal is met")
 print("Camp coverage, live gains, ETA, travel comparisons and off-site pauses passed")

@@ -182,6 +182,21 @@ do
     and not named.killed:IsVisible() and not crew.killed:IsVisible(), "the quota view clears the estimate header and recorded-kill column")
   QuestRelay.GrindKillProgress = progress
 
+  active = { id="deadwood", kind="reputation", title="Farm Timbermaw Hold reputation in Felwood",
+    reputationTarget={faction=576, name="Timbermaw Hold", points=1865},
+    killTargets={{npc=7154, name="Deadwood Gardener", count=84}, {npc=7153, name="Deadwood Warrior", count=153},
+      {npc=7155, name="Deadwood Pathfinder", count=56}},
+    killGroups={{repPerKill=5, npcs={7154, 7153, 7155}}} }
+  current = 1790
+  settings.compassFontSize, settings.compassWidth = 12, 665
+  QuestRelay:RefreshCompass()
+  check(header.killed:IsVisible() and header.count:IsVisible() and named.killed.text == "0" and named.count.text == "15"
+    and contains(named.label.text, "Deadwood Warrior") and not crew.label:IsVisible(),
+    "the Deadwood row separates observed kills from the live estimate for a single payout")
+  current = 1795
+  QuestRelay:RefreshCompass()
+  check(named.count.text == "14" and named.killed.text == "0", "gaining reputation alone never creates recorded kills")
+
   -- Older camps without payout data still need a readable, scrollable layout for every target.
   active = { kind = "reputation", title = "Farm the camp", killTargets = {} }
   for i, name in ipairs({"Scout", "Pathfinder", "Shadow Hunter", "Fire Caller", "Skullsplitter", "Bonecaster", "Mystic", "Witch Doctor"}) do

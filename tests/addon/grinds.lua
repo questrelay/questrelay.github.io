@@ -371,6 +371,64 @@ local leveled = QuestRelay:CompassObjectives(grouped)
 assert(#leveled == 2 and leveled[1].objective.have == 0 and leveled[2].objective.have == 1
   and leveled[1].objective.farmKillsLeft < leveled[2].objective.farmKillsLeft,
   "after a level change only pirates still paying the same amount share credit")
+
+-- A manual completion followed by Previous must not silence a still-needed farm.
+local deadwood = {id="felwood", kind="reputation", title="Farm Timbermaw Hold reputation in Felwood",
+  reputationTarget={faction=576, name="Timbermaw Hold", points=1865},
+  killTargets={{npc=7154, name="Deadwood Gardener", count=84}, {npc=7153, name="Deadwood Warrior", count=153},
+    {npc=7155, name="Deadwood Pathfinder", count=56}},
+  killGroups={{repPerKill=5, npcs={7154, 7153, 7155}}},
+}
+QuestRelayGuides.Test.steps = {deadwood, after}
+live[576] = {factionID=576, currentStanding=1790}
+QuestRelay:ResetProgress()
+QuestRelay:MarkDone(deadwood.id, true)
+kill(7153, "offstep")
+QuestRelay:Prev()
+local function deadwoodCounts(have, left)
+  local row = QuestRelay:CompassObjectives(deadwood)[1].objective
+  assert(row.have == have and row.need == 293, "record only observed Deadwood kills on the selected farm")
+  assert(row.farmKillsLeft == left, "estimate remaining Deadwood from live Timbermaw standing")
+  assert(QuestRelay:IsDone(deadwood.id) and QuestRelay:IsBrowsing() and QuestRelay:CurrentStep() == deadwood,
+    "tracking must not undo the manual mark or move the player out of browse mode")
+end
+kill(7153, "warrior", UnitGUID("player"))
+kill(7153, "warrior")
+kill(7155, "stranger", "Player-1-stranger")
+kill(701, "othercamp")
+live[576].currentStanding = 1795
+fire("UPDATE_FACTION")
+deadwoodCounts(1, 14)
+QuestRelay:InitDB()
+kill(7154, "gardener")
+kill(7155, "pathfinder")
+live[576].currentStanding = 1806
+fire("FACTION_STANDING_CHANGED")
+deadwoodCounts(3, 12)
+live[576].currentStanding = nil
+kill(7153, "unknown")
+deadwoodCounts(3, nil)
+live[576].currentStanding = 1865
+fire("UPDATE_FACTION")
+kill(7153, "met")
+deadwoodCounts(3, 0)
+
+-- The planned number can also be too low. Keep counting until the live goal.
+live[576].currentStanding = 1800
+deadwood.killTargets = {{npc=7153, name="Deadwood Warrior", count=1}}
+QuestRelay:ResetProgress()
+kill(7153, "first")
+kill(7153, "extra")
+local over = QuestRelay:CompassObjectives(deadwood)[1].objective
+assert(over.have == 2 and over.farmKillsLeft == 13 and not over.done, "a single payout does not cap live progress")
+deadwood.killTargets = nil
+deadwood.npc, deadwood.npcName, deadwood.killTarget = 7153, "Deadwood Warrior", 1
+QuestRelay:ResetProgress()
+QuestRelay:MarkDone(deadwood.id, true)
+QuestRelay:Prev()
+kill(7153, "single")
+kill(7154, "singleextra")
+assert(QuestRelay:GrindKillProgress(deadwood) == 2, "a single-target export can resume and exceed the planned quota too")
 print("Reputation farm live completion, kill credit, persistence and legacy guides passed")
 
 dofile("addon/QuestRelay_Guide/Profile.lua")

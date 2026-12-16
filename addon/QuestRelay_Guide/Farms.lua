@@ -39,17 +39,19 @@ local function killFarm(step)
     (step.killTargets or step.killTarget or step.killGroups)
 end
 
+local function trackingActive(self, step)
+  local now = GetTime()
+  if self.farmDisplayStep ~= step or not self.farmDisplayChecked or now-self.farmDisplayChecked >= 1 then
+    self.farmDisplayDone = not self:FarmTrackingActive(step)
+    self.farmDisplayStep,self.farmDisplayChecked = step,now
+  end
+  return not self.farmDisplayDone
+end
+
 function QuestRelay:ActiveFarmArea(step)
   if not killFarm(step) then return end
   local info=self:DecodeFarmInfo(step.farmInfo)
-  if not info then return end
-  local now = GetTime()
-  if self.farmDisplayStep ~= step or not self.farmDisplayChecked or now-self.farmDisplayChecked >= 1 then
-    local current,goal=self:ReputationFarmProgress(step)
-    self.farmDisplayDone = self:IsDone(step.id) or (current and current >= goal)
-    self.farmDisplayStep,self.farmDisplayChecked = step,now
-  end
-  if not self.farmDisplayDone then
+  if info and trackingActive(self,step) then
     info.bounds=info.bounds or self:WalkMapBounds(info.map)
     return info
   end
@@ -85,7 +87,7 @@ local function newSession(step,info)
 end
 
 function QuestRelay:SampleFarm(step)
-  if not killFarm(step) or self:IsDone(step.id) then self.farmSession=nil; return end
+  if not killFarm(step) or not trackingActive(self,step) then self.farmSession=nil; return end
   local info=self:DecodeFarmInfo(step.farmInfo)
   local session=self.farmSession
   if not session or session.step~=step then
@@ -182,9 +184,7 @@ end
 function QuestRelay:FarmStandingChanged(step)
   self.farmDisplayChecked = nil
   if not killFarm(step) then return end
-  local current, goal = self:ReputationFarmProgress(step)
-  if current and current >= goal then
-    self.farmDisplayStep, self.farmDisplayChecked, self.farmDisplayDone = step, GetTime(), true
+  if not trackingActive(self,step) then
     hide(world)
     hide(mini)
   end

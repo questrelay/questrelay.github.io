@@ -1119,6 +1119,12 @@ code {
 .replay-speed { display: flex; align-items: center; gap: 5px; margin-left: auto; font-size: 12px; color: var(--muted); }
 .replay-speed .select { width: auto; min-width: 65px; font-size: 12px; padding-block: 5px; }
 .replay-scrub { width: 100%; }
+.replay-travel { display: flex; align-items: center; gap: 10px; min-height: 16px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.replay-travel span:first-child { color: var(--green); font-weight: 600; }
+.replay-travel progress { flex: 1; min-width: 26px; height: 5px; accent-color: var(--green); }
+.replay-travel span:last-child { white-space: nowrap; }
+.replay:has(.replay-travel) :is(.map-legend, .map-hint, .you-here) { display: none; }
+.replay:has(.replay-travel) .map-zoom:not(:hover, :focus-within) { opacity: 0.55; }
 
 /* Reputation page --------------------------------------------------------- */
 .reputation-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

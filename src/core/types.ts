@@ -654,12 +654,14 @@ export interface FlightData {
   points: FlightPoint[];
   links: FlightLink[];
   transports: FlightTransport[];
+  /** Directed ticket edges keyed by departure/arrival station IDs. */
+  tracks?: Record<string, [map: number, north: number, west: number, yards: number][]>;
 }
 
 export interface Dataset {
   /** Outdoor walking distances in yards. Infinity means no mapped walking connection. */
   terrain?: Pick<import("./terrain").TerrainRouter, "distance" | "path"> &
-    Partial<Pick<import("./terrain").TerrainRouter, "groundMountBonus" | "rideableYards" | "departureTravelBuild">>;
+    Partial<Pick<import("./terrain").TerrainRouter, "groundMountBonus" | "rideableYards" | "departureTravelBuild" | "replayPath">>;
   groundMountBonus?: number;
   meta: DatasetMeta;
   zones: Zone[];
@@ -674,6 +676,7 @@ export interface Dataset {
   maps: MapInfo[];
   flightPoints: FlightPoint[];
   flightLinks: FlightLink[];
+  transitTracks?: FlightData["tracks"];
   inns: Inn[];
   zoneById: Map<number, Zone>;
   factionById: Map<number, FactionInfo>;

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { CharacterProfile, Dataset, GuideStep, Zone } from "../core/types";
 import { atlasPoint, mapUrl, regionOf, shapePath } from "./atlas";
 import { activeWalkingLeg, hasMapPosition, mapLegs, nearbyWalkingPaths, projectPoint, projectWalk, type MapOrigin } from "./mapWalks";
 import { atlasZoomLimit, MAP_ZOOM_STEP, panMapViewport, zoneZoomLimit, zoomMapViewport, type MapViewport } from "../core/mapViewport";
 import { useApp } from "../state";
 import { MapTerrainOverlay } from "./MapTerrainOverlay";
+import { ReplayMarker, ReplayTrack, ReplayZone } from "./MapPlayback";
 import { Segmented } from "./ui";
 import { Map as MapIcon, Minus, Plus, RotateCcw } from "lucide-react";
 
@@ -162,6 +163,7 @@ function useMapViewport(baseW: number, baseH: number, limitAt: (fittedWidth: num
     percent: Math.round(zoom * 100),
     /** Inverse zoom, used to keep pins and route lines screen-sized. */
     markerScale: view.w / baseW,
+    pixelScale: view.w / (fittedWidth || baseW),
     onPointerDown,
     onPointerMove,
     finishPointer,
@@ -481,6 +483,7 @@ export function AtlasMap({
         {panels.map(panel => (
           <g key={panel.id} transform={`translate(${panel.offset}, 0)`}>
             <WalkingOverlay dataset={dataset} paths={walking.paths} activeIndex={activeIndex} surface={panel} scale={markerScale} />
+            <ReplayTrack dataset={dataset} surface={panel} />
           </g>
         ))}
         {pins.map(id => {
@@ -524,6 +527,7 @@ export function AtlasMap({
             </g>
           </g>
         )}
+        <ReplayMarker dataset={dataset} surfaces={panels} scale={viewport.pixelScale} reveal={viewport.reveal} />
       </svg>
       <MapZoomControls
         percent={viewport.percent}
@@ -665,6 +669,7 @@ export function ZoneMap({ zoneId, steps, activeStepId, profile, origin, fill = f
         ))}
         <WalkingOverlay dataset={dataset} paths={walking.paths} activeIndex={focusIndex} surface={zone.map}
           zoneId={zoneId} scale={markerScale} />
+        <ReplayTrack dataset={dataset} surface={zone.map} zone={zoneId} />
         {pins.map((_, index) => index !== activeIndex && renderPin(index))}
         {you && (
           <g transform={`translate(${you[0]}, ${you[1]}) scale(${markerScale})`} className="you-here">
@@ -674,6 +679,7 @@ export function ZoneMap({ zoneId, steps, activeStepId, profile, origin, fill = f
           </g>
         )}
         {activeIndex >= 0 && renderPin(activeIndex)}
+        <ReplayMarker dataset={dataset} surfaces={[zone.map]} zone={zoneId} scale={viewport.pixelScale} reveal={viewport.reveal} />
       </svg>
       <MapZoomControls
         percent={viewport.percent}
@@ -705,6 +711,8 @@ export function GuideMapCard({ steps, activeStepId, profile, origin, title = "Ro
 }) {
   const { dataset } = useApp();
   const [mode, setMode] = useState<"atlas" | "zone">(defaultMode);
+  const following = useContext(ReplayZone);
+  const displayMode = following === "atlas" ? "atlas" : mode;
   const zones = useMemo(() => {
     if (!dataset) return [];
     const ids = new Set<number>();
@@ -720,10 +728,10 @@ export function GuideMapCard({ steps, activeStepId, profile, origin, title = "Ro
   const [selected, setSelected] = useState<number>(activeZone);
   const zone = selected || activeZone;
   const extraZone = zones.some(z => z.id === zone) ? undefined : dataset?.zoneById.get(zone);
-  useEffect(() => {
-    const zoneId = steps.find((step) => step.id === activeStepId)?.zone;
-    if (zoneId) setSelected(zoneId);
-  }, [activeStepId, steps]);
+  useLayoutEffect(() => {
+    if (typeof following === "number") setSelected(following);
+    else if (activeZone) setSelected(activeZone);
+  }, [activeStepId, activeZone, following]);
 
   return (
     <div className="card map-card">
@@ -734,14 +742,14 @@ export function GuideMapCard({ steps, activeStepId, profile, origin, title = "Ro
         </div>
         <div className="map-controls">
           <Segmented
-            value={mode}
+            value={displayMode}
             onChange={(v) => setMode(v)}
             options={[
               { value: "atlas", label: "Atlas" },
               { value: "zone", label: "Zone" },
             ]}
           />
-          {mode === "zone" && (
+          {displayMode === "zone" && (
             <select className="select compact" value={zone} onChange={(e) => setSelected(Number(e.target.value))} aria-label="Zone">
               {extraZone && <option value={extraZone.id}>{extraZone.name}</option>}
               {zones.map((z) => (
@@ -753,7 +761,7 @@ export function GuideMapCard({ steps, activeStepId, profile, origin, title = "Ro
           )}
         </div>
       </div>
-      {mode === "atlas" ? (
+      {displayMode === "atlas" ? (
         <AtlasMap steps={steps} activeStepId={activeStepId} profile={profile} origin={origin} height={height} fill={fill} onZoneSelect={(id) => { setSelected(id); setMode("zone"); }} />
       ) : (
         <ZoneMap key={zone} zoneId={zone} steps={steps} stepOffset={0} activeStepId={activeStepId} onStepSelect={onStepSelect}

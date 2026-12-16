@@ -616,10 +616,9 @@ function QuestRelay:RefreshCompass()
 
   local title = objectiveTitle or self:DisplayStepTitle(step, "Next step")
   local headlineCount
-  local killed, target, mobName = self:GrindKillProgress(step)
-  if target then
-    title = "Kill " .. mobName
-    headlineCount = string.format("%d/%d", killed, target)
+  local killTitle, killCount = self:GrindKillHeadline(step)
+  if killTitle then
+    title, headlineCount = killTitle, killCount
   elseif objectiveTitle then
     headlineCount = self:ObjectiveCountText(focused[1].objective)
   elseif #focused == 1 and focused[1].namedInTitle and not multiple and #(step.objectives or {}) <= 1

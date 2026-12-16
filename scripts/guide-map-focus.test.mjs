@@ -137,6 +137,78 @@ test("Steps combines the searchable route and replay without changing the charac
   assert.equal(JSON.parse(await saved())[guide.id].currentStepId, "finish");
 });
 
+test("replay follows the mount on both maps and preserves the paused position and saved progress", async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const from = { zone: 17, x: 42, y: 79 };
+  const steps = [
+    { ...guide.steps[0], ...from, zoneName: "The Barrens", x: 44, walkFrom: from, rideApproach: true },
+    { ...guide.steps[1], ...from, zoneName: "The Barrens", walkFrom: { ...from, x: 44 }, walkOnly: true },
+  ];
+  const saved = { ...guide, character: { ...guide.character, ...from, source: "addon",
+    usableMountBuild: 71139, usableMountSpells: [18990] }, steps };
+  await page.addInitScript(g => localStorage.setItem("questrelay.v1.guides", JSON.stringify([g])), saved);
+  await page.goto(server.resolvedUrls.local[0] + "#/guide/" + saved.id);
+  await page.getByRole("tab", { name: /^Steps/ }).click();
+  const progress = () => page.evaluate(() => localStorage.getItem("questrelay.v1.progress"));
+  const initial = await progress();
+  const button = name => page.getByRole("button", { name, exact: true });
+  const speed = page.getByRole("combobox", { name: "Speed" });
+  assert.equal(await speed.inputValue(), "1");
+  const marker = page.locator(".zone-map .replay-marker");
+  const position = () => marker.getAttribute("transform", { timeout: 2000 });
+  await speed.selectOption("4");
+  await button("Play").click();
+  const first = await position();
+  assert.equal(await page.locator(".map-shell .map-legend").isVisible(), false,
+    "the legend must not cover the player at a map edge");
+  await page.locator(".replay-travel").getByText(/Riding.*60%/).waitFor({ timeout: 3000 });
+  await page.waitForFunction(p => document.querySelector(".replay-marker")?.getAttribute("transform") !== p, first);
+  await button("Pause").click();
+  const paused = await position();
+  assert.notEqual(paused, first);
+  await page.getByRole("radio", { name: "Atlas" }).click();
+  await page.locator(".world-map .replay-marker").waitFor({ timeout: 2000 });
+  const dot = await page.locator(".replay-marker").boundingBox();
+  assert.ok(dot.width >= 16, "the moving marker should remain legible at atlas scale");
+  await page.getByRole("radio", { name: "Zone", exact: true }).click();
+  await speed.selectOption("16");
+  assert.equal(await position(), paused);
+  await button("Play").click();
+  await page.waitForFunction(p => document.querySelector(".replay-marker")?.getAttribute("transform") !== p, paused);
+  await button("Reset").click();
+  assert.equal(await marker.count(), 0);
+  assert.equal(await page.locator(".map-shell .map-legend").isVisible(), true);
+  await button("Next").click();
+  await page.getByRole("slider", { name: "Route step" }).press("Home");
+  await button("Play").click();
+  await page.locator(".replay-travel").getByText(/Running/).waitFor({ timeout: 3500 });
+  assert.equal(await page.getByRole("slider", { name: "Route step" }).inputValue(), "1");
+  await button("Replay").waitFor({ timeout: 3500 });
+  assert.equal(await progress(), initial);
+});
+
+test("a through flight traces the client waypoints, lands in the next zone and then runs to the objective", async t => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 700 } });
+  t.after(() => page.close());
+  const steps = [{ ...guide.steps[0], kind: "fly", title: "Fly to Gadgetzan", zone: 17, zoneName: "The Barrens",
+    x: 44.46, y: 59.1, flightTo: 40, detail: "From Camp Taurajo via Freewind Post · about 4 min",
+    arrival: { zone: 440, x: 51.62, y: 25.52, z: 10.19 }, journeyDestination: { zone: 440, x: 72.79, y: 45.34, z: 2 } }];
+  await page.addInitScript(g => localStorage.setItem("questrelay.v1.guides", JSON.stringify([g])), { ...guide, steps });
+  await page.goto(server.resolvedUrls.local[0] + "#/guide/" + guide.id);
+  await page.getByRole("tab", { name: /^Steps/ }).click();
+  await page.getByRole("combobox", { name: "Speed" }).selectOption("64");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const track = page.locator(".replay-track").first();
+  await track.waitFor({ state: "attached", timeout: 2000 });
+  assert.ok((await track.getAttribute("points")).split(" ").length > 10);
+  await page.locator(".replay-travel").getByText(/Running/).waitFor({ timeout: 6000 });
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  const map = page.getByRole("img", { name: "Map of Tanaris" });
+  assert.equal(await map.locator(".replay-marker").count(), 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+});
+
 async function openGuide(context) {
   const page = context ? await context.newPage() : await browser.newPage({ reducedMotion: "reduce" });
   await page.addInitScript(guide => localStorage.setItem("questrelay.v1.guides", JSON.stringify([guide])), guide);

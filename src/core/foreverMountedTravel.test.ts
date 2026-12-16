@@ -9,6 +9,9 @@ import { TerrainRouter } from "./terrain";
 import { planRoute } from "./planner";
 import { FlightRoutes } from "./flightRoutes";
 import { applyPlanningOverrides } from "./planningOverrides";
+import { mapLegs } from "./mapWalks";
+import { replayStep } from "./travelReplay";
+import { terrainWorldPoint } from "./terrain";
 import type { CharacterProfile, Dataset } from "./types";
 
 let data: Dataset;
@@ -429,6 +432,16 @@ it("finishes the Gadgetzan taxi at the same time for riders and walkers, before 
     expect(taxi.title).toBe("Fly to Gadgetzan");
     // 18 seconds to interact, one minute to board and 3.628 minutes in flight.
     expect(taxi.time! - taxi.landingWalkMinutes!).toBeCloseTo(4.928, 6);
+    const legs = mapLegs(result.steps, character);
+    const replay = replayStep(data, result, 0, legs);
+    const flight = replay.segments.filter(s => s.label.startsWith("Flight"));
+    // This ticket runs via Freewind Post. Boarding is separate from the flight.
+    expect(flight.at(-1)!.end - flight[0].start).toBeCloseTo(217.68, 2);
+    const trace = flight.map(s => terrainWorldPoint(data.zoneById.get(s.to!.zone), s.to!)!);
+    expect(trace.some(p => Math.hypot(p.north + 2303.2, p.west + 1829.6) < 1)).toBe(true);
+    expect(trace.some(p => Math.hypot(p.north + 5455.3, p.west + 2401.9) < 1)).toBe(true);
+    expect(replay.segments.some(s => s.label.includes("Riding"))).toBe(mounted);
+    expect(replayStep(data, result, 1, legs).seconds).toBe(0);
     expect(taxi.landingWalkMinutes).toBeCloseTo(mounted ? 3.543021 : 4.375164, 5);
     expect(taxi.journeyDestination).toMatchObject({ zone: beacon.zone, x: beacon.x, y: beacon.y, z: beacon.z });
     expect(beacon.time).toBeCloseTo(mounted ? 51.565638 : 52.397781, 5);

@@ -144,6 +144,22 @@ from the estimate.
 The guide remembers this choice when you regenerate it. **Reset start** goes
 back to your character's location. Your synced profile stays unchanged.
 
+### Replay travel on the map
+
+Open a guide, select **Steps**, and press **Play**. The turquoise marker follows
+the approach to the selected step, starting from the guide's chosen position
+for step one. Switch between **Zone** and **Atlas**, pause, or change **Speed**
+without losing your place. Selecting a different step stops playback. Previewing
+a route leaves your saved progress alone.
+
+At **1×**, the marker runs at 7 yards per second. On eligible ground, a mount
+confirmed in the guide's addon profile raises that to 11.2 yards per second
+for a +60% mount or 14 for a +100% mount. The replay allows time to mount
+and dismount. It also accounts for swimming, escorts, scheduled departures,
+and travel after landing. Dashed turquoise lines show flight and vessel paths.
+The clock estimates travel for the current step. Quest work and combat get
+a brief pause. Unmapped ground and manual transfers are skipped.
+
 ### Compare or edit a saved guide
 
 In **My guides**, choose **Compare** to see how two routes perform against
@@ -251,8 +267,15 @@ to see other objectives, rewards, and upcoming steps. The top compass
 shows distance in yards and the live counts for each objective in the current
 quest. For a reputation farm, the compass and tracker show how much reputation
 is left to earn, along with your current standing and the target for that step.
-Any source of reputation counts. The step completes when you reach its target,
-even if you have kills left on the list. On Booty Bay farms, ordinary Bloodsail
+**Killed** counts kills the addon observed while you had the farm selected.
+**Est. kills left** uses your live standing and the guide's reputation per kill.
+Reputation from quests and other sources lowers the estimate without adding
+kills. If the standing or reward is unknown, the original kill quota is shown.
+The guide advances when you reach the target. If you use **Previous** to revisit
+a marked farm below its target, tracking resumes while you browse. Use **Next**
+when you're ready to leave the step.
+
+On Booty Bay farms, ordinary Bloodsail
 crew such as Deckhands, Mages and Sea Dogs share a kill counter. Named Bloodsail
 pirates have their own shared counter. Kill counters carry over when you reload
 or log back in.

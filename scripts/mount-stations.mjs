@@ -14,9 +14,9 @@ const readJSON = async (name) => JSON.parse(await readFile(join(directory, name 
 const buffer = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 try {
   const { TerrainRouter } = await server.ssrLoadModule("/src/core/terrain.ts");
-  const { GroundMountTerrain } = await server.ssrLoadModule("/src/core/groundMountTerrain.ts");
+  const { GroundMountTerrain, mountRuns } = await server.ssrLoadModule("/src/core/groundMountTerrain.ts");
   const { floorKey } = await server.ssrLoadModule("/src/core/terrainSearch.ts");
-  const { CELL_YARDS, SURFACE, SWIM, BLOCKED } = await server.ssrLoadModule("/src/core/terrainGraph.ts");
+  const { CELL_YARDS } = await server.ssrLoadModule("/src/core/terrainGraph.ts");
   const base = await readFile(maskPath),
     graph = await readFile(join(directory, "terrain.bin"));
   assert.equal(base.subarray(0, 4).toString(), "QRM3");
@@ -33,36 +33,8 @@ try {
       const walk = this.search.walk(start, end, true);
       const floors = walk && this.search.path(start, end, walk);
       if (!floors) return [0, 0];
-      let run = 0;
-      let longest = 0;
-      let prefix = 0, atStart = true;
-      const dryGround = (floor) => (floor.flags & (SURFACE | SWIM | BLOCKED)) === SURFACE;
-      for (let i = 1; i < floors.length; i++) {
-        const from = floors[i - 1],
-          to = floors[i];
-        const dr = Math.abs(from.row - to.row),
-          dc = Math.abs(from.col - to.col);
-        const map = start.tile.map;
-        if (
-          (dr || dc) &&
-          dr <= 1 &&
-          dc <= 1 &&
-          dryGround(from) &&
-          dryGround(to) &&
-          mask.permits(map, from.row, from.col) &&
-          mask.permits(map, to.row, to.col) &&
-          mask.permits(map, from.row, to.col) &&
-          mask.permits(map, to.row, from.col)
-        ) {
-          run += dr && dc ? 14 : 10;
-          longest = Math.max(longest, run);
-          if (atStart) prefix = run;
-        } else {
-          atStart = false;
-          run = 0;
-        }
-      }
-      return [longest, prefix].map(cost => Math.min(65535, Math.floor((cost * CELL_YARDS) / 10)));
+      const { longest, prefix } = mountRuns(floors, mask);
+      return [longest, prefix].map(({ cost }) => Math.min(65535, Math.floor((cost * CELL_YARDS) / 10)));
     }
   }
   const terrain = new MountSampler(

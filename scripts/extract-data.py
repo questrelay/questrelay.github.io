@@ -331,6 +331,46 @@ def taxi_links(con: sqlite3.Connection, station_ids: set[int]) -> list[list]:
     return links
 
 
+def transit_tracks(con: sqlite3.Connection, flight: dict) -> dict:
+    """Map replay uses the same directed client nodes as taxi fares and passenger stops.
+    Store rounded world yards and each incoming 3-D segment length for pacing.
+    Zero-length map changes break the line at the loading screen.
+    """
+    tracks = {}
+    def record(a, b, nodes):
+        track = []
+        for i, (map_id, north, west, height) in enumerate(nodes):
+            prev = nodes[i - 1]
+            yards = math.dist(prev[1:], (north, west, height)) if i and prev[0] == map_id else 0
+            track.append([map_id, round(north), round(west), round(yards, 1)])
+        if any(p[3] for p in track):
+            tracks[f"{a}/{b}"] = track
+
+    links = {tuple(link[:2]) for link in flight["links"]}
+    rides = {(e["from"], e["to"]) for e in flight["transports"] if e["kind"] in ("boat", "zeppelin", "skycutter")}
+    routes = con.execute("""
+        SELECT p.ID, p.FromTaxiNode, p.ToTaxiNode, n.ID, n.Delay, n.ContinentID, n.Loc_0, n.Loc_1, n.Loc_2
+        FROM client_taxipath p JOIN client_taxipathnode n ON n.PathID = p.ID
+        ORDER BY p.ID, n.NodeIndex
+    """)
+    docks = {passenger_transit.dock_id(node) for node, *_ in passenger_transit.DOCKS}
+    for _, rows_for_path in groupby(routes, key=lambda row: row[0]):
+        path = list(rows_for_path)
+        a, b = path[0][1:3]
+        stops = [(i, passenger_transit.dock_id(row[3])) for i, row in enumerate(path)
+                 if passenger_transit.dock_id(row[3]) in docks]
+        points = [row[5:] for row in path]
+        if stops:
+            for (start, dock), (end, landing) in pairwise(stops + stops[:1]):
+                if (dock, landing) in rides:
+                    record(dock, landing, (points + points)[start:(end if end > start else end + len(path)) + 1])
+        elif (a, b) in links and a != b and not any(row[4] for row in path):
+            record(a, b, points)
+    if missing := [(a, b) for a, b in rides if f"{a}/{b}" not in tracks]:
+        raise ValueError(f"Missing passenger tracks: {missing}")
+    return tracks
+
+
 def open_db(path: Path) -> sqlite3.Connection:
     if not path.is_file():
         sys.exit(f"Quest database not found: {path}")
@@ -2173,6 +2213,7 @@ def main() -> None:
     passenger_transit.add_passenger_routes(con, map_by_area, flight_points, transports, tram)
     reviewed_contact_approaches.add_mazthoril_runes(flight_points, connect_stations)
     flight = {"points": flight_points, "links": flight_links, "transports": transports}
+    flight["tracks"] = transit_tracks(con, flight)
 
     # Assistants can stand in the same building without offering a hearthstone bind.
     inns = []

@@ -600,11 +600,8 @@ local function trackerData(self, guide, step)
       data.detailOnExpand = true
     end
   elseif data.standing then
-    local have, need, mob = self:GrindKillProgress(step)
-    if need then
-      data.title = "Kill " .. mob
-      data.killCount = string.format("%d/%d", have, need)
-    end
+    local killTitle, killCount = self:GrindKillHeadline(step)
+    if killTitle then data.title, data.killCount = killTitle, killCount end
   elseif (step.quest and step.quest ~= 0) or (step.questName and step.questName ~= "") or step.objectives then
     local focused, others, quests = self:StepObjectives(step)
     local status, action, hint = self:QuestAttemptNotice(step, quests)
