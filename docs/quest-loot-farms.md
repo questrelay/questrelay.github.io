@@ -1,5 +1,25 @@
 # Outdoor quest loot in Forever
 
+## Runecloth
+
+The [Runecloth sample table](../scripts/forever-runecloth.csv) records a December 16, 2026 review of [Wowhead Forever's Runecloth drops](https://www.wowhead.com/forever/item=14047/runecloth) and the corresponding Forever NPC loot tables. The planner uses the same records for the initial 60-piece donation, repeat 20-piece donations and other quests that require Runecloth.
+
+Each row identifies one creature by ID and name. The `sample_page` column identifies the source of the counts. For `item`, use the Runecloth page. For `npc`, open the Forever NPC page for that ID, such as [Haunting Vision](https://www.wowhead.com/forever/npc=4472/haunting-vision), and find Runecloth in its loot table. Quantity ranges come from the NPC tables. When the two pages showed different sample sizes for the same creature, we kept the larger matching Forever sample. Adding the two could count the same kills twice. The review excluded Classic Era rows, percentages without counts and samples below 100 kills. Unreviewed sources retain their existing data.
+
+The [Scarlet Spellbinder](https://www.wowhead.com/forever/npc=4494/scarlet-spellbinder) sample shows Runecloth on 3,899 of 10,394 kills. The probability of getting any cloth is about 37.5%. A successful drop gives 1–3 pieces. The planner estimates 0.75 pieces per kill by assuming each stack size is equally likely. Wowhead gives the range without the individual frequencies. For sources without a verified range the planner budgets one piece per successful drop.
+
+The catalog stores the observed fraction in `reportedChance`, the range in `dropQuantity` and the estimated pieces per kill in the historical `chance` field. For a partial stack the planner estimates how many successful drops are still needed. A player with 59 of 60 cloth needs one successful drop regardless of its size. Spawn availability and travel time still affect which camp wins.
+
+To refresh a sample, replace its counts in the table, update the range from the NPC record if available and run the [data extraction](../README.md) followed by `npx vitest run src/core/foreverRunecloth.test.ts`. The build uses the reviewed snapshot offline.
+
+## Personal solo farming time
+
+The addon keeps up to 40 intervals per character. Each records the target NPC ID, player level and elapsed milliseconds between two credited kills on the same active outdoor step. The timer resets on a step change, an unrelated kill, a zone change, death, going AFK or joining a group. The addon discards intervals shorter than two seconds or longer than 90 seconds. Looting and ordinary movement are included even when the desired item never drops. A short interruption can still affect the average.
+
+The planner uses the mean after five valid intervals against ordinary enemies of comparable difficulty, from the planned character level or the previous two levels. It groups enemies whose maximum level is at least six below the character separately. For comparable elites it doubles the ordinary time, using the same estimate as reputation farming. Elite kills never count toward the ordinary average. Group routes, instances and insufficient samples use the existing estimates. Travel to the camp and any additional wait for respawns still count separately.
+
+For example, 60 Runecloth from Wailing Death takes an estimated 92.3 kills with the reviewed drop data. At the default eight seconds per kill, that is about 12.3 minutes. A sample average of 20 seconds per kill raises the same estimate to 30.8 minutes. This example excludes travel and assumes a stocked camp. The timings change the cost of a farm and can change which camp the planner picks. They leave drop probabilities and XP per kill alone.
+
 ## Checking the rest of the catalog after Singing Blue Crystal
 
 The review covered all 4,784 shipped quests and their 3,572 item objectives. The earlier loot check read the base database and missed requirements restored from Forever client records. Including those requirements uncovered 54 more recorded quest, item and creature combinations across 33 quests. The guide can now send Horde players to Scoutmaster Vargas in Riverglades for his eye. Three quest objectives have a confirmed source with no reliable waypoint. These are the Wildplains Patriarch for *A Fur Trade* and *A Hunter’s Quiver*, and the Murloc Tideskimmer for *A Taste of the Sea*. The ledger preserves those drops until another recording establishes their locations. [Quest evidence](quest-evidence.csv) · [Original client recordings](https://github.com/JIVESCORP/eg-link-output-wowf/tree/58ca87ef508e58bdf2b548f69d5609b75dd4bab7/data/wowf)

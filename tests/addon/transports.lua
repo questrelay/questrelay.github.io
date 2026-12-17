@@ -2,6 +2,7 @@ dofile("tests/addon/frames.lua")
 dofile("addon/QuestRelay_Guide/Core.lua")
 dofile("addon/QuestRelay_Guide/DungeonData.lua")
 dofile("addon/QuestRelay_Guide/Compass.lua")
+dofile("addon/QuestRelay_Guide/Walking.lua")
 SlashCmdList = {}
 dofile("addon/QuestRelay_Guide/Commands.lua")
 dofile("addon/QuestRelay_Guide/Automation.lua")
@@ -63,20 +64,72 @@ local lowerNorth, upperNorth = {52.22,25.59}, {54.22,26.91}
 local originalWorld = QuestRelay.WorldPos
 function QuestRelay:WorldPos(map,x,y)
   if map == 1456 then return 1, -850-y*695.833313,516.666626-x*1043.749938 end
+  if map == 1414 then return 1, 12799.900391-y*24533.200195,17066.599609-x*36799.810547 end
   return originalWorld(self,map,x,y)
 end
 function QuestRelay:MapForZone(_,zone) return self.ZoneMaps[zone] end
-for _,pair in ipairs({{lowerWest,upperWest},{upperWest,lowerWest},{lowerNorth,upperNorth},{upperNorth,lowerNorth}}) do
+for _,pair in ipairs({{lowerWest,upperWest,130,0,-32},{upperWest,lowerWest,69,0,30},
+                      {lowerNorth,upperNorth,140,-30,20},{upperNorth,lowerNorth,69,30,0}}) do
   local from,to = pair[1],pair[2]
   current = {id="boat",kind="transport",zone=1638,x=from[1],y=from[2],title="Ascenseur",
     arrival={zone=1638,mapID=1456,x=to[1],y=to[2]}}
   continent,north,west = QuestRelay:WorldPos(1456,from[1]/100,from[2]/100)
   QuestRelay:CheckTravel()
   assert(not QuestRelay.finished, "the boarding platform is within 40 horizontal yards of the other floor")
+  local _,_,_,status = QuestRelay:ActiveWalk(current)
+  assert(status == "Take lift", "suppress directions back to the boarding pin while riding")
   continent,north,west = QuestRelay:WorldPos(1456,to[1]/100,to[2]/100)
   QuestRelay:CheckTravel()
   assert(not QuestRelay.finished, "an overhead map position cannot confirm the lift floor")
+  local atNorth, atWest = north, west
+  local height = to == lowerWest and 130 or to == lowerNorth and 140 or 69
+  UnitPosition = function() return north, west, height, continent end
+  QuestRelay:CheckTravel()
+  assert(not QuestRelay.finished, "wrong floor at the right XY")
+  height = pair[3]
+  QuestRelay:CheckTravel()
+  assert(QuestRelay.finished, "confirmed landing height should finish a lift without pressing Done")
+  QuestRelay.finished, height = nil, 0
+  QuestRelay:CheckTravel()
+  assert(not QuestRelay.finished, "zero is a placeholder, not altitude")
+  north, west = atNorth - pair[4], atWest - pair[5]
+  QuestRelay:CheckTravel()
+  assert(not QuestRelay.finished, "returning toward the boarding side is not arrival")
+  north, west = atNorth + pair[4], atWest + pair[5]
+  IsFalling = function() return true end
+  QuestRelay:CheckTravel()
+  assert(not QuestRelay.finished, "falling past an exit is not arrival")
+  IsFalling = nil
+  QuestRelay:CheckTravel()
+  assert(QuestRelay.finished, "stepping off on the correct side should finish a lift without an altitude reading")
+  QuestRelay.finished, UnitPosition = nil, nil
 end
+-- An already installed 2,127-step route (step 26) must work after an addon update.
+current = {id="boat",kind="transport",zone=1638,x=52.22,y=25.59, title="Take the lift to North lift upper landing",
+  detail="From North lift lower landing · about 30 sec · Select Done after stepping off at the destination platform",
+  arrival={zone=1638,mapID=1456,x=54.22,y=26.91}}
+assert(not QuestRelay:DisplayStepDetail(current):find("Select Done",1,true))
+continent,north,west = QuestRelay:WorldPos(1456,.52,.312)
+QuestRelay:CheckTravel()
+assert(QuestRelay.finished, "the upper exit at 52.0, 31.2 must be recognized even on reload")
+QuestRelay.finished=nil
+-- The walk toward Bloodhoof turns south from the west tower. It can be
+-- recorded on the transport itself or on the following travel step.
+local trail = "1414:45873,57507;45867,57524;45867,57660;45890,57694"
+local guide = QuestRelay:GetGuide()
+current = {id="boat",kind="transport",zone=1638,x=31.32,y=62.69,
+  arrival={zone=1638,mapID=1456,x=31.75,y=65.87}}
+continent,north,west = QuestRelay:WorldPos(1414,.45867,.57660)
+QuestRelay:CheckTravel()
+assert(not QuestRelay.finished, "being beside a tower is not proof of reaching the lower floor")
+current.arrivalPath = trail
+QuestRelay:CheckTravel()
+assert(QuestRelay.finished, "a turn on the recorded exit walk should complete the lift")
+QuestRelay.finished,current.arrivalPath = nil,nil
+guide.steps[2] = {kind="travel",id="walk",walkPath=trail}
+QuestRelay:CheckTravel()
+assert(QuestRelay.finished, "the walk on the next card must also confirm arrival")
+QuestRelay.finished,guide.steps[2] = nil,nil
 -- Adjacent horizontal docks can be distinguished once the destination is closer.
 current = {id="boat",kind="transport",zone=1638,x=20,y=50,
   arrival={zone=1638,mapID=1456,x=22.5,y=50}}

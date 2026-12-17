@@ -31,7 +31,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from reviewed_loot import TITAN_RELIC_DELIVERIES, TITAN_RELIC_STARTERS, apply_reviewed_loot
+from reviewed_loot import TITAN_RELIC_DELIVERIES, TITAN_RELIC_STARTERS, apply_reviewed_loot, apply_runecloth_drops
 from loot_reference_aliases import is_reference_alias
 import friendly_loot
 from object_loot import variable_loot_objects, salve_tool, apply_reference_yields
@@ -1163,6 +1163,7 @@ def main() -> None:
     # https://www.wowhead.com/forever/npc=270451/executor-asharell
     item_sources[279415] = [{"type": "npc", "id": 270451, "chance": round(167 / 228, 6), "observedLoot": True}]
     apply_reviewed_loot(item_sources, items, item_names)
+    apply_runecloth_drops(item_sources, npcs)
     # Measured Forever drops.
     # https://wowfwiki.com/wiki/Al%27Aketh_Cultist%27s_Ear
     for source in item_sources[258771]:
@@ -1349,6 +1350,8 @@ def main() -> None:
             locs = reviewed_instance_objectives.loot_locations(item_id, src, locs, instance_entrances)
             for entry in reviewed_local_loot.loot_locations(item_id, src, locs):
                 point = {**entry, "source": kind, "sourceId": src["id"], "chance": src["chance"]}
+                if "dropQuantity" in src:
+                    point.update(dropQuantity=src["dropQuantity"], reportedChance=src["reportedChance"])
                 for flag in ("observedLoot", "documentedLoot", "randomLoot", "skinningSkill"):
                     if src.get(flag):
                         point[flag] = src[flag]
@@ -2812,7 +2815,9 @@ def main() -> None:
                         camp_keys.append((nid, i))
                         # Isha Awak (3476) is ranked normal but has one creature
                         # GUID (15085) swimming a 109-waypoint Northwatch patrol.
-                        single = n["rank"] in (2, 3, 4) or nid == 3476
+                        # Brashann Grimdark (260440) is the named target of 95379.
+                        # His Hyjal map positions do not establish 18 simultaneous kills.
+                        single = n["rank"] in (2, 3, 4) or nid in (3476, 260440)
                         camp_groups.append({"origin": point, "slots": slots, "single": single})
         peace = peace_templates.get(n["faction_id"])
         ambient = ambient_peace.get(nid)

@@ -9,7 +9,7 @@ import { checkedWalkPath } from "./addonWalks";
 import { checkedFarmInfo } from "./addonFarms";
 import type { QuestItemRequirements } from "./questItems";
 import { carriedQuestId, mandatoryQuestHistory, questObjectiveProgress, questsNamed } from "./questInventory";
-import { readGuideFile } from "./guideFile";
+import { readGuideFile, refreshActionPrompts } from "./guideFile";
 import { restoreAddonRoute } from "./addonRoute";
 import { packPlannerSnapshot, unpackPlannerSnapshot } from "./addonSnapshot";
 
@@ -494,7 +494,7 @@ function parseGuideRows(value: string, maxBytes?: number, shared = false) {
     progressJson: header[6] || undefined,
     editedCopy: header[8] === "copy1" || /^\d+(?:,\d+)*$/.test(header[7] ?? ""),
     noteMetadata: header[8] === "copy1" || header[8] === "notes1",
-    steps,
+    steps: refreshActionPrompts(steps),
   };
 }
 
@@ -638,7 +638,7 @@ export const DATA_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
 Guides.lua
 `;
 
-export const GUIDE_ADDON_VERSION = "0.0.98";
+export const GUIDE_ADDON_VERSION = "0.0.99";
 
 /** TOC files are safer with the Windows line endings the game writes itself. */
 export function crlf(text: string): string {

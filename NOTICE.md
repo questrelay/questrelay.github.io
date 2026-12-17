@@ -230,6 +230,10 @@ standings that would establish live caps. [Magram recordings](https://github.com
 [Classic snapshot](https://github.com/vmangos/core/releases/tag/db_latest) ·
 [Creature list and verification script](scripts/recorded_clan_farms.py)
 
+Quest Relay uses [Wowhead Forever's Runecloth records](https://www.wowhead.com/forever/item=14047/runecloth)
+and individual NPC loot tables for [reviewed drop counts and quantity ranges](scripts/forever-runecloth.csv).
+The [Runecloth notes](docs/quest-loot-farms.md#runecloth) describe how those observations affect estimates.
+
 Quest Relay also uses solo corpse loot recorded by EG Link to corroborate quest-item
 sources. The bundled observation list gives the item, NPC, confirmed drop count
 and applicable quest. A quest ID of zero denotes ordinary loot recorded outside

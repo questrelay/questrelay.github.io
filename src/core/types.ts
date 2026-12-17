@@ -95,6 +95,9 @@ export interface Location {
   sourceId?: number;
   /** Mean items per kill or gathering attempt when available. Stacks can exceed one. */
   chance?: number;
+  /** Fraction of kills with a stack, and the range of pieces in a successful drop. */
+  reportedChance?: number;
+  dropQuantity?: [number, number];
   /** Direct loot observation without a measured yield. */
   observedLoot?: boolean;
   /** A reviewed quest, item tooltip, drop table or patch note identifies this source. */
@@ -497,11 +500,14 @@ export interface ObjectRecord {
 export interface ItemSource {
   type: string;
   id: number;
+  /** Expected pieces per attempt, including any estimated stack size. */
   chance: number;
   observedLoot?: boolean;
   documentedLoot?: boolean;
   /** Published drop fraction. For quest items it can include ineligible kills. */
   reportedChance?: number;
+  /** Observed range per successful drop for unrestricted items. */
+  dropQuantity?: [number, number];
   randomLoot?: boolean;
   skinningSkill?: number;
   /** Maximum vendor stock when the catalog records a limited supply. */
@@ -746,6 +752,8 @@ export interface ClassTravelSnapshot {
 }
 
 export interface CharacterProfile {
+  /** Recent intervals between consecutive credited solo kills on the same outdoor step. */
+  farmSamples?: { npcId: number; level: number; ms: number }[];
   name: string;
   /** Quantities in carried bags. Absent on older or unavailable snapshots. */
   bagItems?: Record<number, number>;

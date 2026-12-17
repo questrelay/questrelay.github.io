@@ -115,13 +115,37 @@ local function hasDisguiseForVisit(self, step)
     and expires > GetTime() + 300 and self:IsNear(step, 100)
 end
 
+-- Generated summaries and warnings describe the plan, not a separate task.
+-- Leave custom notes and any step with real work alone.
+local function routeNotice(self, step)
+  if (step.quest or 0) ~= 0 or step.reputationTarget or step.deliveryCount or step.shoppingItem
+      or step.professionProgress or step.killTarget or step.killTargets then return false end
+  local title = step.title or ""
+  if step.kind == "reputation" then
+    return self:IsReputationHeading(step) or title == "Reputation farming deferred"
+      or title:match("^No reliable .+ source left$") or title:match("^.+ repeatable estimate reached$")
+  end
+  return step.kind == "note" and (title == "Resume elective training after the quest"
+    or title:match("^Review profession %d+$") or title:match("^Review .+ lessons$")
+    or title:match("^.+ goal of %d+ needs follow%-up$"))
+end
+
 function QuestRelay:CheckCurrentObjectives(bagsSettled)
   if self:IsBrowsing() then return end
   local step = self:CurrentStep()
   if not step or interruptedFollower(self, step) then return end
+  if routeNotice(self, step) then
+    self:Print(step.title .. (step.detail and " · " .. step.detail or ""))
+    self:MarkDone(step.id, true)
+    return
+  end
   if step.professionProgress then
     local _, complete = self:ProfessionProgressText(step)
     if complete then self:MarkDone(step.id, true) end
+    return
+  end
+  if step.kind == "train" and self:LearnedRecipe(step) then
+    self:MarkDone(step.id, true)
     return
   end
   if self:IsShadowyPotionStep(step) then
@@ -211,13 +235,48 @@ local function reachedHearthDestination(self, step)
   return matchesPlace(GetRealZoneText, region) and (matchesPlace(GetSubZoneText, place) or matchesPlace(GetMinimapZoneText, place))
 end
 
+-- Both cars can serve either floor. Their map pins are only about 23 yards
+-- apart and riding vertically need not move the player at all on the map.
+local function atLiftExit(self, step, landing, lift)
+  if IsFalling and IsFalling() then return false end
+  local world, north, west = self:PlayerWorldPos()
+  if not world then return false end
+  local map = landing.mapID
+  local a, an, aw = self:WorldPos(map, step.x/100, step.y/100)
+  local b, bn, bw = self:WorldPos(map, landing.x/100, landing.y/100)
+  if a ~= world or b ~= world then return false end
+  local distance2 = math.min((north-an)^2 + (west-aw)^2, (north-bn)^2 + (west-bw)^2)
+  if distance2 > 75^2 then self.liftBoarding = nil; return false end
+  self.liftBoarding = distance2 <= 13^2 and step or nil
+  -- Some clients expose only a zero placeholder for height.
+  if UnitPosition then
+    local ok, _, _, z, instance = pcall(UnitPosition, "player")
+    if ok and not (issecretvalue and (issecretvalue(z) or issecretvalue(instance)))
+        and instance == world and type(z) == "number" and z ~= 0 then
+      return math.abs(z-lift[8]) <= 10
+    end
+  end
+  if self.liftBoarding then return false end
+  -- Follow the recorded onward trail, including paths that turn sideways
+  -- after stepping off. This also works when reloading beyond the lift.
+  if self.OnLiftExitWalk and self:OnLiftExitWalk(step, world, north, west, bn, bw) then return true end
+  -- For guides without a walk, the mesa exit is south at the north tower
+  -- and east at the west tower. Reversing the pin pair reverses the exit.
+  -- Measure signed yards perpendicular to the line joining the two cars.
+  local dn, dw = bn-an, bw-aw
+  local length = math.sqrt(dn*dn + dw*dw)
+  local forward = ((north-an)*dw - (west-aw)*dn) / length
+  local across = ((north-an)*dn + (west-aw)*dw) / length
+  return forward > 13 and forward <= 55 and across >= -18 and across <= length + 18
+end
+
 local function atLanding(self, step, landing)
   if not self:IsValidTransportLanding(landing) or (UnitOnTaxi and UnitOnTaxi("player"))
     or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or (IsInInstance and IsInInstance()) then return false end
+  local lift = self:LiftConnection(step)
+  if lift then return atLiftExit(self, step, landing, lift) end
   local near, distance = self:IsNear(landing, 40)
   if not near then return false end
-  -- A world-map position cannot distinguish the two floors of a Mesa Elevator.
-  if self:IsLiftConnection(step) then return false end
   -- Nearby piers can share the arrival radius. Wait until the player is clearly closer to the destination.
   local departure = self:DistanceTo(step)
   return not departure or departure > 40 or (distance < departure / 2 and departure - distance > 8)
@@ -242,6 +301,7 @@ end
 
 function QuestRelay:CheckTravel()
   local step = self:CurrentStep()
+  if self.liftBoarding ~= step then self.liftBoarding = nil end
   if self.UpdateTravelShortcut and (self.nearbyFlight or self.shortcutLanding or self.checkedShortcutMenu or (step and step.kind == "travel")) then
     self:UpdateTravelShortcut(step)
   end
@@ -1567,6 +1627,8 @@ frame:RegisterEvent("QUEST_PROGRESS")
 frame:RegisterEvent("QUEST_COMPLETE")
 frame:RegisterEvent("QUEST_FINISHED")
 pcall(frame.RegisterEvent, frame, "UNIT_DIED")
+pcall(frame.RegisterEvent, frame, "GROUP_ROSTER_UPDATE")
+pcall(frame.RegisterEvent, frame, "PLAYER_FLAGS_CHANGED")
 local ok, registered = pcall(frame.RegisterEvent, frame, "PARTY_KILL")
 if not ok or registered == false then
   pcall(frame.RegisterEvent, frame, "COMBAT_LOG_EVENT_UNFILTERED")
@@ -1583,6 +1645,11 @@ end
 frame:RegisterEvent("PLAYER_MONEY")
 
 frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
+  if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_DEAD"
+      or event == "PLAYER_LOGOUT" or event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_LEVEL_UP"
+      or (event == "PLAYER_FLAGS_CHANGED" and UnitIsAFK and UnitIsAFK("player")) then
+    QuestRelay.lastFarmKill = nil
+  end
   if event == "ADDON_LOADED" then
     if arg1 == "QuestRelay_Guide" then
       QuestRelay:Init()

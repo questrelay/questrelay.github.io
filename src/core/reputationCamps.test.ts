@@ -10,6 +10,15 @@ const mob = (id: number, spawnPoints: Location[], respawnSeconds = 300): MobRepu
 });
 
 describe("outdoor reputation camps", () => {
+  it("counts walking within a camp once when using time between solo kills", () => {
+    const [camp] = buildReputationCamps(dataset, [mob(7, [point(50), point(51)])]);
+    const offers = new Map([[7, { gain: 1, combatSeconds: 8, cycleSeconds: 20 }]]);
+    const first = planCampFarm(camp, offers, 1).seconds;
+    expect(first).toBeLessThan(20);
+    expect(planCampFarm(camp, offers, 2).seconds - first).toBeCloseTo(20);
+    expect(planCampFarm(camp, offers, 3).seconds).toBeGreaterThan(300);
+  });
+
   it("keeps spawns on opposite sides of a one-way ledge out of the same farming circuit", () => {
     const terrain: Dataset["terrain"] = { distance: (a, b) => a.x === b.x ? 0 : b.x < a.x ? 40 : 900, path: () => undefined };
     const data = { ...dataset, terrain };

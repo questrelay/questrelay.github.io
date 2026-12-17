@@ -3,6 +3,7 @@ import type { CharacterProfile } from "../core/types";
 import { classInfo, raceClassAllowed, raceInfo } from "../core/data";
 import { isDesktop } from "../core/desktop";
 import { emptyCharacter, groundTravelPace } from "../core/guide";
+import { farmPaceText } from "../core/farmPace";
 import { useApp } from "../state";
 import { Badge, Button, Field, Stepper, TextInput } from "./ui";
 import { CharacterSelect } from "./CharacterSelect";
@@ -33,6 +34,7 @@ export function CharacterEditor({
   const [syncing, setSyncing] = useState(false);
   if (!dataset) return null;
   const cls = classInfo(dataset, character.class);
+  const pace = farmPaceText(dataset, character);
   const race = raceInfo(dataset, character.race);
   const classes = dataset.meta.classes.filter((c) => raceClassAllowed(dataset, character.race, c.id));
 
@@ -134,6 +136,7 @@ export function CharacterEditor({
         )}
         <span className="muted small">Last known location: {characterLocation(character) ?? "Unknown"}</span>
         <span className="muted small">Ground travel: {groundTravelPace(dataset, character)}</span>
+        {pace && <span className="muted small" title="Time between solo kills includes looting and short breaks. The planner uses an average after five samples against similar enemies.">Solo farming · {pace}</span>}
         {character.hearth && <span className="muted small">Hearth: {character.hearth}</span>}
       </div>
       {children}

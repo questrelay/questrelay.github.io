@@ -70,7 +70,8 @@ local function handRow(text, label)
 end
 
 local text, labels = tooltipFor(loot)
-assert(text:find("^Quest Relay\nMain hand") and labels["Main hand"] and labels["Off hand"])
+assert(text:find("^Quest Relay\nOff hand.-\nMain hand") and labels["Main hand"] and labels["Off hand"],
+  "dual-wield rows should follow the equipped tooltips from nearest to farthest: " .. text)
 assert(handRow(text, "Main hand"):find("Arms %-10%%.*Fury %-10%%.*Protection %-10%%"),
   "the main-hand row must score Firebreather against Tooth of Eranikus for every spec: " .. text)
 assert(handRow(text, "Off hand"):find("Arms %-6%%.*Fury %-6%%.*Protection %-2%%"),
@@ -123,15 +124,24 @@ text = tooltipFor("axe")
 assert(text:find("^Quest Relay\nMain hand.-\n    .-%-6 Strength") and not text:find("Quest Relay", 2, true),
   "optional stat details belong under the matching hand without a second heading")
 text = tooltipFor(loot)
-assert(text:find("Main hand.-%-6 Strength.-%-1 Hit.-%-1%.9 DPS.-Off hand.-%-22 Attack Power.-%+5%.2 DPS"),
+assert(text:find("Off hand.-%-22 Attack Power.-%+5%.2 DPS.-Main hand.-%-6 Strength.-%-1 Hit.-%-1%.9 DPS"),
   "optional stat changes must use the weapon in their own row: " .. text)
+QuestRelayDB.settings.gearOffHandFirst = false
+local mainFirst = tooltipFor(loot)
+assert(mainFirst:find("^Quest Relay\nMain hand.-%-6 Strength.-%-1 Hit.-%-1%.9 DPS.-Off hand.-%-22 Attack Power.-%+5%.2 DPS"),
+  "switching order should move each hand's stat changes with its scores: " .. mainFirst)
+for _, label in ipairs({"Main hand", "Off hand"}) do
+  assert(handRow(mainFirst, label) == handRow(text, label), "switching order cannot change a weapon score")
+end
+QuestRelayDB.settings.gearOffHandFirst = true
+assert(tooltipFor(loot) == text, "switch back on the next hover without a reload")
 items[loot][2][dps], items[tooth][2][dps], items[sword][2][dps] = nil, nil, nil
 tooltipFor(tooth, nil, 37.1)
 tooltipFor(sword, nil, 30)
 text = tooltipFor(loot, nil, 35.2)
 assert(handRow(text, "Main hand"):find("Fury %-10%%") and handRow(text, "Off hand"):find("Fury %-6%%"),
   "a tooltip DPS reading remains usable when weapon speed is unavailable")
-assert(text:find("Main hand.-%-1%.9 DPS.-Off hand.-%+5%.2 DPS"),
+assert(text:find("Off hand.-%+5%.2 DPS.-Main hand.-%-1%.9 DPS"),
   "clients that expose weapon DPS only on the tooltip should also show the two DPS changes")
 
 equipment[11], equipment[12] = "strongerRing", "weakerRing"

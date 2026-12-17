@@ -64,17 +64,27 @@ login(first)
 assert(QuestRelayDB.settings.autoTurnIn == true and not QuestRelay.automationWelcome,
   "the same character keeps its choices and the window stays closed")
 assert(training.enabled == true, "training is switched off only once")
+QuestRelay:ShowSettings("gear")
+local order = QuestRelay.SettingsChecks.gearOffHandFirst
+assert(order and order:GetChecked() and first.settings.gearOffHandFirst, "off hand comes first by default")
+order:SetChecked(false)
+order:RunScript("OnClick")
+login(first)
+assert(first.settings.gearOffHandFirst == false, "main hand first survives login")
 
 local second = login(nil)
 assert(QuestRelay.automationWelcome and QuestRelayDB.settings.autoTurnIn == false,
   "another character makes its own automation choices")
 assert(QuestRelayDB.settings.mapPins == false, "another character starts from the last-played display choices")
 QuestRelayDB.settings.mapPins = true
+QuestRelayDB.settings.gearOffHandFirst = true
 QuestRelayDB.settings.compassPoint[5] = -90
 assert(first.settings.mapPins == false and first.settings.compassPoint[5] == -40,
   "changing one character's settings leaves the other's alone")
 
 login(first)
+QuestRelay:ShowSettings("gear")
+assert(not order:GetChecked() and second.settings.gearOffHandFirst, "each character keeps its own comparison order")
 assert(QuestRelayDB.settings == first.settings and QuestRelayDB.settings.autoTurnIn == true
   and QuestRelayDB.settings.mapPins == false and not QuestRelay.automationWelcome,
   "switching back restores the first character's own settings")

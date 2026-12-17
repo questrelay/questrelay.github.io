@@ -42,6 +42,8 @@ export interface CampOffer {
   gain: number;
   limit?: number;
   combatSeconds?: number;
+  /** Observed solo time between kills already includes ordinary within-camp movement. */
+  cycleSeconds?: number;
 }
 
 export interface CampFarmPlan {
@@ -176,7 +178,7 @@ function rotation(member: CampMember, offer: CampOffer, active: ReadonlySet<numb
   }
   const count = member.spawnCount;
   const walk = member.walkSeconds + Math.max(0, crossing - member.walkSeconds) / count;
-  const combat = Math.max(1, offer.combatSeconds ?? 8);
+  const combat = Math.max(1, offer.cycleSeconds != null ? offer.cycleSeconds - member.walkSeconds : offer.combatSeconds ?? 8);
   const pull = combat + walk;
   const respawn = member.mob.respawnSeconds;
   const timer = respawn != null && respawn > 0 ? respawn : DEFAULT_RESPAWN_SECONDS;

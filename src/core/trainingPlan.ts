@@ -69,7 +69,7 @@ export function classTrainingVisit(cls: TrainingClass, lastLevel: number, run: T
   const names = documented ? lessons.map(s => s.name + (s.rank > 0 ? ` (Rank ${s.rank})` : "")) : [];
   const detail = names.length ? `Lessons recorded here include ${names.join(", ")}. ` : "";
   run.add({ kind: "train", title: `Review ${cls.name} training with ${trainer.name}`, npcId: trainer.id, location: trainer,
-    detail: `${detail}Check the trainer window for available lessons and prices. Keep enough coin for upcoming fares and quest fees. Mark this visit done after choosing your lessons.` });
+    detail: `${detail}Check the trainer window for available lessons and prices. Keep enough coin for upcoming fares and quest fees. Close the trainer window to continue.` });
   for (const lesson of lessons) reviewed.add(lesson.spellId);
   return true;
 }

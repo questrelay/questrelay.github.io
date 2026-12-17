@@ -97,6 +97,14 @@ Before upgrading from v0.0.2 or earlier, open **Settings → Data & backups → 
 
 In either edition, use **Settings → Install / update addon** to update the in-game guide.
 
+### Personal farming estimates
+
+While you follow a solo outdoor kill, collection or reputation step, the addon times consecutive kills of the listed enemies. The interval includes looting, moving between pulls and short recovery breaks. Six consecutive kills give five intervals, enough to start using your average for similar enemies. The planner keeps separate averages for enemies near your level and those six or more levels below you.
+
+To use these measurements on desktop, type `/reload` in WoW or log out, then sync the character. On the website, paste a fresh `/qr profile` export. Check **Solo farming** on the character page and regenerate the guide. Existing guides keep their original estimates.
+
+### Building the desktop app
+
 To build the desktop app from source, you'll need Node.js 22+, Rust 1.82+, and the
 [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS
 (Windows: WebView2 and MSVC build tools).
@@ -261,7 +269,9 @@ up to date. Use `/qr version off` to stop the messages and notices for your
 account, or `/qr version on` to resume them.
 
 The tracker keeps **Previous**, **Next**, and **Mark done** beneath the current
-step. Open **Tools** for Rejoin, Dungeons, Profile, Import, and Settings.
+step. **Mark done** remains available as an override. Reputation summaries,
+source warnings and training reminders appear in chat and advance automatically.
+Open **Tools** for Rejoin, Dungeons, Profile, Import, and Settings.
 Use the header to switch between compact and full views. Open **Details**
 to see other objectives, rewards, and upcoming steps. The top compass
 shows distance in yards and the live counts for each objective in the current
@@ -322,8 +332,10 @@ to restore your manual horizontal placement.
 
 Hover an item to see its gear-score changes by spec under the **Quest Relay**
 heading. The white slot label shows which equipment you would replace. When
-you dual-wield, a **One-Hand** weapon has separate **Main hand** and **Off hand**
-rows. A two-handed weapon has one **Both hands** row.
+you dual-wield, a **One-Hand** weapon shows **Off hand** first by default.
+To put **Main hand** first, clear **Show off hand first when dual-wielding**
+in **Settings → Gear**. Each character keeps its own choice. A two-handed
+weapon has one **Both hands** row.
 Rings show **Ring top** and **Ring bot**, and trinkets show **Trinket top** and
 **Trinket bot**. Each row compares the item with the equipment in that position
 on your character sheet. An unused position shows **Empty slot**.
@@ -469,7 +481,10 @@ are in the same zone. It estimates each flight from its recorded 3D path at
 30 yards per second, and includes boarding and the walks at both ends. On the zone map or
 atlas, select a step to see its walking path and nearby turns.
 The Darnassus portal and both Thunder Bluff lift towers connect outdoor
-segments. Lift travel includes an estimated 30 seconds per ride.
+segments. Lift travel includes an estimated 30 seconds per ride. Ride either
+platform and walk off toward the city at the top or Mulgore at the bottom.
+The addon advances on arrival or as you follow the exit path. The time
+estimate never completes a ride.
 
 Item stops weigh travel time and the expected number of kills or gathering
 actions using recorded drop rates. A matching Craftsman’s Writ in your bags
@@ -628,7 +643,9 @@ that holds desktop-written guides.
 - **Training coverage.** Trainer menus, recipe sources, materials and the
   character's level can limit which profession targets a route covers. The guide
   reports the planned skill and the next blocker. Some class visits ask you to
-  check the trainer's services. Ordinary class and profession lessons are manual.
+  check the trainer's services. You choose which lessons to buy. Closing the
+  named class trainer's window completes a review. Recipe steps wait for the
+  game to report the learned spell.
   [Class and profession coverage](docs/forever-training.md)
 - **Character sync is desktop-first.** The browser accepts a pasted profile.
 - **No accounts, no cloud, no telemetry.** Guides are local; share them as

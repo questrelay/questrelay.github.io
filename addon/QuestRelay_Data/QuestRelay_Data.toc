@@ -3,7 +3,7 @@
 ## Notes: Guide data written by the Quest Relay app.
 ## Author: Quest Relay
 ## Category: Quests
-## Version: 0.0.14
+## Version: 0.0.15
 ## X-Category: Quests
 ## LoadOnDemand: 0
 

@@ -1,3 +1,31 @@
+-- Time successive credited kills. This includes the preceding corpse's loot,
+-- moving to the next target and short recovery breaks, even on dry streaks.
+-- The anchor lives only in memory. Never save the victim GUID or clock time.
+function QuestRelay:ObserveFarmKill(step, id, guid, previous)
+  if not QuestRelayCharacterDB or not UnitLevel or self:IsBrowsing() or self:IsDone(step.id) then return end
+  if (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
+      or (GetNumSubgroupMembers and GetNumSubgroupMembers() > 0)
+      or (IsInInstance and IsInInstance()) or (UnitOnTaxi and UnitOnTaxi("player"))
+      or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or (UnitIsAFK and UnitIsAFK("player")) then return end
+  -- Reputation kills have already passed the active farm's credit checks.
+  if step.kind ~= "reputation" then
+    local markers = self.NpcMarkerIndex and self:NpcMarkerIndex()
+    if not markers or not markers.byId[id] then return end
+  end
+  local name, _, _, zone = self:PlayerPos()
+  if zone and zone ~= step.zone or not zone and (not step.zoneName or name ~= step.zoneName) then return end
+  local level, now = UnitLevel("player"), GetTime()
+  if type(level) ~= "number" or level < 1 or level > 60 then return end
+  self.lastFarmKill = {step=step, guid=guid, at=now, level=level}
+  if not previous or previous.step ~= step or previous.level ~= level then return end
+  local ms = math.floor((now - previous.at) * 1000 + 0.5)
+  if ms < 2000 or ms > 90000 then return end
+  local rows = QuestRelayCharacterDB.farmSamples
+  if type(rows) ~= "table" then rows = {}; QuestRelayCharacterDB.farmSamples = rows end
+  if #rows >= 40 then table.remove(rows, 1) end
+  rows[#rows + 1] = {npcId=id, level=level, ms=ms}
+end
+
 -- Farm metadata is numeric only and bounded, including in shared guide strings.
 local lastEncoded, lastInfo
 local function coord(a, b)

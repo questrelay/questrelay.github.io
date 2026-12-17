@@ -34,6 +34,35 @@ def contradicted_kill_link(item, npc):
     return item in NON_KILL_ITEMS or npc in CONTRADICTED_MOBS.get(item, ())
 
 
+def apply_runecloth_drops(item_sources, npcs):
+    """Reviewed Forever samples for unrestricted corpse loot, including capital donations."""
+    sources = item_sources[14047]
+    by_npc = {s["id"]: s for s in sources if s["type"] == "npc"}
+    seen = set()
+    with Path(__file__).with_name("forever-runecloth.csv").open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            npc = int(row["npc"])
+            looted, sampled = int(row["looted"]), int(row["sampled"])
+            if npc in seen or npcs[npc]["name"] != row["name"]:
+                raise ValueError(f"Unrecognized or duplicate Runecloth source {npc}")
+            if not 0 < looted <= sampled or sampled < 100 or row["sample_page"] not in ("item", "npc"):
+                raise ValueError(f"Invalid Forever Runecloth sample for {npc}")
+            seen.add(npc)
+            source = by_npc.get(npc)
+            if source is None:
+                source = {"type": "npc", "id": npc}
+                sources.append(source)
+            # Wowhead counts corpses with loot, not individual pieces. The planner's
+            # historical 'chance' field holds the mean number of items per kill.
+            probability = looted / sampled
+            source.update(reportedChance=round(probability, 8), chance=round(probability, 8), documentedLoot=True)
+            if row["min_count"] or row["max_count"]:
+                low, high = int(row["min_count"]), int(row["max_count"])
+                if not 1 <= low <= high:
+                    raise ValueError(f"Invalid Runecloth quantity range for {npc}")
+                source.update(dropQuantity=[low, high], chance=round(probability * (low + high) / 2, 8))
+
+
 def apply_reviewed_loot(item_sources, items, item_names):
     # Rekindle consumes these two general goods. The Forever import lost
     # the vendor stocks and attached their Mulgore merchant's numeric ID to

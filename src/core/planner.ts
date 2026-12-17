@@ -76,7 +76,8 @@ import { dungeonReputation, type DungeonReputation } from "./dungeonReputation";
 import { reputationAdvice } from "./reputationAdvice";
 import { APPRENTICE_RIDING, apprenticeFee, openingSpells, ridingReward } from "./riding";
 import { campNearPoint, campPullLocation, DEFAULT_RESPAWN_SECONDS, estimateCampSeconds, planCampFarm, type CampFarmPlan, type CampOffer, type CampStock, type ReputationCamp } from "./reputationCamps";
-import { dropsOneAtATime, lootIdleMinutes, medianRareRespawn, respawnIdleMinutes, sharedCampAt, sharedFarmDelay } from "./lootTiming";
+import { dropsOneAtATime, expectedStacks, lootIdleMinutes, medianRareRespawn, respawnIdleMinutes, sharedCampAt, sharedFarmDelay } from "./lootTiming";
+import { farmRankMultiplier, farmSeconds, soloFarmPace } from "./farmPace";
 import { PlannerQuestIndex, regionOf, type PlannedObjective } from "./plannerIndex";
 import { FlightRoutes, LEARN_FLIGHT_MINUTES, rideMinutes, transitFare } from "./flightRoutes";
 import { verifiedTaxiMenu } from "./taxiMenu";
@@ -117,6 +118,7 @@ function isBagPickup(place: Point | null): place is BagPickup {
 }
 
 interface PlannerState {
+  farmPace?: ReturnType<typeof soloFarmPace>;
   evaluatedAt: number;
   passengerStartBy?: number;
   lastClassTrainingLevel?: number;
@@ -815,6 +817,7 @@ async function generateRoute(dataset: Dataset, index: PlannerQuestIndex, flights
   const pickups = questPickupSettings(request.preferences, options.replay);
   if (!options.replay) request = { ...request, preferences: { ...request.preferences, ...pickups } };
   let state: PlannerState = {
+    farmPace: request.preferences.allowGroupQuests ? undefined : soloFarmPace(dataset, character),
     evaluatedAt: now,
     lockQuestOrder: options.replay?.lockQuestOrder,
     ...pickups,
@@ -1589,6 +1592,7 @@ function addXp(state: PlannerState, amount: number, source: "quests" | "mobs" | 
     if (need <= 0 || state.xp < need) break;
     state.xp -= need;
     state.level += 1;
+    if (state.farmPace) state.farmPace = soloFarmPace(state.dataset, state.character, state.level);
     state.levelCurve.push({ level: state.level, minutes: state.minutes, xp: state.xp, stepId: state.steps.at(-1)?.id });
   }
   if (state.level >= state.prefs.targetLevel) state.xp = Math.max(0, state.xp);
@@ -2644,7 +2648,7 @@ function moveTo(state: PlannerState, location: QuestStart, title?: string): void
         } else {
           state.minutes += leg.minutes;
           if (index === legs.length - 1) state.minutes += landingWalkMinutes;
-          const floorCheck = leg.kind === "lift" ? " · Select Done after stepping off at the destination platform" : "";
+          const exit = leg.kind === "lift" ? " · Walk off at the destination" : "";
           const rideTime = leg.minutes < 1 ? Math.round(leg.minutes * 60) + " sec" : Number(leg.minutes.toFixed(1)) + " min";
           const through = leg.passengerStops?.length
             ? ` · Stay aboard at ${leg.passengerStops.map(stop => shortFlightName(stop.name)).join(", ")}` : "";
@@ -2653,7 +2657,7 @@ function moveTo(state: PlannerState, location: QuestStart, title?: string): void
             title: leg.kind === "druid flight"
               ? `Ask ${leg.from.id === 62 ? "Silva Fil'naveth" : "Bunthen Plainswind"} for a free flight to ${shortFlightName(leg.to.name)}`
               : `Take the ${leg.kind} to ${shortFlightName(leg.to.name)}`,
-            detail: `${index === 0 ? approach : ""}From ${shortFlightName(leg.from.name)} · about ${rideTime}${leg.timetable ? " after departure" : ""}${through}${floorCheck}${index === legs.length - 1 ? walkOn : ""}`,
+            detail: `${index === 0 ? approach : ""}From ${shortFlightName(leg.from.name)} · about ${rideTime}${leg.timetable ? " after departure" : ""}${through}${exit}${index === legs.length - 1 ? walkOn : ""}`,
             ...(leg.timetable && { passengerTiming: { service: leg.timetable.route, cycleSeconds: leg.timetable.cycleSeconds,
               departureOffsetSeconds: leg.timetable.arrivalOffsetSeconds + leg.timetable.dwellSeconds,
               approachMinutes, waitMinutes: leg.boardingMinutes ?? 0 } }),
@@ -3160,6 +3164,8 @@ function expectedLootYield(location?: Location | null): number {
 }
 
 function expectedAttempts(amount: number, location?: Location | null): number {
+  if (location?.dropQuantity && location.reportedChance)
+    return Math.max(1, expectedStacks(amount, location.dropQuantity) / location.reportedChance);
   return Math.max(1, amount / expectedLootYield(location));
 }
 
@@ -3183,12 +3189,19 @@ function lootRespawnWaitMinutes(state: PlannerState, point: Location, kills: num
     point.instanceEntrance || (!pocket && state.index.dungeonAt(point))) return 0;
   const npc = state.dataset.npcs[point.sourceId];
   if (!npc) return 0;
+  // Charge the same successful drops as the fight estimate. Even a single
+  // missing piece requires one full drop.
+  let drops = amount, rate = point.chance;
+  if (point.dropQuantity && point.reportedChance && amount != null) {
+    drops = expectedStacks(amount, point.dropQuantity);
+    rate = point.reportedChance;
+  }
   const shared = sharedCampAt(state.dataset, point);
   if (shared && !pocket) {
     const alternatives = point.sharedLootNpcs ?? [];
     const unitDrop = !point.skinningSkill && [point.sourceId, ...alternatives].every(id => dropsOneAtATime(item, id));
     return sharedFarmDelay(shared, point.sourceId, alternatives, kills, secondsPerPull, postKillSeconds,
-      expectedLootYield(point), amount, unitDrop, requiredKills);
+      rate || expectedLootYield(point), drops, unitDrop, requiredKills);
   }
   if (Math.max(kills, requiredKills) <= 1) return 0;
   const waypoint = npc.locations.find(loc => loc.zone === point.zone && loc.x === point.x && loc.y === point.y);
@@ -3204,8 +3217,8 @@ function lootRespawnWaitMinutes(state: PlannerState, point: Location, kills: num
   const respawn = (pocket ? 600 : npc.respawnSeconds ?? medianRareRespawn[npc.rank ?? 0] ?? DEFAULT_RESPAWN_SECONDS) - postKillSeconds;
   if (respawn <= (slots - 1) * secondsPerPull) return 0;
   if (slots === 1 && requiredKills <= 1) return respawnIdleMinutes(kills, slots, respawn, secondsPerPull);
-  if (amount != null && point.chance != null && point.chance > 0 && point.chance < 1) {
-    return lootIdleMinutes(amount, point.chance, pocket || (amount > 1 && !point.skinningSkill && dropsOneAtATime(item, point.sourceId)),
+  if (drops != null && rate != null && rate > 0 && rate < 1) {
+    return lootIdleMinutes(drops, rate, pocket || (drops > 1 && !point.skinningSkill && dropsOneAtATime(item, point.sourceId)),
       slots, respawn, secondsPerPull, requiredKills);
   }
   return respawnIdleMinutes(Math.max(kills, requiredKills), slots, respawn, secondsPerPull);
@@ -3219,10 +3232,16 @@ function skinningSeconds(state: PlannerState, location?: Location | null): numbe
   return cap === 75 ? 2 : cap === 150 ? 2.5 : 3;
 }
 
+function personalPullSeconds(state: PlannerState, npcId: number | null | undefined, point?: Location | null) {
+  if (!state.farmPace || point?.instanceEntrance || point?.skinningSkill || (point && state.index.dungeonAt(point))) return;
+  return farmSeconds(state.farmPace, state.dataset, npcId, state.level);
+}
+
 function lootAttemptSeconds(state: PlannerState, questLevel: number, location?: Location | null): number {
   if (location?.source === "object" || location?.source === "fishing" || location?.source === "interact" || location?.source === "pickpocket") return 21;
   const mobLevel = combatNpcLevel(state.dataset, location?.sourceId, questLevel);
-  return 8 + Math.max(0, mobLevel - state.level);
+  const measured = location?.source === "npc" && personalPullSeconds(state, location.sourceId, location);
+  return measured || 8 + Math.max(0, mobLevel - state.level);
 }
 
 function sourceWorkMinutes(state: PlannerState, questLevel: number, amount: number, location?: Location | null, item?: number | null): number {
@@ -3435,7 +3454,7 @@ function objectiveWorkMinutes(state: PlannerState, quest: Quest, objective: Ques
   }
   const difference = Math.max(0, targetLevelFor(state, quest, objective, location) - state.level);
   if (isKillObjective(objective)) {
-    const pull = 8 + difference * 1.2;
+    const pull = personalPullSeconds(state, objective.target, location) ?? 8 + difference * 1.2;
     return ((objective.amount || 1) * pull) / 60;
   }
   if (objective.type === "item") {
@@ -4055,7 +4074,8 @@ function addFarmDelivery(state: PlannerState, quest: Quest, record: RepeatableQu
       // Include time finding/pulling mobs as well as the expected fights per drop.
       const pulls = expectedAttempts(missing, point);
       const cast = skinningSeconds(state, point);
-      const secondsPerPull = Math.max(lootAttemptSeconds(state, quest.level, point) + cast + 6, farm.cooldownSeconds ?? 0);
+      const measured = point.source === "npc" && personalPullSeconds(state, point.sourceId, point);
+      const secondsPerPull = Math.max(measured || lootAttemptSeconds(state, quest.level, point) + cast + 6, farm.cooldownSeconds ?? 0);
       // Dedicated pulls count local slots, including the original giants before
       // transformation. Other sources use the normal NPC record's camp data.
       const idle = (amount: number, kills: number) => farm.pulls?.length
@@ -4359,7 +4379,7 @@ function farmCombatSeconds(state: PlannerState, mob: Dataset["mobReputation"][nu
   const npc = state.dataset.npcs[mob.creatureId];
   const level = combatNpcLevel(state.dataset, mob.creatureId, mob.minLevel!);
   const ordinary = 8 + 1.5 * Math.max(0, 6 + level - state.level);
-  return npc?.rank === 1 || npc?.rank === 2 ? ordinary * 2 : ordinary;
+  return ordinary * farmRankMultiplier(npc?.rank);
 }
 
 interface FarmChoice {
@@ -4591,7 +4611,8 @@ function addReputationGrind(state: PlannerState, faction: number, name: string, 
     if (xp > 0) limit = Math.min(limit, Math.max(1, Math.ceil(levelUp / xp)));
     if (upcoming && window) limit = Math.min(limit, window.now, window.later + Math.ceil(upcoming.needed / gain));
     const deltas = new Map([...after].map(([id, points]) => [id, points - (state.reputation.get(id) ?? 0)]));
-    offers.set(mob.creatureId, { gain, loss, later: window?.later ?? 0, limit, spillover, xp, deltas, combatSeconds: farmCombatSeconds(state, mob) });
+    offers.set(mob.creatureId, { gain, loss, later: window?.later ?? 0, limit, spillover, xp, deltas,
+      combatSeconds: farmCombatSeconds(state, mob), cycleSeconds: personalPullSeconds(state, mob.creatureId) });
   }
 
   if (!offers.size) return false;
@@ -4663,7 +4684,8 @@ function addReputationGrind(state: PlannerState, faction: number, name: string, 
     // deaths by at least a fight so the next batch can reuse the same slots.
     const visited = [...spawns].sort((a, b) => (state.farmLastKill!.get(a) ?? -1) - (state.farmLastKill!.get(b) ?? -1))
       .slice(0, count);
-    const combat = best.offers.get(mob.creatureId)!.combatSeconds!;
+    const offer = best.offers.get(mob.creatureId)!;
+    const combat = offer.cycleSeconds ?? offer.combatSeconds!;
     visited.forEach((spawn, i) => state.farmLastKill!.set(spawn, state.minutes - (visited.length - 1 - i) * combat / 60));
   }
   const projectedStanding = state.reputation.get(faction)!;
@@ -5790,7 +5812,7 @@ interface BatchDrop {
  * Kill-only and ordinary loot objectives can require more kills than skins. */
 function batchFarmWork(state: PlannerState, point: Location, level: number, requiredKills: number, drops: BatchDrop[]) {
   const mobLevel = combatNpcLevel(state.dataset, point.sourceId, level);
-  const fight = 8 + Math.max(0, mobLevel - state.level);
+  const fight = personalPullSeconds(state, point.sourceId, point) ?? 8 + Math.max(0, mobLevel - state.level);
   let pulls = requiredKills;
   let skinWork = 0;
   for (const drop of drops) {
@@ -5827,8 +5849,8 @@ function batchObjectiveLocation(state: PlannerState, item: BatchObjective, batch
         if (o.type === "item" && o.target != null) {
           // Each turn-in consumes its own items. Different items can drop on the same kill.
           const existing = drops.get(o.target);
-          drops.set(o.target, { itemId: o.target, source: other.location, amount: (existing?.amount ?? 0) + o.amount,
-            pulls: (existing?.pulls ?? 0) + o.amount / expectedLootYield(other.location) });
+          const amount = (existing?.amount ?? 0) + o.amount;
+          drops.set(o.target, { itemId: o.target, source: other.location, amount, pulls: expectedAttempts(amount, other.location) });
         } else {
           requiredKills = Math.max(requiredKills, o.amount);
         }
@@ -5838,8 +5860,8 @@ function batchObjectiveLocation(state: PlannerState, item: BatchObjective, batch
     if (requiredKills || drops.size) {
       const before = batchFarmWork(state, point, quest.level, requiredKills, [...drops.values()]);
       const shared = drops.get(objective.target!);
-      drops.set(objective.target!, { itemId: objective.target, source: point, amount: (shared?.amount ?? 0) + objective.amount,
-        pulls: (shared?.pulls ?? 0) + objective.amount / expectedLootYield(point) });
+      const amount = (shared?.amount ?? 0) + objective.amount;
+      drops.set(objective.target!, { itemId: objective.target, source: point, amount, pulls: expectedAttempts(amount, point) });
       const after = batchFarmWork(state, point, quest.level, requiredKills, [...drops.values()]);
       cost = Math.max(0, after.minutes - before.minutes);
     } else {

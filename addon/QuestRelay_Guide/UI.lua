@@ -1267,11 +1267,12 @@ function QuestRelay:CreateSettingsWindow()
   checkbox(gear, 0, "Show upgrade % on item tooltips", "gearTooltips")
   checkbox(gear, -30, "Show stat changes on item tooltips", "gearAttributes")
   checkbox(gear, -60, "Show hit cap warning on item tooltips", "gearHitCap")
+  checkbox(gear, -90, "Show off hand first when dual-wielding", "gearOffHandFirst")
   if #self:ClassSpecs() > 1 then
     self.SpecButton = makeButton(gear, "", 190, function()
       if QuestRelay:NextSpec() then QuestRelay:RefreshRewardMarks() end
     end)
-    self.SpecButton:SetPoint("TOPLEFT", 0, -115)
+    self.SpecButton:SetPoint("TOPLEFT", 0, -145)
   end
 
   frame:Hide()

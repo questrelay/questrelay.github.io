@@ -146,3 +146,28 @@ assert(calls == 3 and relay:TrainerText(step):find("trainer window",1,true), "un
 char = "Alt-Realm"
 assert(not relay:TrainingSettings().enabled and relay:TrainingSettings().allowance == 0)
 print("trainer guidance and spending passed")
+fire("TRAINER_CLOSED")
+local reviewed
+function relay:MarkDone(id) reviewed = id end
+step = {id="class",kind="train",npc=101,title="Review Mage training with Teacher",
+  detail="Check the trainer window. Mark this visit done after choosing your lessons."}
+known,done,browsing = false,false,false
+fire("TRAINER_SHOW")
+fire("TRAINER_CLOSED")
+assert(not reviewed, "visiting a different trainer cannot complete the review")
+seller = 101
+fire("TRAINER_SHOW")
+assert(not reviewed, "allow the player to review lessons before closing")
+seller = 102 -- the NPC unit can disappear or change before the window closes
+fire("TRAINER_CLOSED")
+assert(reviewed=="class" and calls==3, "the correct review closes without buying anything or pressing Done")
+assert(not relay:DisplayStepDetail(step):find("Mark this visit",1,true))
+reviewed, seller, browsing = nil, 101, true
+fire("TRAINER_SHOW")
+fire("TRAINER_CLOSED")
+assert(not reviewed, "browsing must not finish a visit")
+browsing = false
+step = {id="recipe",kind="train",npc=101,title="Learn Linen Bandage from Teacher"}
+fire("TRAINER_SHOW")
+fire("TRAINER_CLOSED")
+assert(not reviewed, "viewing a trainer cannot prove a required spell was learned")

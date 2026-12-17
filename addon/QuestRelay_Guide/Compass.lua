@@ -532,7 +532,10 @@ local directionWords = { From = true, To = true, Walk = true, Ride = true, Follo
   Gather = true, Use = true, Buy = true, Kill = true, Craft = true, Speak = true }
 
 local function compassHint(step)
-  if QuestRelay:IsLiftConnection(step) then return "Select Done on the destination platform" end
+  local lift = QuestRelay:LiftConnection(step)
+  if lift then
+    return lift[8] > lift[7] and "Ride up and walk toward the city" or "Ride down and walk out toward Mulgore"
+  end
   if step.kind == "reputation" then
     if step.npcName and step.npcName ~= "" and (step.title or ""):match("^Turn in ") then
       return "To " .. step.npcName

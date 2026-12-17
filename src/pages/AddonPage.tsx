@@ -13,6 +13,7 @@ import {
 import { DATA_ADDON_TOC, GUIDE_ADDON_VERSION, crlf, guideToLua } from "../core/addon";
 import { AddonPaste } from "../components/AddonPaste";
 import { groundTravelPace } from "../core/guide";
+import { farmPaceText } from "../core/farmPace";
 import { prepareAddonGuides } from "../core/addonWalks";
 import { questItemRequirements } from "../core/questItems";
 import { Badge, Button, Card, EmptyState, PageHeader, SectionTitle, Tabs } from "../components/ui";
@@ -26,6 +27,7 @@ export function AddonPage() {
   const desktop = isDesktop();
 
   if (!dataset) return null;
+  const pace = profile && farmPaceText(dataset, profile);
 
   const browse = async () => {
     const dir = await pickWowFolder(settings.wowDir);
@@ -212,6 +214,7 @@ export function AddonPage() {
               <div><span>Bag contents</span><strong>{profile.bagItems
                 ? `${Object.keys(profile.bagItems).length} item types` : "Awaiting bag scan"}</strong></div>
               <div><span>Ground travel</span><strong>{groundTravelPace(dataset, profile)}</strong></div>
+              {pace && <div><span>Solo farming</span><strong>{pace}</strong></div>}
               <div><span>Flight points</span><strong>{profile.flightPoints
                 ? `${profile.flightPoints.known.length} known · ${profile.flightPoints.unavailable.length} unavailable`
                 : "Awaiting flight map"}</strong></div>

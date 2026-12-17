@@ -287,7 +287,8 @@ export function eligibleItemLocations(dataset: Dataset, objective: QuestObjectiv
     if ((point.source !== "npc" && point.source !== "object") || (point.chance ?? 0) > 0) return point;
     const catalog = sources.find(s => s.type === point.source && s.id === point.sourceId);
     if (!catalog) return point;
-    if (catalog.chance > 0) return { ...point, chance: catalog.chance };
+    if (catalog.chance > 0) return { ...point, chance: catalog.chance,
+      ...(catalog.dropQuantity && { dropQuantity: catalog.dropQuantity, reportedChance: catalog.reportedChance }) };
     if (catalog.observedLoot) return { ...point, observedLoot: true };
     if (catalog.documentedLoot) return { ...point, documentedLoot: true };
     if (catalog.randomLoot) return { ...point, randomLoot: true };
@@ -301,6 +302,10 @@ export function eligibleItemLocations(dataset: Dataset, objective: QuestObjectiv
       const key = `${source.type}/${source.id}/${point.zone}/${point.area ?? ""}/${point.x}/${point.y}/${point.z ?? ""}`;
       if (seen.has(key)) continue;
       const location = { ...point, source: source.type, sourceId: source.id, chance: source.chance };
+      if (source.dropQuantity) {
+        location.dropQuantity = source.dropQuantity;
+        location.reportedChance = source.reportedChance;
+      }
       if (source.skinningSkill) location.skinningSkill = source.skinningSkill;
       if (source.observedLoot) location.observedLoot = true;
       if (source.documentedLoot) location.documentedLoot = true;

@@ -1,4 +1,5 @@
 import { verifiedPassengerSnapshot } from "./passengerObservations";
+import { validFarmSamples } from "./farmPace";
 import { CLASS_TRAVEL_SPELLS, sanitizeClassTravel } from "./classTravel";
 import { savedBundleItems } from "./questBundleItems";
 import { DEFAULT_QUEST_PICKUPS } from "./questPickupSettings";
@@ -710,6 +711,7 @@ export function sanitizeProfile(profile: Partial<CharacterProfile>, dataset: Dat
     flightPoints: normalizeFlightKnowledge(profile.flightPoints, dataset.flightPoints,
       dataset.meta.races.find(r => r.id === race)?.faction === "Horde" ? 2 : 1),
     bagItems: sanitizeItemCounts(profile.bagItems),
+    farmSamples: validFarmSamples(dataset, profile, level),
     equippedTrinkets: Array.isArray(profile.equippedTrinkets)
       ? profile.equippedTrinkets.filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 2) : undefined,
     equippedGear: Array.isArray(profile.equippedGear)

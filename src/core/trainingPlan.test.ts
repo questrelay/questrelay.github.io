@@ -47,6 +47,7 @@ it("batches only eligible class lessons confirmed at the selected trainer", () =
   const { cards, run } = route(8);
   expect(classTrainingVisit(cls, 0, run, true)).toBe(true);
   expect(cards[0].detail).toContain("Frostbolt");
+  expect(cards[0].detail).not.toContain("Mark this visit done");
   expect(cards[0].detail).not.toMatch(/Other Lesson|Later Lesson/);
   expect(classTrainingVisit(cls, 8, run, true)).toBe(false);
 });

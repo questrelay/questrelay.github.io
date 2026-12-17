@@ -125,6 +125,24 @@ local function locate(self, path, pc, pn, pw, radius)
   return index, best, finished, fraction
 end
 
+-- The exit walk belongs to this transport or to the next action. Only
+-- trust a trail that starts at this landing, away from the approach.
+function QuestRelay:OnLiftExitWalk(step, pc, pn, pw, landingNorth, landingWest)
+  local encoded = step.arrivalPath
+  if not encoded then
+    local i = self:StepIndex(step.id)
+    local nextStep = i and self:Steps()[i+1]
+    encoded = nextStep and nextStep.walkPath
+  end
+  local exit = leg(self, encoded)
+  if not exit then return end
+  local first = exit.points[1]
+  local world, n, w = self:WorldPos(exit.map, first.x, first.y)
+  if world ~= pc or (n-landingNorth)^2 + (w-landingWest)^2 > 8^2 then return end
+  if locate(self, leg(self, step.walkPath), pc, pn, pw, 12) then return false end
+  return locate(self, exit, pc, pn, pw, 12) ~= nil
+end
+
 local function stepWorld(self, step)
   local x, y = tonumber(step.x), tonumber(step.y)
   if x and y and x >= 0 and x <= 100 and y >= 0 and y <= 100 then
@@ -221,6 +239,7 @@ end
 -- cursor. The input always remains the action step used by quest automation.
 function QuestRelay:ActiveWalk(step, previewRadius)
   if not step then self.walkNavigation = nil; return end
+  if self.liftBoarding == step then return nil, nil, nil, "Take lift" end
   if self:IsBagPickupStep(step) then self.walkNavigation = nil; return nil, nil, nil, "Use item" end
   local state = self.walkNavigation
   if not state or state.step ~= step then state = startStep(self, step) end

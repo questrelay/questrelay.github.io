@@ -493,3 +493,21 @@ local onlyFlagged = QuestRelay:Reputations()
 assert(#onlyFlagged == 1 and onlyFlagged[1].id == 67 and onlyFlagged[1].value == 0,
   "export a real neutral header, omit categories and empty cartel placeholders")
 print("Modern and legacy reputation header sync and tracking passed")
+
+local message, finished, active
+function QuestRelay:Print(text) message=text end
+function QuestRelay:MarkDone(id) finished=id end
+function QuestRelay:CurrentStep() return active end
+function QuestRelay:IsBrowsing() return false end
+for _, title in ipairs({"Level 60 reputation: Timbermaw Hold to Exalted","No reliable Timbermaw Hold source left",
+    "Thunder Bluff repeatable estimate reached","Reputation farming deferred","First Aid goal of 300 needs follow-up"}) do
+  active = {id="info", kind=title:match("follow%-up") and "note" or "reputation",title=title,detail="More reputation."}
+  message, finished = nil,nil
+  QuestRelay:CheckCurrentObjectives()
+  assert(finished=="info" and message:find(title,1,true) and message:find(active.detail,1,true),
+    "route notices should appear once without holding up progress: "..title)
+end
+finished=nil
+active = {id="real",kind="reputation",title="Turn in Additional Runecloth",quest=7796,deliveryCount=12}
+QuestRelay:CheckCurrentObjectives()
+assert(not finished, "real exchanges must still wait for receipts")

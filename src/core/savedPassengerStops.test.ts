@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readGuideFile } from "./guideFile";
+import { readGuideFile, refreshActionPrompts } from "./guideFile";
 import { emptyCharacter, defaultPreferences } from "./guide";
 import historical from "./savedPassengerStops.json";
 import currentFlight from "../../public/data/forever/flight.json?raw";
@@ -18,6 +18,18 @@ const taxi = { id: "s1", kind: "fly", zoneName: "Wetlands", title: "Fly to Ironf
 const tram = { id: "s2", kind: "transport", title: "Take the tram to Stormwind", zoneName: "Dun Morogh",
   ...oldIronforge, arrival: oldStormwind, detail: "Walk to Ironforge in Dun Morogh (60.0, 28.8) · From Ironforge · about 2 min · Walk from Stormwind to Stormwind City (69.0, 30.9)",
   walkPath: "old boarding walk", arrivalPath: "old arrival walk", time: 42 } satisfies GuideStep;
+
+it("keeps both walks and progress keys when updating the old lift prompt", () => {
+  const lift: GuideStep = { id: "s24", kind: "transport", zoneName: "Thunder Bluff", zone: 1638, x: 52.22, y: 25.59,
+    title: "Take the lift to North lift upper landing", arrival: { zone: 1638, mapID: 1456, x: 54.22, y: 26.91 },
+    detail: "From North lift lower landing · about 30 sec · Select Done after stepping off at the destination platform · Walk from North lift upper landing",
+    walkPath: "out", arrivalPath: "back" };
+  const review: GuideStep = { ...lift, kind: "train", title: "Review Warrior training with Teacher", npcId: 12,
+    detail: "Mark this visit done after choosing your lessons.", personalNote: "Remember to ask about axes." };
+  const [fixed, trainer] = refreshActionPrompts([lift, review]);
+  expect(fixed).toEqual({ ...lift, detail: "From North lift lower landing · about 30 sec · Walk off at the destination · Walk from North lift upper landing" });
+  expect(trainer).toEqual({ ...review, detail: "Close the trainer window to continue." });
+});
 
 it("repairs the known departure and landing on all 16 original passenger connections", () => {
   let cases = 0;

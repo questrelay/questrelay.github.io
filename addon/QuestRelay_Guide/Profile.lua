@@ -844,6 +844,13 @@ function QuestRelay:PassengerSnapshot()
     since=passengerSince, routes=routes} end
 end
 
+function QuestRelay:LearnedRecipe(step)
+  if step.kind ~= "train" or step.professionProgress or (step.quest or 0) > 0 then return false end
+  local lesson = (step.title or ""):match("^(.-) from .+$")
+  local spell = self.RecipeSpells and self.RecipeSpells[lesson]
+  return spell and self:QuestSpellKnown(spell) == true
+end
+
 function QuestRelay:ProfessionProgressText(step)
   local goal = step and step.professionProgress
   if not goal then return end
@@ -919,6 +926,7 @@ function QuestRelay:BuildProfile()
     bagFreeSlots = bagFreeSlots,
     bagStackSizes = bagStackSizes,
     bagSplitStacks = bagSplitStacks,
+    farmSamples = QuestRelayCharacterDB and QuestRelayCharacterDB.farmSamples,
     reputations = reputations,
     source = "addon",
     updatedAt = date("!%Y-%m-%dT%H:%M:%SZ"),
@@ -1012,6 +1020,18 @@ function QuestRelay:ProfileJSON()
   if profile.equippedGear then parts[#parts + 1] = '"equippedGear":[' .. table.concat(profile.equippedGear, ",") .. "]," end
   appendCounts("bagStackSizes", profile.bagStackSizes)
   appendCounts("bagSplitStacks", profile.bagSplitStacks)
+  if type(profile.farmSamples) == "table" then
+    local rows = {}
+    for i = math.max(1, #profile.farmSamples - 39), #profile.farmSamples do
+      local sample = profile.farmSamples[i]
+      if type(sample) == "table" and type(sample.npcId) == "number" and sample.npcId > 0 and sample.npcId < 1e7
+          and type(sample.level) == "number" and sample.level >= profile.level - 2 and sample.level <= profile.level
+          and type(sample.ms) == "number" and sample.ms >= 2000 and sample.ms <= 90000 then
+        rows[#rows+1] = string.format('{"npcId":%d,"level":%d,"ms":%d}',sample.npcId,sample.level,sample.ms)
+      end
+    end
+    if #rows > 0 then parts[#parts+1] = '"farmSamples":[' .. table.concat(rows, ",") .. "]," end
+  end
   if profile.bagFreeSlots then parts[#parts + 1] = '"bagFreeSlots":' .. profile.bagFreeSlots .. "," end
   if profile.classTravel then
     local mode = profile.classTravel

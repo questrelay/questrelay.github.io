@@ -16,6 +16,22 @@ export function sharedCampAt(dataset: Dataset, point: Location) {
 /** Median outdoor reference timers for measured rare elite, world boss and rare spawns, in seconds. */
 export const medianRareRespawn: Readonly<Partial<Record<number, number>>> = { 2: 47_700, 3: 259_200, 4: 23_400 };
 
+// The loot table gives a range but no frequencies within it. Model each
+// stack size as equally likely. A last stack can overshoot the bag target.
+const stackCounts = new Map<string, number[]>();
+export function expectedStacks(amount: number, [low, high]: [number, number]): number {
+  const key = low + "/" + high;
+  let counts = stackCounts.get(key);
+  if (!counts) stackCounts.set(key, counts = [0]);
+  const needed = Math.ceil(amount);
+  for (let n = counts.length; n <= needed; n++) {
+    let remaining = 0;
+    for (let size = low; size <= high && size < n; size++) remaining += counts[n - size];
+    counts.push(1 + remaining / (high - low + 1));
+  }
+  return counts[needed];
+}
+
 /** Idle time after clearing the initial live spawns. Fractional kills express mean loot yield. */
 export function respawnIdleMinutes(kills: number, slots: number, respawnSeconds: number, secondsPerPull: number): number {
   if (kills <= slots || slots < 1) return 0;

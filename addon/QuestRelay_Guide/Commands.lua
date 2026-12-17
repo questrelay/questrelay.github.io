@@ -223,7 +223,7 @@ function QuestRelay:EncodeGuideText(guide, compareItinerary, progress, previousS
       tostring(step.quest or 0),
       clean(step.questName),
       clean(step.title),
-      clean(step.detail),
+      clean(self:StepInstruction(step)),
       tostring(step.xp or 0),
       step.optional and "1" or "0",
       tostring(step.flightTo or 0),

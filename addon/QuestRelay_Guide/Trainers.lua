@@ -155,8 +155,22 @@ function QuestRelay:TrainerPurchaseBlocked(addon, operation)
 end
 
 function QuestRelay:UpdateTrainer(event)
-  if event == "TRAINER_CLOSED" or event == "PLAYER_ENTERING_WORLD" then visit = nil; hideTrainButton(self); return end
-  if event == "TRAINER_SHOW" then visit = {}; hideTrainButton(self) end
+  if event == "TRAINER_CLOSED" or event == "PLAYER_ENTERING_WORLD" then
+    local review = visit and visit.review
+    visit = nil
+    hideTrainButton(self)
+    if event == "TRAINER_CLOSED" and review and review == self:CurrentStep()
+        and not self:IsBrowsing() and not self:IsDone(review.id) then self:MarkDone(review.id, true) end
+    return
+  end
+  if event == "TRAINER_SHOW" then
+    visit = {}
+    hideTrainButton(self)
+    local step = self:CurrentStep()
+    if self:IsClassReview(step) and not self:IsBrowsing() and self:InteractionNpcId() == step.npc then
+      visit.review = step
+    end
+  end
   local settings = self:TrainingSettings()
   if not settings then return end
   if settings.pending then

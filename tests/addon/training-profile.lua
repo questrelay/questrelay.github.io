@@ -47,3 +47,15 @@ local seen = {}
 for _, id in ipairs(known) do seen[id]=true end
 assert(seen[116] and seen[3275], "profile includes trained Frostbolt and Linen Bandage")
 assert(not queried[78], "a mage's profile need not query warrior-only Heroic Strike")
+
+-- A profession lesson, unlike a class review, requires learning a specific spell.
+local function learned(title)
+  return QuestRelay:LearnedRecipe({kind="train",title=title})
+end
+assert(learned("Learn Linen Bandage from Doctor"))
+assert(not learned("Learn Heavy Linen Bandage from Doctor"))
+assert(not learned("Learn an unknown formula from Doctor"))
+local plans = "Get Plans: Imperial Plate Belt from Derotain Mudsipper"
+assert(not learned(plans))
+IsPlayerSpell = function(id) return id == 16647 end
+assert(learned(plans), "exchanged plans must be read, not just in the player's bags")

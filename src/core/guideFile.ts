@@ -7,6 +7,24 @@ import savedSites from "./savedLootWaypoints.json";
 import { repairSavedPassengerStops } from "./savedPassengerStops";
 import { isStartPosition } from "./mapWalks";
 
+/** Change only the generated prompts. Preserve personal notes, progress IDs and both walking legs. */
+export function refreshActionPrompts(steps: GuideStep[]): GuideStep[] {
+  let fixed: GuideStep[] | undefined;
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (typeof step.detail !== "string") continue;
+    let detail = step.detail;
+    if (step.kind === "transport" && step.zone === 1638 && step.arrival?.zone === 1638 &&
+        /^Take the lift to (North|West) lift (upper|lower) landing$/.test(step.title)) {
+      detail = detail.replace("Select Done after stepping off at the destination platform", "Walk off at the destination");
+    } else if (step.kind === "train" && step.npcId && /^Review .+ training with .+$/.test(step.title)) {
+      detail = detail.replace("Mark this visit done after choosing your lessons.", "Close the trainer window to continue.");
+    }
+    if (detail !== step.detail) (fixed ??= steps.slice())[i] = { ...step, detail };
+  }
+  return fixed ?? steps;
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -158,6 +176,6 @@ export function readGuideFile(value: unknown, expectedFormat?: string): Guide | 
         validBundleItems(step.shoppingItem.bundleItems, step.shoppingItem.id, step.shoppingItem.bagTarget)))) return null;
   const guide = { ...value, format: "questrelay" } as Guide;
   guide.steps = repairInitialBagPickups(repairLootWaypoints(guide.steps), guide.startPosition ?? guide.character);
-  guide.steps = repairSavedPassengerStops(guide.steps);
+  guide.steps = refreshActionPrompts(repairSavedPassengerStops(guide.steps));
   return guide;
 }

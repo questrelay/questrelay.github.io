@@ -843,7 +843,7 @@ local checksByCategory = {
   compass = { "compass" },
   map = { "showMinimap", "mapPins", "mapRoute", "minimapRoute", "worldFarmAreas", "minimapFarmAreas" },
   automation = { "autoFly", "autoAccept", "autoTurnIn", "autoReward", "autoUpgrade", "autoSellJunk", "autoRepair" },
-  gear = { "gearTooltips", "gearAttributes", "gearHitCap" },
+  gear = { "gearTooltips", "gearAttributes", "gearHitCap", "gearOffHandFirst" },
 }
 local function expectPage(selected)
   for _, key in ipairs(categories) do

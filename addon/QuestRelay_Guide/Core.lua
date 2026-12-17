@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.98"
+QuestRelay.VERSION = "0.0.99"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -58,6 +58,7 @@ QuestRelay.DEFAULT_DB = {
     gearTooltips = true,
     gearAttributes = false,
     gearHitCap = false,
+    gearOffHandFirst = true,
     warriorSpec = "arms",
     specByClass = {},
     pawnScales = {},
@@ -119,6 +120,7 @@ local function copyImportProgress(guide, library)
 end
 
 function QuestRelay:InitDB()
+  self.lastFarmKill = nil
   QuestRelayDB = QuestRelayDB or {}
   local settings = QuestRelayDB.settings
   if type(settings) == "table" and settings.compassFontSize == nil and settings.compassTextScale ~= nil then
@@ -478,7 +480,7 @@ local function inheritRouteData(imported, written)
     local source = b[index]
     if step.id ~= source.id or step.kind ~= source.kind
         or step.zone ~= source.zone or step.x ~= source.x or step.y ~= source.y
-        or step.title ~= source.title or (step.detail or "") ~= (source.detail or "")
+        or step.title ~= source.title or QuestRelay:StepInstruction(step) ~= QuestRelay:StepInstruction(source)
         or (step.flightTo or 0) ~= (source.flightTo or 0) or (step.quest or 0) ~= (source.quest or 0) then return end
     if step.walkPath or step.arrivalPath then hasWalks = true end
   end
@@ -708,9 +710,25 @@ function QuestRelay:IsHearthBindStep(step)
   return title and (title == "Set hearthstone" or title:find("^Set hearthstone[%s:]") ~= nil)
 end
 
+function QuestRelay:IsClassReview(step)
+  return step and step.kind == "train" and not step.professionProgress and not step.trainerLesson
+    and (step.quest or 0) == 0 and (step.npc or 0) > 0 and (step.title or ""):match("^Review .+ training with .+$")
+end
+
+function QuestRelay:StepInstruction(step)
+  local detail = step.detail or ""
+  -- Installed routes can still contain the old manual confirmation instruction.
+  if self:LiftConnection(step) then
+    detail = detail:gsub("Select Done after stepping off at the destination platform", "Walk off at the destination")
+  elseif self:IsClassReview(step) then
+    detail = detail:gsub("Mark this visit done after choosing your lessons%.", "Close the trainer window to continue.")
+  end
+  return detail
+end
+
 function QuestRelay:DisplayStepDetail(step, xpLimit)
   step = self:NavigationStep(step)
-  local detail = step.detail or ""
+  local detail = self:StepInstruction(step)
   -- Older guides named the surrounding region here, even for city inns.
   if self:IsHearthBindStep(step) and detail:match("^Bind at the inn in .+, then return to the route$") then
     local place = step.title:match("^Set hearthstone:%s*(.+)$")
@@ -891,6 +909,7 @@ end
 function QuestRelay:SetCurrent(stepId, browsing)
   local state = self:State()
   if not state or not self:StepById(stepId) then return end
+  self.lastFarmKill = nil
   state.current = stepId
   -- Prev/Next and clicking a step are deliberate navigation: keep the chosen step
   -- even when it is already marked done.
@@ -1224,11 +1243,20 @@ end
 local recentGrindDeaths = {}
 function QuestRelay:RecordGrindKill(guid, targetName)
   if (issecretvalue and issecretvalue(guid)) or type(guid) ~= "string" then return end
+  local previous = self.lastFarmKill
+  if previous and previous.guid == guid and GetTime() - previous.at < 5 then return end
+  self.lastFarmKill = nil
   local step = self:CurrentStep()
-  if not step or step.kind ~= "reputation" then return end
+  if not step then return end
   local kind, id = guid:match("^(%a+)%-[^-]+%-[^-]+%-[^-]+%-[^-]+%-(%d+)%-")
   if kind ~= "Creature" and kind ~= "Vehicle" then return end
   id = tonumber(id)
+  if step.kind ~= "reputation" then
+    if self.ObserveFarmKill and (step.kind == "collect" or step.kind == "kill") then
+      self:ObserveFarmKill(step, id, guid, previous)
+    end
+    return
+  end
   local alternatives = farmKillGroups(self, step)
   local pool = alternatives[id]
   local target
@@ -1278,6 +1306,7 @@ function QuestRelay:RecordGrindKill(guid, targetName)
   end
   if recentGrindDeaths[guid] then return end
   recentGrindDeaths[guid] = now + 5
+  if self.ObserveFarmKill then self:ObserveFarmKill(step, id, guid, previous) end
   local state = self:State()
   state.grindKills = state.grindKills or {}
   state.grindKills[character] = state.grindKills[character] or {}
@@ -1403,12 +1432,16 @@ function QuestRelay:DeliveryProgress(step)
   return entry and entry.quest == step.quest and entry.target == target and entry.have or 0, target
 end
 
+function QuestRelay:IsReputationHeading(step)
+  return step and step.kind == "reputation" and (step.quest or 0) == 0 and not step.reputationTarget
+    and (step.title or ""):match("^Level %d+ reputation: .+ to %a+$") and (step.detail or ""):find(" reputation.", 1, true)
+end
+
 local function creditDelivery(self, questId, state, current)
   -- Previewing a later visit must never consume its receipts ahead of time.
   local step = state.browsing and self:FirstUndone() or current
   local heading
-  if step and step.kind == "reputation" and (step.quest or 0) == 0 and not step.reputationTarget
-      and (step.title or ""):match("^Level %d+ reputation: .+ to %a+$") and (step.detail or ""):find(" reputation.", 1, true) then
+  if self:IsReputationHeading(step) then
     -- The planner puts a faction summary immediately before its first action.
     -- A matching receipt proves the player already started that first exchange.
     heading = step
@@ -2401,14 +2434,13 @@ function QuestRelay:IsValidTransportLanding(p)
     and type(p.x) == "number" and p.x >= 0 and p.x <= 100 and type(p.y) == "number" and p.y >= 0 and p.y <= 100
 end
 
-function QuestRelay:IsLiftConnection(step)
+function QuestRelay:LiftConnection(step)
   local p = step.kind == "transport" and step.arrival
-  if type(p) ~= "table" then return false end
+  if not self:IsValidTransportLanding(p) then return end
   for _, lift in ipairs(self.LiftConnections or {}) do
     if step.zone == lift[1] and step.x == lift[2] and step.y == lift[3]
-      and p.zone == lift[4] and p.x == lift[5] and p.y == lift[6] then return true end
+      and p.zone == lift[4] and p.x == lift[5] and p.y == lift[6] then return lift end
   end
-  return false
 end
 
 function QuestRelay:Print(message)

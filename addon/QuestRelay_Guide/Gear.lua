@@ -39,6 +39,7 @@ local INVENTORY_SLOT_LABEL = {
   [OFF_HAND] = "Off hand",
 }
 local BOTH_HANDS = { MAIN_HAND, OFF_HAND }
+local OFF_HAND_FIRST = { OFF_HAND, MAIN_HAND }
 local SLOT_LABEL = {
   INVTYPE_2HWEAPON = "Both hands",
   INVTYPE_SHIELD = INVENTORY_SLOT_LABEL[OFF_HAND],
@@ -810,11 +811,11 @@ function QuestRelay:HitCapWarning()
   return nil
 end
 
-local function tooltipSlots(equipLoc)
+local function tooltipSlots(equipLoc, offHandFirst)
   if equipLoc == "INVTYPE_WEAPON" then
     local off = GetInventoryItemLink("player", OFF_HAND)
     if off and GetInventoryItemLink("player", MAIN_HAND) and MELEE_WEAPON_SLOTS[equipLocation(off)] then
-      return BOTH_HANDS
+      return offHandFirst == false and BOTH_HANDS or OFF_HAND_FIRST
     end
     return SLOTS.INVTYPE_WEAPONMAINHAND
   elseif equipLoc == "INVTYPE_WEAPONMAINHAND" or equipLoc == "INVTYPE_WEAPONOFFHAND"
@@ -860,7 +861,7 @@ local function addUpgradeLine(tooltip)
   end
   local specs = QuestRelay:ClassSpecs()
   local equipLoc = equipLocation(link)
-  local slots = tooltipSlots(equipLoc)
+  local slots = tooltipSlots(equipLoc, settings.gearOffHandFirst)
   local added = false
   for index = 1, slots and #slots or 1 do
     local slot = slots and slots[index]
