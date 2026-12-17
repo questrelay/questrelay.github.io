@@ -285,17 +285,19 @@ end
 local function unpackGuideClipboard(deflate, text, prefix)
   local encoded = text:sub(#prefix + 1):gsub("%s+", "")
   local snapshot
-  if prefix == "QRZ2:" then
+  if prefix == "QRZ2:" or prefix == "QRZ3:" then
     local checksum = encoded:sub(1, 8)
     if #checksum ~= 8 or checksum:find("[^0-9a-f]") or encoded:sub(9, 9) ~= ":" then return end
     local payload = encoded:sub(10)
     if deflate:Adler32(payload) ~= tonumber(checksum, 16) then return end
-    -- The planner backup refers to the original rows. Keep both compressed
-    -- streams together for /qr export, and inflate only what WoW needs to play.
-    local rows = payload:match("^([a-zA-Z0-9()]+)%.[a-zA-Z0-9()]+$")
-    if not rows then return end
-    snapshot = prefix .. encoded
-    encoded = rows
+    if prefix == "QRZ2:" then
+      -- Keep both streams for /qr export. Only inflate the playable rows.
+      snapshot = prefix .. encoded
+      encoded = payload:match("^([a-zA-Z0-9()]+)%.[a-zA-Z0-9()]+$")
+      if not encoded then return end
+    else
+      encoded = payload
+    end
   end
   local packed = deflate:DecodeForPrint(encoded)
   if not packed then return end
@@ -307,8 +309,100 @@ local function unpackGuideClipboard(deflate, text, prefix)
     if ok and type(decoded) == "string" then return decoded, snapshot end
   end
   local decoded, remaining = deflate:DecompressDeflate(packed)
-  if snapshot and remaining ~= 0 then return end
+  if (snapshot or prefix == "QRZ3:") and remaining ~= 0 then return end
   return decoded, snapshot
+end
+
+-- QRZ3 stores one copy of each walking path. Decode alternating signed
+-- x/y deltas with five data bits per character (src/core/compactGuide.ts).
+local function expandGuidePath(line)
+  local map = line:sub(1,5)
+  if map ~= "1414:" and map ~= "1415:" and map ~= "2521:" then return end
+  local points, last = {}, {0,0}
+  local n, scale, axis = 0, 1, 1
+  for i=6,#line do
+    local digit = line:byte(i) - 48
+    if digit < 0 or digit > 63 or scale > 32768 or #points >= 2048 then return end
+    n = n + digit % 32 * scale
+    if digit >= 32 then
+      scale = scale * 32
+    else
+      last[axis] = last[axis] + (n % 2 == 1 and -(n+1)/2 or n/2)
+      if last[axis] < 0 or last[axis] > 100000 then return end
+      if axis == 2 then points[#points+1] = last[1] .. "," .. last[2] end
+      axis, n, scale = 3-axis, 0, 1
+    end
+  end
+  if scale ~= 1 or axis ~= 1 or #points < 2 then return end
+  return map .. table.concat(points, ";")
+end
+
+-- Titles, details and objective labels can reuse the zone, quest and NPC
+-- names once each. Substitutions are literal even for names containing %.
+local nameFields = {4, 8, 15}
+local instructionFields = {9, 10, 17}
+local function restoreNames(fields)
+  local valid = true
+  for _, target in ipairs(instructionFields) do
+    local text = fields[target]
+    if text and text:find("[\001-\003]") then
+      local seen = {}
+      fields[target] = text:gsub("[\001-\003]", function(token)
+        local name = fields[nameFields[token:byte()]]
+        if seen[token] or not name or name == "" or name:find("[\001-\003]") then
+          valid = false
+          return ""
+        end
+        seen[token] = true
+        return name
+      end)
+    end
+  end
+  return valid
+end
+
+-- Restore the original QR1 rows before validation and progress matching.
+-- Only previously expanded actions can be referenced. Cap the total size
+-- even when many steps refer to the same long path.
+local function expandGuideRows(lines, header, pause)
+  local count = tonumber(header[5])
+  if not count or count < 1 or count ~= math.floor(count) or count >= #lines or #lines > 1+3*count then return end
+  local paths, nextId = {}
+  local budget = 32 * 1024 * 1024 - #lines[1]
+  for i=#lines,count+2,-1 do
+    if pause and i % 50 == 0 then pause("Reading walking paths") end
+    local path = expandGuidePath(lines[i])
+    if not path then return end
+    paths[i-count-1], lines[i] = path, nil
+  end
+  for i=2,count+1 do
+    if pause and i % 100 == 0 then pause("Restoring",i-1,count) end
+    local fields = splitFields(lines[i])
+    local id = fields[1] ~= "" and fields[1] or nextId
+    if not id then return end
+    local number = #id <= 10 and id:match("^s(%d+)$")
+    nextId = number and ("s" .. (tonumber(number) + 1)) or nil
+    if #fields == 2 then
+      local ref = tonumber(fields[2])
+      if not ref or ref < 1 or ref >= i-1 or ref ~= math.floor(ref) then return end
+      local previous = lines[ref+1]
+      local separator = previous:find("~", 1, true)
+      lines[i] = id .. previous:sub(separator)
+    else
+      if #fields < 10 or not restoreNames(fields) then return end
+      fields[1] = id
+      for j=25,26 do
+        if fields[j] and fields[j] ~= "" then
+          fields[j] = paths[tonumber(fields[j])]
+          if not fields[j] then return end
+        end
+      end
+      lines[i] = table.concat(fields, "~")
+    end
+    budget = budget - #lines[i] - 1
+    if budget < 0 then return end
+  end
+  return true
 end
 
 function QuestRelay:ImportGuideString(text, pause)
@@ -323,7 +417,7 @@ function QuestRelay:ImportGuideString(text, pause)
     return false
   end
   text = tostring(text):gsub("^%s+", "")
-  local prefix = text:match("^QRZ[12]:") or text:match("^WAYZ1:")
+  local prefix = text:match("^QRZ[123]:") or text:match("^WAYZ1:")
   local compactSnapshot
   if prefix then
     local deflate = getDeflate()
@@ -345,8 +439,12 @@ function QuestRelay:ImportGuideString(text, pause)
   for line in tostring(text):gmatch("[^\r\n]+") do lines[#lines + 1] = line end
   if #lines == 0 then return false end
   local header = splitFields(lines[1])
-  if compactSnapshot and (header[1] ~= "QR1" or not header[5] or (header[6] or "") ~= "") then
+  if (compactSnapshot or prefix == "QRZ3:") and (header[1] ~= "QR1" or not header[5] or (header[6] or "") ~= "") then
     self:Print("The compact guide contains an invalid route header.")
+    return false
+  end
+  if prefix == "QRZ3:" and not expandGuideRows(lines, header, pause) then
+    self:Print("That guide contains a damaged step or walking path.")
     return false
   end
   if header[1] ~= "QR1" and header[1] ~= "WAY1" then
@@ -825,7 +923,7 @@ local function receivePart(parts, text)
     return ("Received %d of %d parts. Paste part %d."):format(#parts, count, #parts + 1)
   end
   local complete = table.concat(parts)
-  if lib:Adler32(complete) ~= tonumber(id, 16) or not complete:match("^QRZ[12]:") then
+  if lib:Adler32(complete) ~= tonumber(id, 16) or not complete:match("^QRZ[123]:") then
     return "Parts do not match. Press Clear and start again."
   end
   return ("All %d parts received. Press Import."):format(count), complete
@@ -894,20 +992,20 @@ function QuestRelay:CreateImportFrame()
   status:SetJustifyH("LEFT")
   frame.status = status
   local chunks, parts, chars, blocks = {}, {}, {}, {}
-  local lastSize
+  local lastSize, bulkPart
   local function finishPaste()
     frame:SetScript("OnUpdate", nil)
     edit:SetScript("OnUpdate", nil)
     blocks[#blocks + 1] = table.concat(chars)
     local text = table.concat(blocks):gsub("^%s+", "")
-    chars, blocks = {}, {}
+    chars, blocks, bulkPart = {}, {}, nil
     edit:SetText("")
     if text == "" then return end
     if text:sub(1,5) == "QRC1:" then
       local message, complete = receivePart(parts, text)
       chunks = {complete}
       status:SetText(message)
-    elseif parts.id and not text:match("^QRZ[12]:") then
+    elseif parts.id and not text:match("^QRZ[123]:") then
       status:SetText("Expected a numbered part. Press Clear to start over.")
     else
       parts, chunks = {}, {text}
@@ -934,13 +1032,23 @@ function QuestRelay:CreateImportFrame()
   end)
   -- Also handle clients and paste tools that insert text in bulk.
   edit:SetScript("OnTextChanged", function(box)
-    if chars[1] or blocks[1] or box:GetNumLetters() < 512 then return end
-    chunks[#chunks + 1] = box:GetText()
+    if chars[1] or (blocks[1] and not bulkPart) or box:GetNumLetters() == 0 then return end
+    local text = box:GetText()
+    if bulkPart or text:match("^%s*QRC1:") then
+      -- Even a very short final part needs its header and checksum checked.
+      bulkPart, lastSize = true, nil
+      blocks[#blocks + 1] = text
+      box:SetText("")
+      box:SetScript("OnUpdate", waitForPaste)
+      return
+    end
+    if #text < 512 then return end
+    chunks[#chunks + 1] = text
     box:SetText("")
     status:SetText("Guide text received. Press Import.")
   end)
   local function clearPaste()
-    chunks, parts, chars, blocks = {}, {}, {}, {}
+    chunks, parts, chars, blocks, bulkPart = {}, {}, {}, {}, nil
     frame:SetScript("OnUpdate", nil)
     edit:SetScript("OnUpdate", nil)
     edit:SetText("")
@@ -979,7 +1087,7 @@ function QuestRelay:CreateImportFrame()
       if success then closeDialog()
       else status:SetText(("Import failed. %d characters kept. Retry or paste a new string."):format(#text)) end
     end
-    if #text < 32000 then return finish(QuestRelay:ImportGuideString(text)) end
+    if #text < 32000 and not text:match("^QRZ3:") then return finish(QuestRelay:ImportGuideString(text)) end
     status:SetText("Unpacking guide...")
     local job = coroutine.create(function() return QuestRelay:ImportGuideString(text, coroutine.yield) end)
     frame:SetScript("OnUpdate", function()

@@ -43,7 +43,7 @@ it("retains elective training options and skill goals across both addon transpor
   guide.steps[0] = { ...guide.steps[0], kind: "profession", professionProgress: { id: 393, skill: 125 } };
   expect(decodeGuide(encodeGuideText(guide)).steps[0].professionProgress).toEqual({ id: 393, skill: 125 });
   expect(guideToLua([guide], guide.id)).toContain("professionProgress={id=393,skill=125}");
-  const restored = readAddonRoute(encodeGuide(guide, true)).guide;
+  const restored = readAddonRoute(encodeGuide(guide)).guide;
   expect(restored.preferences).toEqual(guide.preferences);
   expect(restored.steps[0].professionProgress).toEqual(guide.steps[0].professionProgress);
 });
@@ -65,7 +65,7 @@ it("transfers edit notes, service targets, dungeon identity and a copied route's
   expect(imported.guide.steps[2].dungeonId).toBe(1337);
   expect(imported.progress).toMatchObject({ completed: ["n1"], currentStepId: "n3" });
   expect(imported.guide.editedCopy).toBe(true);
-  expect(readAddonRoute(encodeGuide(imported.guide, true, imported.progress)).progress?.currentStepId).toBe("n3");
+  expect(readAddonRoute(encodeGuide(imported.guide, imported.progress)).progress?.currentStepId).toBe("n3");
   const lua = guideToLua([guide],guide.id,{[guide.id]:progress});
   for (const field of ["personalNote=", "dungeonId=1337", "trainerLesson=", "vendorPurchase=", 'resumeStep = "n3"']) expect(lua).toContain(field);
 });
@@ -126,7 +126,7 @@ it("recovers earlier guides with available steps, character identity and progres
   expect(imported.progress).toMatchObject({completed:["s1"],currentStepId:"s2",level:44,xp:129});
   expect(imported.guide.summary).toMatchObject({startLevel:41,targetLevel:52,stepCount:2,questCount:1,totalXp:21});
   expect(imported.guide.generationOptionsUnavailable).toBe(true);
-  expect(readAddonRoute(encodeGuide(imported.guide,true)).hasGenerationOptions).toBe(false);
+  expect(readAddonRoute(encodeGuide(imported.guide)).hasGenerationOptions).toBe(false);
   expect(readAddonRoute(raw).progress).toBeUndefined();
 });
 

@@ -210,22 +210,13 @@ at four trainers. Other lessons are bought manually. [Riding trainer coverage](d
 1. Addon page → **Download addon files** (a zip with
    `QuestRelay_Guide` and `QuestRelay_Data`).
 2. Extract both folders into `Interface/AddOns`.
-3. Addon page → **Download guide data** and replace
-   `QuestRelay_Data/Guides.lua`; or create a guide and use
-   **Copy addon string**, then `/qr import` in game. Paste the string and
-   press **Import**. After updating the addon, type `/reload` before pasting.
+3. Open your guide and choose **Copy addon string**. One string includes
+   all steps, walking paths, notes, the original character and planner settings.
+4. In WoW, type `/qr import`, paste once and press **Import**. If you just
+   updated the addon, type `/reload` first.
 
-For long guides, **Copy addon string** copies a shorter game string. It
-keeps every playable step, walking path and note. Choose **Copy full string**
-if you also want to recover the original character and planner settings
-through `/qr export`. Short guides already include this backup.
-
-If a large paste stalls or gets cut off, install addon 0.0.101 or newer and open
-`/qr import`. Press **Clear** once, then copy and paste each numbered part
-into the same window in order. Wait for the addon to confirm each part.
-If it reports a damaged part, paste that part again. Press **Import** after
-the final part. The window shows the number of characters or parts received
-instead of rendering the entire string.
+You can also choose **Download guide data** on the Addon page and replace
+`QuestRelay_Data/Guides.lua`, then type `/reload` in WoW.
 
 Use `/qr` or `/questrelay` to open the guide. Each character follows its own
 guide and resumes at its own saved step. To start an alt, log in on that
@@ -242,10 +233,9 @@ and paste the same string.
 The new library entry keeps your step order, current step and completion marks.
 You can refresh the browser and continue from the same place.
 
-Desktop writes, downloaded guide data and full strings (`QRZ2:`, addon
-0.0.79 or newer) carry the character and options used to generate a guide.
-If you used the shorter game string, keep the original guide in your planner
-or export it to a file to retain those settings.
+Desktop writes, downloaded guide data and addon strings (`QRZ2:`, addon
+0.0.79 or newer) preserve the character and options used to generate the guide.
+Older strings without those settings still import the playable steps.
 
 ### Keep your in-game progress when upgrading
 

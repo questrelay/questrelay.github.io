@@ -145,7 +145,7 @@ try {
       professions: profile.professions.map(p => p.id), reputationGoals: goals,
       dungeons: catalog.dungeons.filter(d => d.quests.length).map(d => d.id) };
     const guide = await planRoute(catalog, { character, preferences: prefs }, { background: true });
-    const steps = decodeGuide(encodeGuide(guide, false)).steps;
+    const steps = decodeGuide(encodeGuide(guide)).steps;
     const index = steps.findIndex(s => starter ? s.kind === "accept" && s.questId === quest.id :
       s.objectiveRefs?.some(r => r.questId === quest.id && r.index === objective.i) && ["collect","kill","use"].includes(s.kind));
     const action = steps[index];

@@ -429,6 +429,47 @@ UnitGUID = function(unit) if unit == "player" then return "Player-1-ABCDEF" end 
 assert(unpackGuide():find('"playerGuid":"Player-1-ABCDEF"',1,true), "export the actual player's ID even for a guide from another character")
 
 do
+  dofile("addon/QuestRelay_Guide/Walking.lua")
+  local lib = LibStub("LibDeflate")
+  local function packet(text)
+    local body = lib:EncodeForPrint(lib:CompressDeflate(text))
+    return ("QRZ3:%08x:%s"):format(lib:Adler32(body), body)
+  end
+  local header = "QR1~Path dictionary~1~60~3"
+  local row = "s41~travel~14~Durotar~30~40~0~~Cross the bridge~Walk"..string.rep("~",15).."1~1"
+  local compact = header.."\n"..row.."\n~1\nedited~1\n1414:002414"
+  local copy = packet(compact)
+  assert(QuestRelay:ImportGuideString(copy), "accept compact paths, action references and implicit IDs")
+  local g, state = QuestRelay:GetGuide(), QuestRelay:State()
+  local path = "1414:0,0;1,2;0,4"
+  assert(#g.steps==3 and g.steps[2].id=="s42" and g.steps[3].id=="edited")
+  assert(g.steps[3].walkPath==path and g.steps[2].arrivalPath==path and g.steps[2].title=="Cross the bridge")
+  state.done.s41, state.current = true, "s42"
+  local line = row:sub(1,-4)..path.."~"..path
+  local plain = table.concat({header, line, line:gsub("^s41","s42"), (line:gsub("^s41","edited"))}, "\n")
+  assert(QuestRelay:ImportGuideString(plain) and QuestRelay:State()==state and state.done.s41)
+  assert(QuestRelay:ImportGuideString(copy) and QuestRelay:State()==state and state.current=="s42")
+  local named = "QR1~Path dictionary~1~60~1\ns1~turnin~14~Durotar~30~40~9~Quest 50%~Finish \002~Meet \003 in \001~0~0~0~42~NPC 7%~0~9:1:\002"
+  assert(QuestRelay:ImportGuideString(packet(named)))
+  local first = QuestRelay:GetGuide().steps[1]
+  assert(first.title == "Finish Quest 50%" and first.detail == "Meet NPC 7% in Durotar" and first.objectives[1].name == "Quest 50%")
+  assert(not QuestRelay:ImportGuideString(packet(named:gsub("Finish", "\002"))))
+  assert(QuestRelay:ImportGuideString(copy))
+  g, state = QuestRelay:GetGuide(), QuestRelay:State()
+  state.done.s41, state.current = true, "s42"
+  for _,bad in ipairs({
+    copy:sub(1,-2), packet(compact:gsub("~1\nedited", "~2\nedited")),
+    packet(compact:gsub("~1~1\n", "~1~2\n")), packet(compact.."o"),
+    packet(compact:gsub("002414","102414")), packet(compact:gsub("1414:","9999:")),
+    packet(compact:gsub("s41~","~")), packet(compact:gsub("002414","00241")),
+  }) do
+    assert(not QuestRelay:ImportGuideString(bad), "reject damaged paths, checksums and forward references")
+    assert(QuestRelay:GetGuide()==g and QuestRelay:State()==state and state.done.s41)
+  end
+  print("Compact trails and repeated actions preserve the original guide and marks")
+end
+
+do
   dofile("tests/addon/frames.lua")
   local lib = LibStub("LibDeflate")
   local rows = {"QR1~Long route~1~60~2127"}

@@ -12,12 +12,14 @@ import { carriedQuestId, mandatoryQuestHistory, questObjectiveProgress, questsNa
 import { readGuideFile, refreshActionPrompts } from "./guideFile";
 import { restoreAddonRoute } from "./addonRoute";
 import { packPlannerSnapshot, unpackPlannerSnapshot } from "./addonSnapshot";
+import { expandGuideRows } from "./compactGuide";
 
 /** LibDeflate's printable alphabet, used by the addon to decode the string. */
 const PRINT_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()";
 const PRINT_INDEX = new Map([...PRINT_ALPHABET].map((char, index) => [char, index]));
 const COMPRESSED_PREFIX = "QRZ1:";
 const SHARED_PREFIX = "QRZ2:";
+const COMPACT_PREFIX = "QRZ3:";
 const PROFILE_PREFIX = "QRPZ1:";
 const MAX_PROFILE_BYTES = 4 * 1024 * 1024;
 const MAX_ROUTE_BYTES = 32 * 1024 * 1024;
@@ -102,39 +104,12 @@ function guideChecksum(body: string): string {
   return (b * 65536 + a).toString(16).padStart(8, "0");
 }
 
-function packGuide(guide: Guide, withPlannerSnapshot: boolean, progress?: GuideProgress) {
+/** A single guide string carries both playable rows and the original planner settings. */
+export function encodeGuide(guide: Guide, progress?: GuideProgress): string {
   const rows = encodeGuideText(guide, false, progress);
-  const packedRows = compressPrintable(rows);
-  const game = wrap(COMPRESSED_PREFIX + packedRows);
-  if (!withPlannerSnapshot) return { game };
   const residual = packPlannerSnapshot(guide, parseGuideRows(rows).steps);
-  const body = packedRows + "." + compressPrintable(residual);
-  return { game, full: wrap(SHARED_PREFIX + guideChecksum(body) + ":" + body) };
-}
-
-export function encodeGuide(guide: Guide, withPlannerSnapshot = true, progress?: GuideProgress): string {
-  const { game, full } = packGuide(guide, withPlannerSnapshot, progress);
-  return full ?? game;
-}
-
-// Leave room for the numbered header and line breaks in a 50k paste.
-const PART_SIZE = 48_000;
-
-export function addonClipboard(guide: Guide, progress?: GuideProgress) {
-  const { game, full } = packGuide(guide, true, progress);
-  return full && full.length > PART_SIZE ? { text: game, full } : { text: full ?? game };
-}
-
-/** Part boundaries are independent of step boundaries. WoW verifies every
- * paste and the complete string before passing it to the regular importer. */
-export function addonStringParts(text: string): string[] {
-  const value = text.replace(/\s/g, "");
-  const id = guideChecksum(value);
-  const count = Math.ceil(value.length / PART_SIZE);
-  return Array.from({ length: count }, (_, i) => {
-    const part = value.slice(i * PART_SIZE, (i + 1) * PART_SIZE);
-    return wrap(`QRC1:${id}:${i + 1}:${count}:${guideChecksum(part)}:${part}`);
-  });
+  const body = compressPrintable(rows) + "." + compressPrintable(residual);
+  return wrap(SHARED_PREFIX + guideChecksum(body) + ":" + body);
 }
 
 /** WoW's EditBox wraps a very long single line slowly; the importer ignores the breaks. */
@@ -341,13 +316,25 @@ export function readAddonRoute(text: string) {
 
 /** Recognize the envelope without unpacking a large route on each keystroke. */
 export function isAddonGuideString(text: string): boolean {
-  return /^\s*(?:QRZ[12]:|QR1~|WAYZ1:|WAY1~)/.test(text);
+  return /^\s*(?:QRZ[123]:|QR1~|WAYZ1:|WAY1~)/.test(text);
 }
 
 function parseAddonGuide(text: string, maxBytes?: number) {
   let value = text.trim();
   if (maxBytes && value.length > maxBytes * 2) throw new Error("The guide string is too large to import.");
   if (value.startsWith(SHARED_PREFIX)) return parseSharedGuide(value, maxBytes);
+  if (value.startsWith(COMPACT_PREFIX)) {
+    const encoded = value.slice(COMPACT_PREFIX.length).replace(/\s+/g, "");
+    const body = encoded.slice(9);
+    const limit = maxBytes ?? MAX_ROUTE_BYTES;
+    try {
+      if (encoded[8] !== ":" || guideChecksum(body) !== encoded.slice(0, 8)) throw new Error();
+      value = expandGuideRows(inflateGuidePart(body, limit).text, limit);
+    } catch {
+      throw new Error("This guide string is damaged, incomplete or too large.");
+    }
+    return parseGuideRows(value, limit, true);
+  }
   const compressed = [COMPRESSED_PREFIX, "WAYZ1:"].find(prefix => value.startsWith(prefix));
   if (compressed) {
     try {
@@ -664,7 +651,7 @@ export const DATA_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
 Guides.lua
 `;
 
-export const GUIDE_ADDON_VERSION = "0.0.101";
+export const GUIDE_ADDON_VERSION = "0.0.102";
 
 /** TOC files are safer with the Windows line endings the game writes itself. */
 export function crlf(text: string): string {

@@ -4239,7 +4239,7 @@ describe("guide strings", () => {
     expect(plain.startsWith("QR1~")).toBe(true);
     expect(encoded.startsWith("QRZ2:")).toBe(true);
     expect(encoded.length).toBeLessThan(encodeGuideText(guide, true).length);
-    expect(encodeGuide(guide, false).length).toBeLessThan(plain.length);
+    expect(decodeGuide("QRZ1:" + encodeForPrint(deflateSync(strToU8(plain))))).toEqual(decodeGuide(plain));
     expect(decodeGuide(plain).steps.length).toBe(guide.steps.length);
     const earlier = plain.replace(/^QR1~/, "WAY1~");
     expect(decodeGuide(earlier)).toEqual(decodeGuide(plain));

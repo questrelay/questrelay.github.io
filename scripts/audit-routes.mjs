@@ -86,7 +86,7 @@ try {
       issues.push({ quest: quest.id, race, probe, reason: String(error) });
       continue;
     }
-    const exported = decodeGuide(encodeGuide(guide, false)).steps;
+    const exported = decodeGuide(encodeGuide(guide)).steps;
     if (quest) {
       trials++;
       const relevant = guide.steps.filter(s => s.questId === quest.id || s.questRewards?.some(r => r.id === quest.id) ||

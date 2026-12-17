@@ -852,6 +852,16 @@ do
   nativePaste(second:sub(1,10).."\r\n"..second:sub(11))
   pressImport()
   assert(received == a..b and not dialog:IsVisible(), "a valid retry completes the previously captured parts")
+  click("import")
+  received = nil
+  a, b = "QRZ3:"..string.rep("a", 14000), "XYZ"
+  paste(part(a..b,1,a))
+  dialog.edit:RunScript("OnUpdate",0)
+  dialog.edit:RunScript("OnUpdate",0)
+  assert(dialog.status:GetText():find("1 of 2"), "recognize a numbered part delivered in bulk")
+  paste(part(a..b,2,b))
+  pressImport()
+  assert(received == a..b and not dialog:IsVisible(), "accept a short final part even before the next frame")
   QuestRelay.ImportGuideString = importGuide
   click("tools")
   assert(QuestRelay.Buttons.settings:IsVisible() and not QuestRelay.Buttons.rejoin:IsVisible(),

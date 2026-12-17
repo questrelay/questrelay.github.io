@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { fetchForeverFixture } from "../../tests/foreverFixture";
-import { addonStringParts, decodeGuide, encodeGuide, encodeGuideText, guideToLua } from "./addon";
+import { decodeGuide, encodeGuide, encodeGuideText, guideToLua, isAddonGuideString } from "./addon";
 import { prepareAddonGuides } from "./addonWalks";
+import { expandGuideRows } from "./compactGuide";
 import { clearDatasetCache, loadDataset } from "./data";
 import { copyAddonGuide, installAddon } from "./desktop";
 import type { Dataset, Guide, GuideStep, Location, Zone } from "./types";
@@ -178,7 +179,7 @@ it("writes terrain for old library entries in sync order and copies the same tra
   }
 });
 
-it("copies long routes for play with the same steps, paths and notes, and offers the complete planner backup", async () => {
+it("always copies one full guide with the planner snapshot, even for long routes", async () => {
   const saved = guide(Array.from({ length: 2200 }, (_, i) => step("s" + i, {
     walkPath: `1414:${i},20000;${i + 1},40000;15000,${30000 + i}`,
     detail: `Visit camp ${i * 3191} in Durotar`, personalNote: i === 24 ? "Wait ~ here" : undefined,
@@ -187,29 +188,74 @@ it("copies long routes for play with the same steps, paths and notes, and offers
   const writeText = vi.fn(async (_text: string) => {});
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   try {
-    const copies = await copyAddonGuide(saved, {} as Dataset);
+    await copyAddonGuide(saved, {} as Dataset);
+    expect(writeText).toHaveBeenCalledTimes(1);
     const copied = writeText.mock.calls[0][0];
-    expect(copied).toBe(encodeGuide(saved, false));
-    expect(copies?.full).toBe(encodeGuide(saved));
-    expect(copied.length).toBeLessThan(copies!.full.length);
-    expect(decodeGuide(copied).steps).toEqual(decodeGuide(copies!.full).steps);
-    for (const text of [copied, copies!.full]) {
-      const parts = addonStringParts(text);
-      expect(parts.length).toBeGreaterThan(1);
-      const payload = parts.map((part, index) => {
-        expect(part.length).toBeLessThan(50_000);
-        const [prefix, group, position, count, checksum, ...rest] = part.replace(/\s/g, "").split(":");
-        expect([prefix, position, count]).toEqual(["QRC1", String(index + 1), String(parts.length)]);
-        expect(group).toMatch(/^[a-f0-9]{8}$/);
-        expect(checksum).toMatch(/^[a-f0-9]{8}$/);
-        return rest.join(":");
-      });
-      expect(payload.join("")).toBe(text.replace(/\s/g, ""));
-    }
+    expect(copied.slice(0, 5)).toBe("QRZ2:");
+    expect(copied.length).toBeGreaterThan(16_000);
+    expect(copied).toBe(encodeGuide(saved));
+    const decoded = decodeGuide(copied);
+    expect(JSON.parse(decoded.plannerSnapshot!)).toEqual(JSON.parse(JSON.stringify(saved)));
+    expect(decoded.steps[24].personalNote).toBe("Wait ~ here");
     await copyAddonGuide(guide([step("short")]), {} as Dataset);
     expect(writeText.mock.calls[1][0]).toMatch(/^QRZ2:/);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it("copies the full edited guide and marks through the asynchronous clipboard API", async () => {
+  const saved = guide([step("s1"), step("edited-7", { personalNote: "Wait ~ 50% 買い物" })]);
+  saved.editedCopy = true;
+  const progress = { guideId: saved.id, completed: ["s1"], currentStepId: "edited-7", level: 1, xp: 0, updatedAt: "", source: "manual" as const };
+  class Item {
+    constructor(readonly contents: Record<string, Promise<Blob>>) {}
+  }
+  const write = vi.fn(async (_items: Item[]) => {});
+  vi.stubGlobal("ClipboardItem", Item);
+  vi.stubGlobal("navigator", { clipboard: { write } });
+  try {
+    await copyAddonGuide(saved, {} as Dataset, progress);
+    expect(write).toHaveBeenCalledTimes(1);
+    const [items] = write.mock.calls[0];
+    expect(items).toHaveLength(1);
+    const text = await (await items[0].contents["text/plain"]).text();
+    expect(text.slice(0, 5)).toBe("QRZ2:");
+    const decoded = decodeGuide(text);
+    expect(decoded.steps[1].personalNote).toBe("Wait ~ 50% 買い物");
+    expect(JSON.parse(decoded.progressJson!)).toEqual({ completed: ["s1"], currentStepId: "edited-7" });
+    expect(JSON.parse(decoded.plannerSnapshot!).editedCopy).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("still opens previously copied short strings with repeated paths and actions", () => {
+  // The three-step path dictionary fixture from tests/addon/guide-import.lua.
+  const text = "QRZ3:12d02c83:vzymkiqqmu0(9umhHe3Gf2Qha1gRJob3GloqMSc28p7oT(4bV3LRmoR5sP6psV9wJVGXEcZtDHrg6hBfSGtBrl1aZeeceWXO17LCXk3dV(0WnD9f(hg80qR6PvhdlSCGODJ87d";
+  expect(isAddonGuideString(text)).toBe(true);
+  const { steps } = decodeGuide(text);
+  expect(steps.map(s => s.id)).toEqual(["s41", "s42", "edited"]);
+  expect(steps[2]).toMatchObject({ title: "Cross the bridge", walkPath: "1414:0,0;1,2;0,4", arrivalPath: "1414:0,0;1,2;0,4" });
+  expect(() => decodeGuide(text.slice(0, -5))).toThrow(/damaged|incomplete/);
+});
+
+it("restores names in old short strings without interpreting special characters", () => {
+  const row = "s1~turnin~14~Durotar~30~40~1~A bounty $& 50%~Turn in \x02~\x03 in \x01~0~0~0~2~Rashona $1";
+  const compact = "QR1~Guide~1~60~1\n" + row;
+  expect(expandGuideRows(compact, 10000)).toContain("Turn in A bounty $& 50%~Rashona $1 in Durotar");
+  expect(() => expandGuideRows(compact.replace("Turn in", "\x02"), 10000)).toThrow();
+});
+
+it("checks path bounds, backwards references and the expanded size before accepting compact rows", () => {
+  const row = "s41~travel~14~Durotar~30~40~0~~Cross the bridge~Walk" + "~".repeat(15) + "1";
+  const compact = "QR1~Guide~1~60~2\n" + row + "\n~1\n1414:002414";
+  const raw = expandGuideRows(compact, 10000);
+  expect(expandGuideRows(compact, raw.length)).toBe(raw);
+  expect(() => expandGuideRows(compact, raw.length - 1)).toThrow();
+  for (const invalid of [compact + "o", compact.slice(0, -1), compact.replace("002414", "102414"),
+    compact.replace("\n~1\n", "\n~2\n"), compact.replace("1414:", "1416:"), compact.replace("s41~", "~")]) {
+    expect(() => expandGuideRows(invalid, raw.length)).toThrow();
   }
 });
 
