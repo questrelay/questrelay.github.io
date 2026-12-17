@@ -19,6 +19,20 @@ const tram = { id: "s2", kind: "transport", title: "Take the tram to Stormwind",
   ...oldIronforge, arrival: oldStormwind, detail: "Walk to Ironforge in Dun Morogh (60.0, 28.8) · From Ironforge · about 2 min · Walk from Stormwind to Stormwind City (69.0, 30.9)",
   walkPath: "old boarding walk", arrivalPath: "old arrival walk", time: 42 } satisfies GuideStep;
 
+it("restores full innkeeper names only on matching saved bind steps", () => {
+  const bind: GuideStep = { id: "s2239", kind: "hearth", zoneName: "Undercity", zone: 1497, x: 67.74, y: 37.89,
+    title: "Set hearthstone: Undercity", detail: "Bind at the inn in Tirisfal Glades, then return to the route",
+    walkPath: "out", arrivalPath: "back", personalNote: "Visit the bank." };
+  const ride = " · Ride the outdoor stretch on the way to this stop.";
+  const [fixed, named] = refreshActionPrompts([bind, { ...bind, detail: "Bind with Norman in Undercity, then return to the route" + ride }]);
+  expect(fixed).toEqual({ ...bind, npcId: 6741, npcName: "Innkeeper Norman",
+    detail: "Speak to Innkeeper Norman in Undercity, then return to the route" });
+  expect(named).toEqual({ ...fixed, detail: fixed.detail + ride });
+  const other = [fixed, { ...bind, x: 65 }, { ...bind, zone: 85 }, { ...bind, title: "Hearth to Undercity" },
+    { ...bind, npcId: 123 }, { ...bind, detail: "My own instructions" }];
+  expect(refreshActionPrompts(other)).toBe(other);
+});
+
 it("keeps both walks and progress keys when updating the old lift prompt", () => {
   const lift: GuideStep = { id: "s24", kind: "transport", zoneName: "Thunder Bluff", zone: 1638, x: 52.22, y: 25.59,
     title: "Take the lift to North lift upper landing", arrival: { zone: 1638, mapID: 1456, x: 54.22, y: 26.91 },

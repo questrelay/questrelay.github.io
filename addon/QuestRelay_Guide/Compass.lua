@@ -536,6 +536,10 @@ local function compassHint(step)
   if lift then
     return lift[8] > lift[7] and "Ride up and walk toward the city" or "Ride down and walk out toward Mulgore"
   end
+  if QuestRelay:IsHearthBindStep(step) then
+    local _, name = QuestRelay:StepNpc(step)
+    if name and name ~= "" then return "Speak to " .. name end
+  end
   if step.kind == "reputation" then
     if step.npcName and step.npcName ~= "" and (step.title or ""):match("^Turn in ") then
       return "To " .. step.npcName

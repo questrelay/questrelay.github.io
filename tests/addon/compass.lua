@@ -32,6 +32,18 @@ check(QuestRelay.CompassArrow.shown and math.abs(QuestRelay.CompassArrow.rotatio
 check(QuestRelay.CompassMain.text == fly.title and contains(QuestRelay.CompassSub.text, "Kargath") and contains(QuestRelay.CompassContext.text, "Board in Badlands"), "flight destination and boarding point")
 check(QuestRelay.CompassCount.text == "Step 1 / 1", "step count")
 do
+  dofile("addon/QuestRelay_Guide/DungeonData.lua")
+  active = {id="bind", kind="hearth", title="Set hearthstone: Undercity", zone=1497, zoneName="Undercity",
+    x=67.74, y=37.89, detail="Bind with Norman in Undercity, then return to the route · Ride the outdoor stretch on the way to this stop."}
+  QuestRelay:RefreshCompass()
+  check(QuestRelay.CompassMain.text == active.title and QuestRelay.CompassSub.text == "Speak to Innkeeper Norman",
+    "show the innkeeper beside the named destination on older guides")
+  check(QuestRelay:DisplayStepDetail(active) == "Speak to Innkeeper Norman in Undercity, then return to the route · Ride the outdoor stretch on the way to this stop.",
+    "keep approach instructions on the tracker")
+  active = fly
+  QuestRelay:RefreshCompass()
+end
+do
   local bag = {id="claw",kind="accept",item=16305,zoneName="Badlands",x=5,y=10,
     detail="For a dungeon · Use Sharptalon's Claw in your bags to accept the quest"}
   QuestRelay:UpdateCompassBearing(bag)

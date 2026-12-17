@@ -213,6 +213,7 @@ function QuestRelay:EncodeGuideText(guide, compareItinerary, progress, previousS
     for _, mob in ipairs(step.killTargets or {}) do
       killTargets[#killTargets + 1] = mob.npc .. ":" .. mob.count .. ":" .. escapeName(mob.name)
     end
+    local npc, npcName = self:StepNpc(step)
     local fields = {
       clean(step.id),
       clean(step.kind),
@@ -227,8 +228,8 @@ function QuestRelay:EncodeGuideText(guide, compareItinerary, progress, previousS
       tostring(step.xp or 0),
       step.optional and "1" or "0",
       tostring(step.flightTo or 0),
-      tostring(step.npc or 0),
-      clean(step.npcName),
+      tostring(npc or 0),
+      clean(npcName),
       tostring(step.item or 0),
       table.concat(refs, ","),
       clean(step.level),

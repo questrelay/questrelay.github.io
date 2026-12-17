@@ -68,7 +68,7 @@ import { applyPlanningOverrides } from "./planningOverrides";
 import { limitProfessionPreferences, normalizeProfessions } from "./professions";
 import { carriedQuestId, isCarriedQuestPickup, missingQuestItems, openingBagItems, missingTurnInMaterials, wornQuestMaterials, questLogReady, questStarterProblem, summonReagentCosts } from "./questInventory";
 import { importedQuestTimer, routeTimerExpired, timedRouteStartBy } from "./questTimers";
-import { INN_PLACES, innForHearth } from "./innPlaces";
+import { INN_PLACES, hearthBindDetail, innForHearth } from "./innPlaces";
 import { nearestAuctionHouse } from "./auctionHouses";
 import { canShopForQuestItem, MARKET_CRAFTS } from "./foreverData";
 import { CLASSIC_RANK_START, clampReputation, expiringKills, factionGain, killBatchLimit, killStandings, passesRepGate, questRewardAmount, questRewardApplies, startingReputation } from "./reputationSources";
@@ -2131,13 +2131,15 @@ function scheduleHearthstones(state: PlannerState, minimumSaving: number, maxWai
 
   const hearthStep = (inn: Inn, set: boolean, level?: number): GuideStep => {
     const place = INN_PLACES[inn.id] ?? zoneName(state.dataset, inn.zone);
+    const npcName = state.dataset.npcs[inn.id]?.name ?? inn.name;
     const region = zoneName(state.dataset, regionOf(inn.zone) ?? inn.zone);
     const where = place === region ? place : `${place} in ${region}`;
     return {
       id: `s${++stepId}`,
       kind: "hearth",
       title: set ? `Set hearthstone: ${place}` : `Hearth to ${where}`,
-      detail: set ? `Bind with ${inn.name} in ${place}, then return to the route` : `Inn: ${inn.name} · 60 min cooldown`,
+      detail: set ? hearthBindDetail(npcName, place) : `Inn: ${inn.name} · 60 min cooldown`,
+      ...(set && { npcId: inn.id, npcName }),
       zone: inn.zone,
       zoneName: zoneName(state.dataset, inn.zone),
       x: inn.x,

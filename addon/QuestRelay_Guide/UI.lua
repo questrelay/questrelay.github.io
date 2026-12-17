@@ -1672,6 +1672,9 @@ function QuestRelay:NpcMarkerIndex()
   local watchesBags
   if step and (step.kind == "kill" or step.kind == "collect") then
     watchesBags = indexCombatObjectives(self, step, byName, byId)
+  elseif self:IsHearthBindStep(step) then
+    local id, name = self:StepNpc(step)
+    addNpcMarker(byName, byId, "talk", name, id and id > 0 and id or nil)
   elseif step then
     local kind = step.kind
     if kind == "accept" and step.title and step.title:match("^Loot:") then

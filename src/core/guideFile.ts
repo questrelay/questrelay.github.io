@@ -4,6 +4,8 @@ import type { CharacterProfile, Guide, GuideStep } from "./types";
 import { isCarriedQuestPickup } from "./questInventory";
 import { validBundleItems } from "./questBundleItems";
 import savedSites from "./savedLootWaypoints.json";
+import savedInnkeepers from "./savedInnkeepers.json";
+import { hearthBindDetail } from "./innPlaces";
 import { repairSavedPassengerStops } from "./savedPassengerStops";
 import { isStartPosition } from "./mapWalks";
 
@@ -14,6 +16,16 @@ export function refreshActionPrompts(steps: GuideStep[]): GuideStep[] {
     const step = steps[i];
     if (typeof step.detail !== "string") continue;
     let detail = step.detail;
+    if (step.kind === "hearth" && !step.npcId && !step.npcName) {
+      const place = /^Set hearthstone: (.+)$/.exec(step.title)?.[1];
+      const prompt = /^Bind (?:at the inn|with [^·]+) in [^·]+, then return to the route(?= · |$)/.exec(detail);
+      if (place && prompt) {
+        const inn = savedInnkeepers.find(p => p.zone === step.zone && p.x === step.x && p.y === step.y);
+        if (inn) (fixed ??= steps.slice())[i] = { ...step, npcId: inn.id, npcName: inn.name,
+          detail: hearthBindDetail(inn.name, place) + detail.slice(prompt[0].length) };
+      }
+      continue;
+    }
     if (step.kind === "transport" && step.zone === 1638 && step.arrival?.zone === 1638 &&
         /^Take the lift to (North|West) lift (upper|lower) landing$/.test(step.title)) {
       detail = detail.replace("Select Done after stepping off at the destination platform", "Walk off at the destination");

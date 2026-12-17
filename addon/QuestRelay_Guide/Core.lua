@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.99"
+QuestRelay.VERSION = "0.0.100"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -710,6 +710,21 @@ function QuestRelay:IsHearthBindStep(step)
   return title and (title == "Set hearthstone" or title:find("^Set hearthstone[%s:]") ~= nil)
 end
 
+-- Older bind steps saved the exact inn pin but no NPC. Never infer the
+-- innkeeper from the zone alone, or on a cooldown or return trip.
+function QuestRelay:StepNpc(step)
+  local id, name = step.npc, step.npcName
+  if self:IsHearthBindStep(step) and ((id or 0) == 0 or not name or name == "") then
+    for _, inn in ipairs(self.Innkeepers or {}) do
+      if id == inn.id or ((id or 0) == 0 and step.zone == inn.zone and step.x == inn.x and step.y == inn.y
+          and (not name or name == "" or name == inn.name)) then
+        return inn.id, inn.name
+      end
+    end
+  end
+  return id, name
+end
+
 function QuestRelay:IsClassReview(step)
   return step and step.kind == "train" and not step.professionProgress and not step.trainerLesson
     and (step.quest or 0) == 0 and (step.npc or 0) > 0 and (step.title or ""):match("^Review .+ training with .+$")
@@ -722,6 +737,18 @@ function QuestRelay:StepInstruction(step)
     detail = detail:gsub("Select Done after stepping off at the destination platform", "Walk off at the destination")
   elseif self:IsClassReview(step) then
     detail = detail:gsub("Mark this visit done after choosing your lessons%.", "Close the trainer window to continue.")
+  elseif self:IsHearthBindStep(step) then
+    local _, name = self:StepNpc(step)
+    local place = step.title:match("^Set hearthstone:%s*(.+)$")
+    local unnamed = detail:match("^Bind at the inn in .-, then return to the route(.*)$")
+    local suffix = unnamed or detail:match("^Bind with .- in .-, then return to the route(.*)$")
+    if suffix and suffix ~= "" and not suffix:find("^ · ") then return detail end
+    if name and name ~= "" and (detail == "" or suffix) then
+      return "Speak to " .. name .. (place and " in " .. place or "") .. ", then return to the route" .. (suffix or "")
+    elseif place and unnamed then
+      -- Some older city steps named the surrounding region.
+      return "Bind at the inn in " .. place .. ", then return to the route" .. suffix
+    end
   end
   return detail
 end
@@ -729,11 +756,6 @@ end
 function QuestRelay:DisplayStepDetail(step, xpLimit)
   step = self:NavigationStep(step)
   local detail = self:StepInstruction(step)
-  -- Older guides named the surrounding region here, even for city inns.
-  if self:IsHearthBindStep(step) and detail:match("^Bind at the inn in .+, then return to the route$") then
-    local place = step.title:match("^Set hearthstone:%s*(.+)$")
-    if place then return "Bind at the inn in " .. place .. ", then return to the route" end
-  end
   if step.kind == "turnin" and xpLimit ~= nil then
     local raw, tail = detail:match("^Reward: (%d[%d,]*) XP(.*)$")
     if raw and (xpLimit == 0 or tonumber((raw:gsub(",", ""))) > xpLimit) then

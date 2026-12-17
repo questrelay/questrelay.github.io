@@ -230,6 +230,35 @@ do
     local actual = QuestRelay:NpcMarkerKind("target")
     assert(actual == kind, ("%s (%d) on %s: expected %s, got %s"):format(name, id, step.title, tostring(kind), tostring(actual)))
   end
+  dofile("addon/QuestRelay_Guide/DungeonData.lua")
+  local bind = {id="s2239", kind="hearth", zone=1497, zoneName="Undercity", x=67.74, y=37.89,
+    title="Set hearthstone: Undercity", detail="Bind at the inn in Tirisfal Glades, then return to the route",
+    npc=0, npcName=""}
+  step = bind
+  units.nameplate1 = {6741, "Innkeeper Norman"}
+  expectMarker(6741, "Innkeeper Norman", "talk")
+  QuestRelay:RefreshNpcMarkers()
+  assert(marked(plates.nameplate1) and marked(TargetFrame) and not marked(plates.nameplate2))
+  expectMarker(999, "Innkeeper Norman", nil)
+  assert(QuestRelay:DisplayStepDetail(bind) == "Speak to Innkeeper Norman in Undercity, then return to the route")
+  for _, title in ipairs({"Hearth to Undercity", "Wait for your Hearthstone"}) do
+    step = {id=title, kind="hearth", zone=1497, x=bind.x, y=bind.y, title=title}
+    QuestRelay:RefreshNpcMarkers()
+    assert(not marked(plates.nameplate1), "using or waiting for a stone never marks an innkeeper")
+  end
+  step = bind
+  QuestRelay:RefreshNpcMarkers()
+  assert(marked(plates.nameplate1), "returning to the bind step restores the marker")
+  step = {id="unknown", kind="hearth", zone=1497, x=66, y=38, title=bind.title}
+  expectMarker(6741, "Innkeeper Norman", nil)
+  step.detail = "Bind with a visiting innkeeper in Undercity, then return to the route"
+  assert(QuestRelay:DisplayStepDetail(step) == step.detail, "keep existing directions when the inn is unknown")
+  step = {id="explicit", kind="hearth", title="Set hearthstone: Cenarion Hold", npc=15174, npcName="Calandrath"}
+  expectMarker(15174, "Calandrath", "talk")
+  assert(QuestRelay:DisplayStepDetail(step):find("Speak to Calandrath", 1, true))
+  step.detail = "My own instructions"
+  assert(QuestRelay:DisplayStepDetail(step) == step.detail)
+  units.nameplate1 = bandit
   -- A saved Hinterlands stop names the Skylord even though other gryphons
   -- drop the feathers still needed after the owlbeasts and plume are done.
   step = {id="s94", kind="kill", zone=47, quest=7829, questName="Hunt the Savages", npc=0,

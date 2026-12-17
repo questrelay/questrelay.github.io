@@ -66,6 +66,10 @@ export const INN_PLACES: Record<number, string> = {
   258380: "Elderwild",
 };
 
+export function hearthBindDetail(npcName: string, place: string): string {
+  return `Speak to ${npcName} in ${place}, then return to the route`;
+}
+
 function normalizePlace(value: string): string {
   return value
     .toLowerCase()
