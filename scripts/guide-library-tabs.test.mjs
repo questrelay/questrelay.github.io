@@ -1127,6 +1127,69 @@ test("save and reload a reordered Northshire route, and reject a stale structura
   assert.equal((await library()).length, 2);
 });
 
+test("long addon strings offer a smaller game copy, full backup and numbered pastes", async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(template => {
+    const steps = Array.from({length:2127}, (_, i) => ({id:"s"+i, kind:"talk", zone:33,
+      zoneName:"Stranglethorn Vale", title:"Visit camp "+(i*1234567), detail:"Speak to Scout "+(i*29323),
+      personalNote:"Stop "+(i*389243), time:i*3.14}));
+    localStorage.setItem("questrelay.v1.guides", JSON.stringify([{...template, steps}]));
+    localStorage.setItem("questrelay.v1.active", JSON.stringify(template.id));
+    Object.defineProperty(navigator, "clipboard", { configurable:true, value:{
+      writeText: async text => { window.copiedGuide = text; }
+    } });
+  }, guide);
+  await page.goto(server.resolvedUrls.local[0]+"#/guide/shared");
+  await page.getByRole("button",{name:"Copy addon string"}).click();
+  const dialog = page.getByRole("dialog",{name:"Copy guide to WoW"});
+  await dialog.getByText(/Game string copied/).waitFor();
+  const clipboard = () => page.evaluate(() => window.copiedGuide);
+  const game = await clipboard();
+  assert.match(game,/^QRZ1:/);
+  const pieces = [];
+  for (const button of await dialog.getByRole("button",{name:/Copy part/}).all()) {
+    await button.click();
+    pieces.push(await clipboard());
+  }
+  assert.ok(pieces.length > 1);
+  await dialog.getByRole("button",{name:/Copy full string/}).click();
+  const full = await clipboard();
+  assert.ok(full.startsWith("QRZ2:") && full.length > game.length);
+  for (const width of [1280,390,320]) {
+    await page.setViewportSize({width,height:670});
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  // Replay the actual UI's clipboard strings through the game's paste handler.
+  const result = execFileSync("luajit", ["-e", `
+    time=os.time; SlashCmdList={}; dofile("tests/addon/frames.lua")
+    LibDeflate=dofile("addon/QuestRelay_Guide/Libs/LibDeflate/LibDeflate.lua")
+    dofile("addon/QuestRelay_Guide/Core.lua"); dofile("addon/QuestRelay_Guide/Walking.lua")
+    dofile("addon/QuestRelay_Guide/Commands.lua")
+    function UnitName() return "Warrior" end; function GetRealmName() return "Test" end
+    function QuestRelay:RefreshAll() end; function QuestRelay:Print() end
+    QuestRelay:InitDB()
+    for copy in io.read("*a"):gmatch("[^!]+") do
+      QuestRelay:ShowImport()
+      local frame=QuestRelay.ImportFrame
+      for part in copy:gmatch("[^|]+") do
+        for i=1,#part do frame.edit:RunScript("OnChar",part:sub(i,i)) end
+        frame.edit:RunScript("OnUpdate",0)
+        frame.edit:RunScript("OnUpdate",0)
+      end
+      for _,b in ipairs(frame.children) do if b:GetText()=="Import" then b:RunScript("OnClick") end end
+      for i=1,200 do if not frame:IsShown() then break end; frame:RunScript("OnUpdate",0) end
+      assert(not frame:IsShown(),frame.status:GetText())
+      local g=QuestRelay:GetGuide()
+      assert(g.steps[2127].personalNote=="Stop "..(2126*389243))
+      print(#g.steps, g.plannerSnapshot and "full" or "game")
+    end
+  `], {input:[game, pieces.join("|"), full].join("!"),encoding:"utf8"});
+  assert.deepEqual(result.trim().split(/\s+/),["2127","game","2127","game","2127","full"]);
+});
+
 test("compare two long saved guides, swap them and keep the library read-only", async t => {
   const page = await browser.newPage();
   t.after(() => page.close());

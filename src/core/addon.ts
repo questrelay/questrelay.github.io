@@ -102,13 +102,39 @@ function guideChecksum(body: string): string {
   return (b * 65536 + a).toString(16).padStart(8, "0");
 }
 
-export function encodeGuide(guide: Guide, withPlannerSnapshot = true, progress?: GuideProgress): string {
+function packGuide(guide: Guide, withPlannerSnapshot: boolean, progress?: GuideProgress) {
   const rows = encodeGuideText(guide, false, progress);
   const packedRows = compressPrintable(rows);
-  if (!withPlannerSnapshot) return wrap(COMPRESSED_PREFIX + packedRows);
+  const game = wrap(COMPRESSED_PREFIX + packedRows);
+  if (!withPlannerSnapshot) return { game };
   const residual = packPlannerSnapshot(guide, parseGuideRows(rows).steps);
   const body = packedRows + "." + compressPrintable(residual);
-  return wrap(SHARED_PREFIX + guideChecksum(body) + ":" + body);
+  return { game, full: wrap(SHARED_PREFIX + guideChecksum(body) + ":" + body) };
+}
+
+export function encodeGuide(guide: Guide, withPlannerSnapshot = true, progress?: GuideProgress): string {
+  const { game, full } = packGuide(guide, withPlannerSnapshot, progress);
+  return full ?? game;
+}
+
+// Leave room for the numbered header and line breaks in a 50k paste.
+const PART_SIZE = 48_000;
+
+export function addonClipboard(guide: Guide, progress?: GuideProgress) {
+  const { game, full } = packGuide(guide, true, progress);
+  return full && full.length > PART_SIZE ? { text: game, full } : { text: full ?? game };
+}
+
+/** Part boundaries are independent of step boundaries. WoW verifies every
+ * paste and the complete string before passing it to the regular importer. */
+export function addonStringParts(text: string): string[] {
+  const value = text.replace(/\s/g, "");
+  const id = guideChecksum(value);
+  const count = Math.ceil(value.length / PART_SIZE);
+  return Array.from({ length: count }, (_, i) => {
+    const part = value.slice(i * PART_SIZE, (i + 1) * PART_SIZE);
+    return wrap(`QRC1:${id}:${i + 1}:${count}:${guideChecksum(part)}:${part}`);
+  });
 }
 
 /** WoW's EditBox wraps a very long single line slowly; the importer ignores the breaks. */
@@ -638,7 +664,7 @@ export const DATA_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
 Guides.lua
 `;
 
-export const GUIDE_ADDON_VERSION = "0.0.100";
+export const GUIDE_ADDON_VERSION = "0.0.101";
 
 /** TOC files are safer with the Windows line endings the game writes itself. */
 export function crlf(text: string): string {

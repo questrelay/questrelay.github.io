@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { fetchForeverFixture } from "../../tests/foreverFixture";
-import { decodeGuide, encodeGuide, encodeGuideText, guideToLua } from "./addon";
+import { addonStringParts, decodeGuide, encodeGuide, encodeGuideText, guideToLua } from "./addon";
 import { prepareAddonGuides } from "./addonWalks";
 import { clearDatasetCache, loadDataset } from "./data";
 import { copyAddonGuide, installAddon } from "./desktop";
@@ -174,6 +174,41 @@ it("writes terrain for old library entries in sync order and copies the same tra
     expect(decodeGuide(writeText.mock.calls[0][0]).steps[0].walkPath).toBe(path);
   } finally {
     finishFirst?.();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("copies long routes for play with the same steps, paths and notes, and offers the complete planner backup", async () => {
+  const saved = guide(Array.from({ length: 2200 }, (_, i) => step("s" + i, {
+    walkPath: `1414:${i},20000;${i + 1},40000;15000,${30000 + i}`,
+    detail: `Visit camp ${i * 3191} in Durotar`, personalNote: i === 24 ? "Wait ~ here" : undefined,
+    time: i * 3.14, walkFrom: at(i / 100, 20),
+  })));
+  const writeText = vi.fn(async (_text: string) => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  try {
+    const copies = await copyAddonGuide(saved, {} as Dataset);
+    const copied = writeText.mock.calls[0][0];
+    expect(copied).toBe(encodeGuide(saved, false));
+    expect(copies?.full).toBe(encodeGuide(saved));
+    expect(copied.length).toBeLessThan(copies!.full.length);
+    expect(decodeGuide(copied).steps).toEqual(decodeGuide(copies!.full).steps);
+    for (const text of [copied, copies!.full]) {
+      const parts = addonStringParts(text);
+      expect(parts.length).toBeGreaterThan(1);
+      const payload = parts.map((part, index) => {
+        expect(part.length).toBeLessThan(50_000);
+        const [prefix, group, position, count, checksum, ...rest] = part.replace(/\s/g, "").split(":");
+        expect([prefix, position, count]).toEqual(["QRC1", String(index + 1), String(parts.length)]);
+        expect(group).toMatch(/^[a-f0-9]{8}$/);
+        expect(checksum).toMatch(/^[a-f0-9]{8}$/);
+        return rest.join(":");
+      });
+      expect(payload.join("")).toBe(text.replace(/\s/g, ""));
+    }
+    await copyAddonGuide(guide([step("short")]), {} as Dataset);
+    expect(writeText.mock.calls[1][0]).toMatch(/^QRZ2:/);
+  } finally {
     vi.unstubAllGlobals();
   }
 });

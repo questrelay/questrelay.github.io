@@ -427,3 +427,49 @@ end
 print("Compact clipboard imports verify both streams, keep the planner copy and preserve progress")
 UnitGUID = function(unit) if unit == "player" then return "Player-1-ABCDEF" end end
 assert(unpackGuide():find('"playerGuid":"Player-1-ABCDEF"',1,true), "export the actual player's ID even for a guide from another character")
+
+do
+  dofile("tests/addon/frames.lua")
+  local lib = LibStub("LibDeflate")
+  local rows = {"QR1~Long route~1~60~2127"}
+  for i=1,2127 do
+    rows[#rows+1] = ("s%d~travel~1~Zone~1~2~0~~Visit stop %d~Walk to location %d"):format(i,i*2039,i*6781)
+  end
+  local packed = lib:CompressDeflate(table.concat(rows,"\n"), {level=1})
+  local text = "QRZ1:" .. lib:EncodeForPrint(packed)
+  assert(#text > 32000)
+  local nativeCalls = 0
+  Enum = {CompressionMethod={Deflate=0}}
+  C_EncodingUtil = {DecompressString=function(data,kind)
+    assert(kind == 0 and data == packed)
+    nativeCalls = nativeCalls + 1
+    if nativeCalls == 1 then error("native decoding unavailable") end
+    return lib:DecompressDeflate(data)
+  end}
+  local before = QuestRelay:GetGuide()
+  QuestRelay:ShowImport()
+  local dialog = QuestRelay.ImportFrame
+  local function click(name)
+    for _, child in ipairs(dialog.children) do
+      if child.kind=="Button" and child:GetText()==name then return child:RunScript("OnClick") end
+    end
+    error("Missing "..name)
+  end
+  local function begin()
+    dialog.edit:SetText(text)
+    dialog.edit:RunScript("OnTextChanged",true)
+    click("Import")
+    assert(dialog:IsVisible() and QuestRelay:GetGuide()==before, "defer large imports until the next frame")
+    dialog:RunScript("OnUpdate",0)
+    assert(dialog:IsVisible() and QuestRelay:GetGuide()==before, "never install a partial route")
+  end
+  begin()
+  click("Clear")
+  for i=1,100 do dialog:RunScript("OnUpdate",0) end
+  assert(QuestRelay:GetGuide()==before, "clearing a pending import cancels it")
+  begin()
+  for i=1,200 do dialog:RunScript("OnUpdate",0) end
+  assert(nativeCalls==2 and not dialog:IsVisible() and #QuestRelay:Steps()==2127)
+  assert(QuestRelay:Steps()[2127].id=="s2127")
+  print("Large guide pastes yield between batches, cancel safely and use native decompression")
+end

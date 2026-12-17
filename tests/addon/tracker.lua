@@ -768,6 +768,10 @@ do
       if child.kind == "Button" and child:GetText() == label then return child end
     end
   end
+  local function pressImport()
+    dialogButton("Import"):RunScript("OnClick")
+    dialog:RunScript("OnUpdate",0)
+  end
   local importGuide = QuestRelay.ImportGuideString
   local received, shouldAccept
   function QuestRelay:ImportGuideString(text) received = text; return shouldAccept end
@@ -781,16 +785,16 @@ do
   assert(#dialog.edit:GetText() < 1024, "a bulk paste must not keep thousands of glyphs in the native edit box")
   paste("tail")
   large = large .. "tail"
-  dialogButton("Import"):RunScript("OnClick")
+  pressImport()
   assert(received == large and dialog:IsVisible(), "a failed import keeps the complete paste available for retry")
-  dialogButton("Import"):RunScript("OnClick")
+  pressImport()
   assert(received == large, "retrying a paste must not duplicate its final partial chunk")
   local controlKey = IsControlKeyDown
   IsControlKeyDown = function() return true end
   dialog.edit:RunScript("OnKeyDown", "V")
   IsControlKeyDown = controlKey
   paste("replacement guide")
-  dialogButton("Import"):RunScript("OnClick")
+  pressImport()
   assert(received == "replacement guide", "pasting again must not append a new guide to a hidden previous guide")
   dialogButton("Clear"):RunScript("OnClick")
   local rawGuide = "QR1~Repeated rows~1~60\r\n" .. string.rep("s~travel~1~Zone~1~2~3~Waypoint\n", 4000)
@@ -799,15 +803,55 @@ do
     assert(#dialog.edit:GetText() < 1024, "incremental pastes must bound edit box layout")
   end
   shouldAccept = true
-  dialogButton("Import"):RunScript("OnClick")
+  pressImport()
   assert(received == rawGuide and not dialog:IsVisible(), "incremental paste preserves the complete original text including newlines")
   click("import")
   paste(large)
   dialog.edit:RunScript("OnEscapePressed")
   click("import")
   paste("second guide")
-  dialogButton("Import"):RunScript("OnClick")
+  pressImport()
   assert(received == "second guide", "a successful import releases the previous pasted guide")
+  -- The native box may only report OnTextChanged at the end of Ctrl+V.
+  -- Simulate a tiny display buffer and the full stream of OnChar events.
+  click("import")
+  local function nativePaste(text)
+    local edit = dialog.edit
+    assert(edit.maxBytes and edit.maxBytes <= 4, "the native edit box must not lay out a whole paste")
+    edit:SetText(text:sub(1, edit.maxBytes))
+    for i=1,#text do
+      edit:RunScript("OnChar",text:sub(i,i))
+      if i % 15000 == 0 then edit:RunScript("OnUpdate",0) end
+    end
+    edit:RunScript("OnTextChanged",true)
+    edit:RunScript("OnUpdate",0)
+    edit:RunScript("OnUpdate",0)
+  end
+  shouldAccept, received = false, nil
+  nativePaste(large)
+  assert(dialog.status:GetText():find(tostring(#large),1,true), "show how many characters arrived")
+  pressImport()
+  assert(received == large and dialog:IsVisible(), "a capped display must preserve all characters")
+  received = nil
+  pressImport()
+  assert(received == large, "an unsuccessful import must remain available")
+  dialogButton("Clear"):RunScript("OnClick")
+  local function sum(s) return ("%08x"):format(LibDeflate:Adler32(s)) end
+  local function part(text,i,body)
+    return "QRC1:"..sum(text)..":"..i..":2:"..sum(body)..":"..body
+  end
+  local a,b = "QRZ1:abcdefgh", "ijklmnop"
+  local first,second = part(a..b,1,a),part(a..b,2,b)
+  received, shouldAccept = nil, true
+  nativePaste(first)
+  nativePaste(first)
+  nativePaste(second:sub(1,-2))
+  nativePaste(part("other",2,"fromanotherguide"))
+  pressImport()
+  assert(not received and dialog:IsVisible(), "incomplete or mixed parts cannot replace a guide")
+  nativePaste(second:sub(1,10).."\r\n"..second:sub(11))
+  pressImport()
+  assert(received == a..b and not dialog:IsVisible(), "a valid retry completes the previously captured parts")
   QuestRelay.ImportGuideString = importGuide
   click("tools")
   assert(QuestRelay.Buttons.settings:IsVisible() and not QuestRelay.Buttons.rejoin:IsVisible(),

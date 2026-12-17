@@ -1,6 +1,6 @@
 import type { AddonStatus, Dataset, Guide, GuideProgress } from "./types";
 import type { QuestItemRequirements } from "./questItems";
-import { DATA_ADDON_TOC, crlf, encodeGuide, guideToLua } from "./addon";
+import { DATA_ADDON_TOC, addonClipboard, crlf, guideToLua } from "./addon";
 import { prepareAddonGuides } from "./addonWalks";
 
 export function isDesktop(): boolean {
@@ -53,16 +53,18 @@ export async function addonStatus(wowDir?: string): Promise<AddonStatus> {
   return invoke<AddonStatus>("addon_status", { wowDir: wowDir ?? null });
 }
 
-export async function copyAddonGuide(guide: Guide, dataset: Dataset, progress?: GuideProgress): Promise<void> {
-  const text = prepareAddonGuides([guide], dataset).then(([prepared]) => encodeGuide(prepared, true, progress));
+export async function copyAddonGuide(guide: Guide, dataset: Dataset, progress?: GuideProgress) {
+  const copies = prepareAddonGuides([guide], dataset).then(([prepared]) => addonClipboard(prepared, progress));
   const clipboard = navigator.clipboard;
   // Reserve the clipboard while the click still has user activation in WebKit.
   if (typeof ClipboardItem !== "undefined" && clipboard.write) {
-    const contents = text.then(s => new Blob([s], { type: "text/plain" }));
+    const contents = copies.then(({ text }) => new Blob([text], { type: "text/plain" }));
     await clipboard.write([new ClipboardItem({ "text/plain": contents })]);
   } else {
-    await clipboard.writeText(await text);
+    await clipboard.writeText((await copies).text);
   }
+  const { text, full } = await copies;
+  if (full) return { game: text, full };
 }
 
 // Automatic progress sync and explicit writes may overlap while preparing terrain.

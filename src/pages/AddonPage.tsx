@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useApp } from "../state";
 import {
   addonStatus as fetchStatus,
-  copyAddonGuide,
   downloadAddonZip,
   installGuideAddonFiles,
   isDesktop,
@@ -12,13 +11,14 @@ import {
 } from "../core/desktop";
 import { DATA_ADDON_TOC, GUIDE_ADDON_VERSION, crlf, guideToLua } from "../core/addon";
 import { AddonPaste } from "../components/AddonPaste";
+import { CopyAddonGuide } from "../components/CopyAddonGuide";
 import { groundTravelPace } from "../core/guide";
 import { farmPaceText } from "../core/farmPace";
 import { prepareAddonGuides } from "../core/addonWalks";
 import { questItemRequirements } from "../core/questItems";
 import { Badge, Button, Card, EmptyState, PageHeader, SectionTitle, Tabs } from "../components/ui";
 import { SourceCodeLink } from "../components/SourceCodeLink";
-import { Clipboard, Download, FolderOpen, Gamepad2, PlugZap, RefreshCw, Star, Upload, UserRound } from "lucide-react";
+import { Download, FolderOpen, Gamepad2, PlugZap, RefreshCw, Star, Upload, UserRound } from "lucide-react";
 
 export function AddonPage() {
   const { dataset, settings, setSettings, addon, addonBusy, refreshAddon, syncAddon, syncProfile, profile, characterLocation, guides, activeGuide, activeId, progressMap, notify, navigate } = useApp();
@@ -53,16 +53,6 @@ export function AddonPage() {
       notify(String(error), "error");
     } finally {
       setBusy(false);
-    }
-  };
-
-  const copyGuide = async () => {
-    if (!activeGuide) return;
-    try {
-      await copyAddonGuide(activeGuide, dataset, progressMap[activeGuide.id]);
-      notify("Addon guide string copied. In game, type /qr import and paste it.", "success");
-    } catch {
-      notify("Could not copy to the clipboard.", "error");
     }
   };
 
@@ -147,7 +137,7 @@ export function AddonPage() {
             <>
               <p className="muted small">{activeGuide.summary.questCount} quests · {activeGuide.steps.length} steps · {activeGuide.summary.zones.length} zones</p>
               <div className="addon-guide-actions">
-                <Button variant="secondary" onClick={copyGuide} icon={<Clipboard size={16} />}>Copy addon string</Button>
+                <CopyAddonGuide guide={activeGuide} progress={progressMap[activeGuide.id]} />
                 <Button variant="ghost" onClick={() => navigate(`guide/${activeGuide.id}`)} icon={<Gamepad2 size={16} />}>Open guide</Button>
               </div>
               <div className="command-block">

@@ -1321,6 +1321,12 @@ code {
 .addon-route-dialog::backdrop { background: rgba(3, 6, 12, .72); }
 .addon-route-dialog form { display: grid; gap: 14px; }
 .addon-route-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.guide-copies { text-align: left; white-space: normal; }
+.guide-copies .modal-body { display: grid; gap: 12px; }
+.guide-copies .copy-status { color: var(--green); font-weight: 650; }
+.guide-copies p { margin: 0; line-height: 1.5; }
+.guide-copies h3 { padding-top: 14px; border-top: 1px solid var(--border-soft); }
+.guide-copies .copy-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Misc ------------------------------------------------------------------- */
 .muted.small { line-height: 1.45; }

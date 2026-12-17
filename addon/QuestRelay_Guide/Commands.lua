@@ -174,7 +174,7 @@ local function parseBundle(field, item, target)
   if rows[1] and rows[1].id == item and rows[1].count == target and bundleField(rows) == field then return rows end
 end
 
-function QuestRelay:EncodeGuideText(guide, compareItinerary, progress, previousSteps)
+function QuestRelay:EncodeGuideText(guide, compareItinerary, progress, previousSteps, pause)
   local header = { "QR1", clean(guide.name), tostring(guide.startLevel or 1), tostring(guide.targetLevel or 60),
     tostring(#(guide.steps or {})) }
   if not compareItinerary and (guide.plannerSnapshot or progress) then
@@ -196,6 +196,7 @@ function QuestRelay:EncodeGuideText(guide, compareItinerary, progress, previousS
   end
   local lines = { table.concat(header, "~") }
   for index, step in ipairs(guide.steps or {}) do
+    if pause and index % 100 == 0 then pause("Checking", index, #guide.steps) end
     local refs = {}
     local killTargets = {}
     local shopping = step.shoppingItem
@@ -298,12 +299,21 @@ local function unpackGuideClipboard(deflate, text, prefix)
   end
   local packed = deflate:DecodeForPrint(encoded)
   if not packed then return end
+  -- Use the client's raw DEFLATE decoder when available. Earlier clients
+  -- and clients that restrict this API can still use the bundled decoder.
+  local method = Enum and Enum.CompressionMethod and Enum.CompressionMethod.Deflate
+  if method and C_EncodingUtil and C_EncodingUtil.DecompressString then
+    local ok, decoded = pcall(C_EncodingUtil.DecompressString, packed, method)
+    if ok and type(decoded) == "string" then return decoded, snapshot end
+  end
   local decoded, remaining = deflate:DecompressDeflate(packed)
   if snapshot and remaining ~= 0 then return end
   return decoded, snapshot
 end
 
-function QuestRelay:ImportGuideString(text)
+function QuestRelay:ImportGuideString(text, pause)
+  -- Lua forwards extra return values from expressions such as string.gsub.
+  if type(pause) ~= "function" then pause = nil end
   if not self:GuidePlayerKey() then
     self:Print("Your character is still loading. Try importing again in a moment.")
     return false
@@ -312,7 +322,7 @@ function QuestRelay:ImportGuideString(text)
     self:Print("Paste a guide string first.")
     return false
   end
-  text = tostring(text)
+  text = tostring(text):gsub("^%s+", "")
   local prefix = text:match("^QRZ[12]:") or text:match("^WAYZ1:")
   local compactSnapshot
   if prefix then
@@ -327,6 +337,7 @@ function QuestRelay:ImportGuideString(text)
       return false
     end
     text, compactSnapshot = decoded, snapshot
+    if pause then pause("Reading guide") end
   elseif #text > 200000 then
     self:Print("This is a very large uncompressed guide. Importing may take a moment; Write to game is faster for full guides.")
   end
@@ -358,6 +369,7 @@ function QuestRelay:ImportGuideString(text)
   }
   local seen = {}
   for index = 2, #lines do
+    if pause and index % 100 == 0 then pause("Reading", index - 1, #lines - 1) end
     local fields = splitFields(lines[index])
     if #fields < 10 or fields[1] == "" or fields[2] == "" then
       self:Print("The guide contains an incomplete step.")
@@ -463,13 +475,6 @@ function QuestRelay:ImportGuideString(text)
     self:Print("The guide string has no steps.")
     return false
   end
-  local library = self:CharacterImports(true)
-  local guides = library.guides
-  local previous = guides[name]
-  if not previous then
-    local active = self:GetGuide()
-    previous = guides[name] or (active and active == QuestRelayDB.imported[name] and active)
-  end
   -- Saved guides can gain walking geometry or corrected loot pins after import.
   -- Keep a fingerprint of the original clipboard text across those upgrades.
   local lib = getDeflate()
@@ -479,8 +484,16 @@ function QuestRelay:ImportGuideString(text)
     if header[6] then lines[1] = table.concat(header, "~", 1, 5) end
     local payload = table.concat(lines, "\n")
     signature = #payload .. "/" .. lib:Adler32(payload)
-    local itinerary = self:EncodeGuideText(guide, true)
+    local itinerary = self:EncodeGuideText(guide, true, nil, nil, pause)
     itinerarySignature = #itinerary .. "/" .. lib:Adler32(itinerary)
+  end
+  -- Only touch the player's library after the cancelable work is complete.
+  local library = self:CharacterImports(true)
+  local guides = library.guides
+  local previous = guides[name]
+  if not previous then
+    local active = self:GetGuide()
+    previous = guides[name] or (active and active == QuestRelayDB.imported[name] and active)
   end
   local same = previous and self:GuideMatchesPlayer(previous) and ((signature and signature == previous.importSignature) or
       (itinerarySignature and itinerarySignature == previous.itinerarySignature) or
@@ -786,6 +799,38 @@ function QuestRelay:ShowExportWindow()
   )
 end
 
+-- A piece is only accepted after its own checksum passes. Keep good pieces
+-- when a paste is truncated, repeated, or belongs to another guide.
+local function receivePart(parts, text)
+  text = text:gsub("%s+", "")
+  local id, index, count, checksum, start = text:match("^QRC1:(%x+):(%d+):(%d+):(%x+):()")
+  index, count = tonumber(index), tonumber(count)
+  local lib = getDeflate()
+  if not (id and #id == 8 and #checksum == 8 and index >= 1 and index <= count and count <= 1500
+      and start <= #text and #text - start < 48000 and lib and lib.Adler32) then
+    return "Incomplete part. Copy and paste that part again."
+  end
+  local body = text:sub(start)
+  if lib:Adler32(body) ~= tonumber(checksum, 16) then
+    return "Damaged part " .. index .. ". Copy and paste it again."
+  end
+  if parts.id and (parts.id ~= id or parts.count ~= count) then
+    return "Different guide. Press Clear to start over."
+  end
+  if index == #parts + 1 then
+    parts.id, parts.count = id, count
+    parts[index] = body
+  end
+  if #parts < count then
+    return ("Received %d of %d parts. Paste part %d."):format(#parts, count, #parts + 1)
+  end
+  local complete = table.concat(parts)
+  if lib:Adler32(complete) ~= tonumber(id, 16) or not complete:match("^QRZ[12]:") then
+    return "Parts do not match. Press Clear and start again."
+  end
+  return ("All %d parts received. Press Import."):format(count), complete
+end
+
 function QuestRelay:CreateImportFrame()
   if self.ImportFrame then return end
   local frame = CreateFrame("Frame", "QuestRelayImportFrame", UIParent)
@@ -821,7 +866,7 @@ function QuestRelay:CreateImportFrame()
   hint:SetPoint("TOPRIGHT", -14, -26)
   hint:SetJustifyH("LEFT")
   hint:SetTextColor(0.6, 0.66, 0.76)
-  local pasteHint = "Paste the guide string from the app, then press Import."
+  local pasteHint = "Paste the guide string or its numbered parts here. Press Import when ready."
   hint:SetText(pasteHint)
 
   local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
@@ -837,25 +882,69 @@ function QuestRelay:CreateImportFrame()
   edit:SetWidth(500)
   edit:SetHeight(68)
   edit:SetMaxLetters(0)
+  if edit.SetMaxBytes then edit:SetMaxBytes(1) end
   if edit.SetTextInsets then edit:SetTextInsets(6, 6, 6, 6) end
   scroll:SetScrollChild(edit)
   frame.edit = edit
   frame.scroll = scroll
 
-  -- Classic can deliver a paste character by character. Drain the edit box
-  -- periodically so the client only has to wrap a short, bounded suffix.
-  local chunks = {}
-  edit:SetScript("OnTextChanged", function(box)
-    if box:GetNumLetters() >= 512 then
-      if not chunks[1] then hint:SetText("Guide text received. Press Import, or Clear to paste a different guide.") end
-      chunks[#chunks + 1] = box:GetText()
-      box:SetText("")
+  local status = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  status:SetPoint("TOPLEFT", 18, -76)
+  status:SetPoint("TOPRIGHT", -18, -76)
+  status:SetJustifyH("LEFT")
+  frame.status = status
+  local chunks, parts, chars, blocks = {}, {}, {}, {}
+  local lastSize
+  local function finishPaste()
+    frame:SetScript("OnUpdate", nil)
+    edit:SetScript("OnUpdate", nil)
+    blocks[#blocks + 1] = table.concat(chars)
+    local text = table.concat(blocks):gsub("^%s+", "")
+    chars, blocks = {}, {}
+    edit:SetText("")
+    if text == "" then return end
+    if text:sub(1,5) == "QRC1:" then
+      local message, complete = receivePart(parts, text)
+      chunks = {complete}
+      status:SetText(message)
+    elseif parts.id and not text:match("^QRZ[12]:") then
+      status:SetText("Expected a numbered part. Press Clear to start over.")
+    else
+      parts, chunks = {}, {text}
+      status:SetText(("Received %d characters. Press Import."):format(#text))
+    end
+  end
+  -- OnTextChanged can fire only after the entire paste. OnChar still delivers
+  -- every character with a one-byte edit box, avoiding native text layout.
+  local function waitForPaste()
+    local size = #blocks * 1024 + #chars
+    if lastSize == size then finishPaste() else lastSize = size end
+  end
+  edit:SetScript("OnChar", function(box, char)
+    if not chars[1] and not blocks[1] then
+      frame:SetScript("OnUpdate", nil)
+      lastSize = nil
+      box:SetScript("OnUpdate", waitForPaste)
+    end
+    chars[#chars + 1] = char
+    if #chars == 1024 then
+      blocks[#blocks + 1] = table.concat(chars)
+      chars = {}
     end
   end)
+  -- Also handle clients and paste tools that insert text in bulk.
+  edit:SetScript("OnTextChanged", function(box)
+    if chars[1] or blocks[1] or box:GetNumLetters() < 512 then return end
+    chunks[#chunks + 1] = box:GetText()
+    box:SetText("")
+    status:SetText("Guide text received. Press Import.")
+  end)
   local function clearPaste()
-    chunks = {}
+    chunks, parts, chars, blocks = {}, {}, {}, {}
+    frame:SetScript("OnUpdate", nil)
+    edit:SetScript("OnUpdate", nil)
     edit:SetText("")
-    hint:SetText(pasteHint)
+    status:SetText("")
     scroll:SetVerticalScroll(0)
   end
   local function closeDialog()
@@ -863,7 +952,7 @@ function QuestRelay:CreateImportFrame()
     frame:Hide()
   end
   edit:SetScript("OnKeyDown", function(_, key)
-    if not chunks[1] then return end
+    if not chunks[1] or chars[1] or blocks[1] or parts.id then return end
     local paste = key == "V" and ((IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown()))
     if paste or (key == "INSERT" and IsShiftKeyDown and IsShiftKeyDown()) then clearPaste() end
   end)
@@ -875,10 +964,35 @@ function QuestRelay:CreateImportFrame()
   import:SetPoint("BOTTOMRIGHT", -14, 12)
   import:SetText("Import")
   import:SetScript("OnClick", function()
+    if chars[1] or blocks[1] then finishPaste() end
+    if frame:GetScript("OnUpdate") then return end
+    if parts.id and not chunks[1] then
+      if #parts < parts.count then status:SetText(("Paste part %d of %d first."):format(#parts + 1, parts.count)) end
+      return
+    end
     chunks[#chunks + 1] = edit:GetText()
     local text = table.concat(chunks)
     chunks[#chunks] = nil
-    if QuestRelay:ImportGuideString(text) then closeDialog() end
+    if text == "" then status:SetText("Paste a guide string first.") return end
+    local function finish(success)
+      frame:SetScript("OnUpdate", nil)
+      if success then closeDialog()
+      else status:SetText(("Import failed. %d characters kept. Retry or paste a new string."):format(#text)) end
+    end
+    if #text < 32000 then return finish(QuestRelay:ImportGuideString(text)) end
+    status:SetText("Unpacking guide...")
+    local job = coroutine.create(function() return QuestRelay:ImportGuideString(text, coroutine.yield) end)
+    frame:SetScript("OnUpdate", function()
+      local ok, result, index, total = coroutine.resume(job)
+      if not ok then
+        finish(false)
+        QuestRelay:Print("Could not finish reading this guide. Try copying it again.")
+      elseif coroutine.status(job) == "dead" then
+        finish(result)
+      else
+        status:SetText(index and ("%s step %d of %d"):format(result, index, total) or result)
+      end
+    end)
   end)
 
   local cancel = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")

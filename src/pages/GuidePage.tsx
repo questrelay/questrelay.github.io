@@ -22,12 +22,13 @@ import {
   standingLabel,
 } from "../core/guide";
 import { classInfo, raceInfo, zoneName } from "../core/data";
-import { confirmAction, copyAddonGuide } from "../core/desktop";
+import { confirmAction } from "../core/desktop";
+import { CopyAddonGuide } from "../components/CopyAddonGuide";
 import { startingReputation } from "../core/reputationSources";
 import { hasMapPosition } from "../core/mapWalks";
 import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, Stat, Tabs } from "../components/ui";
 import type { GuideStep } from "../core/types";
-import { ArrowLeft, BarChart3, Check, CheckCircle2, Clipboard, Copy, Download, LayoutDashboard, ListChecks, Map, Play, RefreshCw, RotateCcw, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, BarChart3, Check, CheckCircle2, Copy, Download, LayoutDashboard, ListChecks, Map, Play, RefreshCw, RotateCcw, Trash2, Upload } from "lucide-react";
 
 type GuideTab = "overview" | "map" | "steps" | "insights";
 
@@ -123,14 +124,6 @@ export function GuidePage({ id }: { id: string }) {
     updateProgress(guide.id, (p) => ({ ...p, completed: [], currentStepId: guide.steps[0]?.id ?? null, updatedAt: new Date().toISOString(), source: "manual" }));
     setMapPreview(null);
   };
-  const copyAddon = async () => {
-    try {
-      await copyAddonGuide(guide, dataset, progress);
-      notify("Addon string copied. In game, type /qr import and paste it.", "success");
-    } catch {
-      notify("Could not copy to the clipboard.", "error");
-    }
-  };
   return (
     <div className={`page guide-page${tab === "steps" ? " guide-page-steps" : ""}`}>
       <button className="back-link" onClick={() => navigate("guides")}><ArrowLeft size={16} /> All guides</button>
@@ -152,7 +145,7 @@ export function GuidePage({ id }: { id: string }) {
             {!active && !guide.editedCopy && <Button variant="secondary" onClick={async () => { if (await setActiveId(guide.id)) notify("Now following this guide.", "success"); }} icon={<Play size={16} />}>Follow this guide</Button>}
             <Button variant="secondary" onClick={() => navigate(`regenerate/${guide.id}`)} icon={<RefreshCw size={16} />}>Regenerate</Button>
             <Button variant="secondary" onClick={() => exportGuideFile(guide)} icon={<Download size={16} />}>Export</Button>
-            <Button variant="secondary" onClick={copyAddon} icon={<Clipboard size={16} />}>Copy addon string</Button>
+            <CopyAddonGuide guide={guide} progress={progress} />
             {settings.addonInstalled && (
               <Button variant="primary" onClick={() => syncAddon()} icon={<Upload size={16} />}>Write to game</Button>
             )}
@@ -231,7 +224,7 @@ export function GuidePage({ id }: { id: string }) {
             profile={profile} onToggle={toggle} onMakeCurrent={focus}
             actions={<>
               <Badge tone="green"><CheckCircle2 size={13} /> {progress.completed.length} done</Badge>
-              <Button variant="ghost" size="sm" onClick={copyAddon} icon={<Copy size={14} />}>Addon string</Button>
+              <CopyAddonGuide guide={guide} progress={progress} small />
               <Button variant="ghost" size="sm" onClick={() => addGuide(cloneGuide(guide), "copy")} icon={<Copy size={14} />}>Clone</Button>
               <Button variant="ghost" size="sm" onClick={async () => {
                 if (!await confirmAction(`Delete “${guide.name}”?`)) return;

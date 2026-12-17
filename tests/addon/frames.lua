@@ -47,6 +47,7 @@ function api:SetText(text)
 end
 function api:GetText() return self.text end
 function api:GetNumLetters() return #self.text end
+function api:SetMaxBytes(n) self.maxBytes=n end
 function api:SetFont(face, size) self.fontFace, self.fontSize = face, size; return true end
 function api:SetJustifyH(align) self.justifyH = align end
 function api:GetJustifyH() return self.justifyH end
