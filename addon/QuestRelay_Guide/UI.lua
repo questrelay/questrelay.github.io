@@ -1460,8 +1460,8 @@ end
 
 -- Guide NPC markers ---------------------------------------------------------
 -- WoW has no general "draw over this world NPC" API. The practical place is
--- the nameplate (and the target frame). Only the current step's NPCs are marked,
--- so a marker cannot linger after the quest behind it is finished.
+-- the nameplate (and the target frame). Include unfinished kills and drops
+-- shown alongside the current objective on the compass.
 
 local MARKER_COLOR = { 0.42, 0.86, 1 }
 
@@ -1587,10 +1587,47 @@ local function addObjectiveLoot(byName, byId, targets, sources, zone, planned)
   end
 end
 
-local function indexCombatObjectives(self, step, byName, byId)
+local function needsCredit(self, row)
+  local objective = row.objective
+  local filled = objective.need and objective.need > 0 and objective.have and objective.have >= objective.need
+  return not objective.done and not filled and not self:QuestTurnedIn(row.quest.id)
+end
+
+-- Counters without a dedicated instruction need their own verified creature
+-- or ordinary drops in this area. Never borrow the current step's NPC.
+local function indexLiveObjectives(self, rows, byName, byId, zone, primaryKill)
+  local watchesBags, knownKill
+  for _, row in ipairs(rows) do
+    local target = self:LiveObjectiveMarkerTarget(row.quest.id, row.objective)
+    if target and target.kill then
+      -- A completed counter must also suppress the legacy NPC fallback.
+      if target.kill == primaryKill then knownKill = true end
+      if needsCredit(self, row) then addNpcMarker(byName, byId, "kill", target.name, target.kill) end
+    elseif target and target.drops then
+      watchesBags = true
+      if needsCredit(self, row) then addLootMarkers(byName, byId, target.drops[zone]) end
+    end
+  end
+  return watchesBags, knownKill
+end
+
+local function indexQuestObjectives(self, step, byName, byId)
+  if step.kind == "dungeon" then
+    -- Dungeon progress already limits these rows to the current wing.
+    local progress = self:DungeonRunProgress(step, true)
+    return indexLiveObjectives(self, progress.rows, byName, byId, step.dungeonId)
+  end
+  local rows, other = self:CompassObjectives(step)
+  local id = tonumber(step.npc)
+  id = id and id > 0 and id or nil
+  local watchesBags, knownKill = indexLiveObjectives(self, other, byName, byId,
+    tonumber(step.zone), step.kind == "kill" and id)
+  if step.kind ~= "kill" and step.kind ~= "collect" then return watchesBags end
+
   local sources = lootNames(step.detail)
+  if step.kind == "collect" and not next(sources) then return watchesBags end
   local bag = step.shoppingItem
-  if step.kind == "collect" and bag and next(sources) then
+  if step.kind == "collect" and bag then
     -- Gathering can precede accepting the quest, or supply a summoning item
     -- different from the quest's final objective. Track that item's bag goal.
     local have, need = self:ShoppingProgress(step)
@@ -1605,11 +1642,8 @@ local function indexCombatObjectives(self, step, byName, byId)
     return true
   end
 
-  local id = tonumber(step.npc)
-  id = id and id > 0 and id or nil
   local direct
   if step.kind == "collect" then
-    if not next(sources) then return end
     -- Legacy guides may only provide the explicit single source, with no
     -- objective metadata from which to identify an alternative.
     direct = id and step.npcName and (" · " .. step.detail .. " · "):find(" · Loot from " .. step.npcName .. " · ", 1, true)
@@ -1617,7 +1651,8 @@ local function indexCombatObjectives(self, step, byName, byId)
     direct = true
   end
 
-  local planned, watchesBags = {}, next(sources) ~= nil
+  local planned = {}
+  watchesBags = watchesBags or next(sources) ~= nil
   for _, ref in ipairs(step.objectives or {}) do
     local targets = self:ObjectiveMarkerTarget(ref)
     if targets and targets.kill then
@@ -1626,14 +1661,12 @@ local function indexCombatObjectives(self, step, byName, byId)
       watchesBags = true
     end
   end
-  local rows = self:StepObjectives(step)
-  if #rows == 0 and direct and not self:QuestTurnedIn(step.quest) then
+  if #rows == 0 and direct and not knownKill and not self:QuestTurnedIn(step.quest) then
     addNpcMarker(byName, byId, step.kind, stepNpcName(step), id)
   end
   for _, row in ipairs(rows) do
     local objective, ref = row.objective, row.ref
-    local filled = objective.need and objective.need > 0 and objective.have and objective.have >= objective.need
-    if not objective.done and not filled and not self:QuestTurnedIn(row.quest.id) then
+    if needsCredit(self, row) then
       local targets = self:ObjectiveMarkerTarget(ref)
       if not ref and objective.label and objective.label ~= "" then
         -- Older guides can omit refs. Check the live slot and its name together.
@@ -1670,19 +1703,21 @@ function QuestRelay:NpcMarkerIndex()
   end
   local byName, byId = {}, {}
   local watchesBags
-  if step and (step.kind == "kill" or step.kind == "collect") then
-    watchesBags = indexCombatObjectives(self, step, byName, byId)
-  elseif self:IsHearthBindStep(step) then
+  if step and (step.kind == "kill" or step.kind == "collect" or step.kind == "use"
+      or step.kind == "explore" or step.kind == "talk" or self:TracksDungeonQuests(step)) then
+    watchesBags = indexQuestObjectives(self, step, byName, byId)
+  end
+  if self:IsHearthBindStep(step) then
     local id, name = self:StepNpc(step)
     addNpcMarker(byName, byId, "talk", name, id and id > 0 and id or nil)
-  elseif step then
+  elseif step and (step.kind == "accept" or step.kind == "turnin" or step.kind == "talk") then
     local kind = step.kind
     if kind == "accept" and step.title and step.title:match("^Loot:") then
       kind = "kill"
     end
-    local wanted = kind == "accept" or kind == "turnin" or kind == "talk" or kind == "kill"
+    local wanted = true
     local questId = tonumber(step.quest)
-    if wanted and questId and questId > 0 then
+    if questId and questId > 0 then
       -- A finished quest must stop pointing at its NPC. Accept steps also stop
       -- once the quest is already in the log, and turn-in steps only point
       -- while the quest is actually there to hand in.

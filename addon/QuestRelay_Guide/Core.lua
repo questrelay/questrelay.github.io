@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.102"
+QuestRelay.VERSION = "0.0.103"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -2084,6 +2084,33 @@ function QuestRelay:ObjectiveMarkerTarget(ref)
   if target and (not ref.name or ref.name == "" or ref.name == target.name) then return target end
 end
 
+-- Other counters on the compass have no step reference, and the client can
+-- reorder them. Match a known item ID or a unique label within this quest.
+function QuestRelay:LiveObjectiveMarkerTarget(questID, objective)
+  local entries = self.ObjectiveMarkerTargets and self.ObjectiveMarkerTargets[questID]
+  if not entries then return end
+  local item = objective.identity and objective.identity.item
+  local label = words(objective.label)
+  if not item and label == "" then return end
+  local killName = (not objective.kind or objective.kind == "monster") and targetName(objective)
+  local match
+  for _, target in pairs(entries) do
+    local matches
+    if item then
+      matches = target.item == item
+    elseif target.kill and killName then
+      matches = words(target.name) == killName or (target.text and words(target.text) == label)
+    elseif target.item and (not objective.kind or objective.kind == "item") then
+      matches = words(target.name) == label
+    end
+    if matches then
+      if match then return end
+      match = target
+    end
+  end
+  return match
+end
+
 local function selectedObjectives(refs, questID, objectives)
   local selected = {}
   local useTitle = refs == nil
@@ -2224,10 +2251,14 @@ function QuestRelay:DungeonRunQuestsComplete(step, state, freshTurnIn)
   end)
 end
 
-function QuestRelay:DungeonRunProgress(step)
+function QuestRelay:DungeonRunProgress(step, includeRaids)
   local progress = {rows={}, quests={}, finished={}}
   local state = self:State()
-  local pending = hasRunQuests(self, step) and not (state and state.done[step.id]) and progress.rows or nil
+  -- Raid quests can identify marker targets even when their completion
+  -- cannot certify the whole run. Require a matching instance ID and title.
+  local instance = includeRaids and self.InstanceDungeonNames and self.InstanceDungeonNames[step.dungeonId]
+  local track = hasRunQuests(self, step) or (instance and step.title == "Run " .. instance)
+  local pending = track and not (state and state.done[step.id]) and progress.rows or nil
   local unfinished = 0
   everyRunQuest(step, function(reward)
     local start = #progress.rows

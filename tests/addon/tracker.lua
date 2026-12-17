@@ -230,7 +230,144 @@ do
     local actual = QuestRelay:NpcMarkerKind("target")
     assert(actual == kind, ("%s (%d) on %s: expected %s, got %s"):format(name, id, step.title, tostring(kind), tostring(actual)))
   end
+
+  -- The Ranger Lord's Behest has separate route steps in the same camp.
+  step = {id="s66", kind="kill", zone=139, quest=6133, questName="The Ranger Lord's Behest",
+    npc=8565, npcName="Pathstrider", title="Kill Pathstrider ×8",
+    objectives={{quest=6133, index=1, name="Pathstrider"}}}
+  quests[2] = {questID=6133, title=step.questName}
+  live[6133] = {
+    {text="Pathstrider slain", type="monster", numFulfilled=1, numRequired=8},
+    {text="Ranger slain", type="monster", numFulfilled=4, numRequired=8},
+    {text="Woodsman slain", type="monster", numFulfilled=6, numRequired=8},
+    {text="Quel'Thalas Registry", type="item", numFulfilled=0, numRequired=1},
+  }
+  units.nameplate1, units.nameplate2, units.nameplate3 = {8565,"Pathstrider"}, {8564,"Ranger"}, {8563,"Woodsman"}
+  units.target = units.nameplate3
+  updateQuestCredit()
+  assert(marked(plates.nameplate3) and marked(TargetFrame), "Woodsman at 6/8 needs a diamond during the Pathstrider step")
+  assert(marked(plates.nameplate1) and marked(plates.nameplate2), "all unfinished kills on the same quest should be marked")
+  expectMarker(999, "Woodsman", nil)
+  expectMarker(999, "Quel'Thalas Registry", nil)
+  expectMarker(5618, "Wastewander Bandit", nil)
+  local focused, other = QuestRelay:CompassObjectives(step)
+  assert(#focused == 1 and focused[1].ref.index == 1 and #other == 3, "extra diamonds must not change step completion")
+  live[6133][2], live[6133][3] = live[6133][3], live[6133][2]
+  live[6133][2].numFulfilled, live[6133][2].finished = 8, false
+  units.target = units.nameplate3
+  updateQuestCredit()
+  assert(not marked(plates.nameplate3) and not marked(TargetFrame) and marked(plates.nameplate2),
+    "8/8 removes only Woodsman, even after live objectives change order")
+  live[6133][2].numFulfilled, live[6133][3].finished = 6, true
+  live[6133][1].numFulfilled = 8
+  updateQuestCredit()
+  assert(not marked(plates.nameplate1) and not marked(plates.nameplate2) and marked(plates.nameplate3),
+    "the remaining Woodsman must not inherit the primary NPC or its progress")
+  live[6133][2].type = "item"
+  updateQuestCredit()
+  assert(not marked(plates.nameplate3), "a similarly named item is not a kill target")
+  live[6133][2].type = "monster"
+  C_QuestLog.IsQuestFlaggedCompleted = function(id) return id == 6133 end
+  updateQuestCredit()
+  assert(not marked(plates.nameplate3), "turned-in quests cannot keep other markers")
+  C_QuestLog.IsQuestFlaggedCompleted = oldCompleted
+  step = {id="s69", kind="collect", zone=139, quest=6133, questName=step.questName,
+    title="Collect Quel'Thalas Registry", detail="Gather from Quel'Thalas Registry",
+    objectives={{quest=6133, index=4, name="Quel'Thalas Registry"}}}
+  QuestRelay:UpdateNpcMarker("nameplate3")
+  assert(marked(plates.nameplate3), "a newly visible Woodsman still counts while collecting the registry")
+  step = fly
+  QuestRelay:RefreshNpcMarkers()
+  assert(not marked(plates.nameplate3), "leaving the quest clears secondary diamonds")
+  quests[2], live[6133] = nil, nil
+  units.nameplate1, units.nameplate2, units.nameplate3 = bandit, thief, basilisk
+
   dofile("addon/QuestRelay_Guide/DungeonData.lua")
+  -- The compass also shows pending kills while exploring, using an item or talking.
+  for _, case in ipairs({
+    {"explore", 287, "Frostmane Hold", 2, nil, 1123, "Frostmane Headhunter"},
+    {"use", 98386, "Alther's Mill", 2, "Tarantula Egg destroyed", 505, "Greater Tarantula"},
+    {"talk", 92693, "Standing Our Ground", 1, "Aamelia Windfield", 252863, "Ferauu the Bludgeon", 252800},
+  }) do
+    local kind, quest, title, index, name, id, mob, npc = unpack(case, 1, 8)
+    step = {id=kind, kind=kind, quest=quest, questName=title, title=title, npc=npc, npcName=name,
+      objectives={{quest=quest,index=index,name=name}}}
+    quests[2] = {questID=quest,title=title}
+    live[quest] = {{text=mob.." slain",type="monster",numFulfilled=0,numRequired=1},
+                   {text=name or "Fully explore Frostmane Hold",type=kind}}
+    expectMarker(id, mob, "kill")
+    live[quest][1].finished = true
+    QuestRelay:InvalidateNpcMarkers()
+    expectMarker(id, mob, nil)
+    if npc then expectMarker(npc, name, "talk") end
+    quests[2], live[quest] = nil, nil
+  end
+
+  step = {id="bluegill", kind="kill", zone=11, quest=279, questName="Claws from the Deep",
+    npc=1024, npcName="Bluegill Murloc", title="Kill Bluegill Murloc ×12",
+    objectives={{quest=279,index=1,name="Bluegill Murloc"}}}
+  quests[2] = {questID=279,title=step.questName}
+  live[279] = {{text="Gobbler's Head",type="item",numFulfilled=0,numRequired=1},
+               {text="Bluegill Murloc slain",type="monster",numFulfilled=8,numRequired=12}}
+  expectMarker(1259, "Gobbler", "collect")
+  expectMarker(1024, "Bluegill Murloc", "kill")
+  assert(QuestRelay:NpcMarkerIndex().watchesBags)
+  step.zone = 40
+  QuestRelay:InvalidateNpcMarkers()
+  expectMarker(1259, "Gobbler", nil)
+  step.zone, live[279][1].numFulfilled = 11, 1
+  QuestRelay:InvalidateNpcMarkers()
+  expectMarker(1259, "Gobbler", nil)
+  expectMarker(1024, "Bluegill Murloc", "kill")
+  quests[2], live[279] = nil, nil
+
+  -- Activating and then killing the robot can share the same label. When
+  -- neither row is focused, the explicit step NPC must not outlive its kill.
+  step = {id="robot", kind="kill", quest=2078, questName="Gyromast's Revenge", npc=6669,
+    npcName="The Threshwackonator 4100", title="Defeat the hostile Threshwackonator at Gelkak",
+    objectives={{quest=2078,index=1,name="The Threshwackonator 4100"}}}
+  quests[2] = {questID=2078,title=step.questName}
+  live[2078] = {{text=step.npcName,type="use"}, {text=step.npcName.." slain",type="monster",finished=true}}
+  expectMarker(6669, step.npcName, nil)
+  quests[2], live[2078] = nil, nil
+
+  local binding = {kind="item", label="Bindings of the Windseeker"}
+  assert(not QuestRelay:LiveObjectiveMarkerTarget(7786, binding), "an ambiguous item name cannot identify a drop")
+  binding.identity = QuestRelay.ObjectiveIdentities[7786][3]
+  assert(QuestRelay:LiveObjectiveMarkerTarget(7786, binding).item == 18563)
+
+  -- Only objectives due in this wing appear on the dungeon compass.
+  units.player = {0,"Test"}
+  step = {id="cathedral", kind="dungeon", title="Run Scarlet Monastery Cathedral", dungeonId=189305, zone=85,
+    rewards={{id=1048}}, objectives={{quest=1048,index=1,name="High Inquisitor Whitemane"},
+                                   {quest=1048,index=2,name="Scarlet Commander Mograine"}}}
+  quests[2] = {questID=1048,title="Into The Scarlet Monastery"}
+  live[1048] = {{text="Herod slain",type="monster",finished=false},
+                {text="Scarlet Commander Mograine slain",type="monster",finished=false},
+                {text="High Inquisitor Whitemane slain",type="monster",finished=false}}
+  expectMarker(3977, "High Inquisitor Whitemane", "kill")
+  expectMarker(3976, "Scarlet Commander Mograine", "kill")
+  expectMarker(3975, "Herod", nil)
+  live[1048][2].finished = true
+  QuestRelay:InvalidateNpcMarkers()
+  expectMarker(3976, "Scarlet Commander Mograine", nil)
+  expectMarker(3977, "High Inquisitor Whitemane", "kill")
+  step = {id="temple", kind="dungeon", title="Run The Temple of Atal'Hakkar", dungeonId=1477, zone=8,
+    rewards={{id=1446}}}
+  quests[2] = {questID=1446,title="Jammal'an the Prophet"}
+  live[1446] = {{text="Head of Jammal'an",type="item",numFulfilled=0,numRequired=1}}
+  expectMarker(5710, "Jammal'an the Prophet", "collect")
+  step = {id="naxx", kind="dungeon", title="Run Naxxramas", dungeonId=3456, zone=139,
+    rewards={{id=9036}}, objectives={{quest=9036,index=1,name="Desecrated Legplates"},
+                                    {quest=9036,index=2,name="Wartorn Plate Scrap"}}}
+  quests[2] = {questID=9036,title="Dreadnaught Legplates"}
+  live[9036] = {{text="Desecrated Legplates",type="item",numFulfilled=0,numRequired=1},
+                {text="Wartorn Plate Scrap",type="item",numFulfilled=20,numRequired=20}}
+  expectMarker(16011, "Loatheb", "collect")
+  expectMarker(15976, "Venom Stalker", nil)
+  assert(not QuestRelay:DungeonRunQuestsComplete(step), "raid markers cannot certify a raid clear")
+  quests[2], live[1048], live[1446], live[9036], units.player = nil, nil, nil, nil, nil
+
   local bind = {id="s2239", kind="hearth", zone=1497, zoneName="Undercity", x=67.74, y=37.89,
     title="Set hearthstone: Undercity", detail="Bind at the inn in Tirisfal Glades, then return to the route",
     npc=0, npcName=""}
@@ -383,12 +520,43 @@ do
     title="Kill Witherbark Axe Thrower ×10",detail="Quest: Call to Arms",
     objectives={{quest=677,index=1,name="Witherbark Axe Thrower"}}}
   quests[2] = {questID=677,title=step.questName}
-  live[677] = {{text="Witherbark Axe Thrower slain",type="monster",numFulfilled=9,numRequired=10}}
+  live[677] = {{text="Witherbark Axe Thrower slain",type="monster",numFulfilled=9,numRequired=10},
+               {text="Witherbark Witch Doctor killed: 3/10",type="monster"}}
   expectMarker(2554, "Witherbark Axe Thrower", "kill")
+  expectMarker(2555, "Witherbark Witch Doctor", "kill")
+  expectMarker(2556, "Witherbark Headhunter", nil)
   live[677][1].numFulfilled = 10
   QuestRelay:InvalidateNpcMarkers()
   expectMarker(2554, "Witherbark Axe Thrower", nil)
   quests[2], live[677] = nil, nil
+
+  -- Replay every catalog kill as a separate instruction. The client may
+  -- reorder its counters and report quest-specific credit text.
+  for quest, targets in pairs(QuestRelay.ObjectiveMarkerTargets) do
+    local counters = {}
+    for _, target in pairs(targets) do
+      if target.kill then
+        table.insert(counters, 1, {text=target.text or target.name.." slain",type="monster",numFulfilled=0,numRequired=1})
+      end
+    end
+    if #counters > 0 then
+      local title = "Quest "..quest
+      quests[2], live[quest] = {questID=quest, title=title}, counters
+      for index, target in pairs(targets) do
+        if target.kill then
+          step = {id=quest.."-"..index, kind="kill", quest=quest, questName=title, title=title,
+            npc=target.kill, npcName=target.name, objectives={{quest=quest,index=index,name=target.name}}}
+          for _, mob in pairs(targets) do
+            if mob.kill then expectMarker(mob.kill, mob.name, "kill") end
+          end
+        end
+      end
+      for _, counter in ipairs(counters) do counter.numFulfilled = 1 end
+      QuestRelay:InvalidateNpcMarkers()
+      assert(not next(QuestRelay:NpcMarkerIndex().byId), title.." kept a completed kill marker")
+      quests[2], live[quest] = nil, nil
+    end
+  end
   step = fly
   C_NamePlate, TargetFrame = savedPlates, savedTarget
   UnitGUID, UnitName, strsplit = savedGuid, savedName, savedSplit

@@ -1,5 +1,6 @@
 import { beforeAll, expect, it, vi } from "vitest";
 import { fetchForeverFixture } from "../../tests/foreverFixture";
+import { isKillObjective } from "./combat";
 import { loadDataset } from "./data";
 import { objectiveMarkerItemDrops, objectiveMarkerTargets } from "./objectiveMarkerTargets";
 import type { Dataset, ItemSource } from "./types";
@@ -8,6 +9,17 @@ let world: Dataset;
 beforeAll(async () => {
   vi.stubGlobal("fetch", fetchForeverFixture);
   try { world = await loadDataset(); } finally { vi.unstubAllGlobals(); }
+});
+
+it("exports a creature ID for every kill objective in the quest catalog", () => {
+  const rows = objectiveMarkerTargets(world);
+  for (const quest of world.quests) {
+    for (const objective of quest.objectives.filter(isKillObjective)) {
+      const key = `${quest.id} / ${quest.name} / ${objective.i}`;
+      expect(objective.target, key).toBeGreaterThan(0);
+      expect(rows[quest.id]?.[objective.i], key).toMatchObject({ kill: objective.target, name: objective.name });
+    }
+  }
 });
 
 it("marks Wastewander kills and verified pouch drops while excluding corrected conversations and item actions", () => {
