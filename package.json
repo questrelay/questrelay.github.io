@@ -1,7 +1,7 @@
 {
   "name": "quest-relay",
   "private": true,
-  "version": "0.0.23",
+  "version": "0.0.24",
   "type": "module",
   "description": "A simpler, visual World of Warcraft leveling planner",
   "scripts": {

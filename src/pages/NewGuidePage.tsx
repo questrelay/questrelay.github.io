@@ -5,7 +5,7 @@ import { CharacterIdentity } from "../components/CharacterRoster";
 import { CharacterMenu } from "../components/CharacterSelect";
 import { advancePickupHint } from "../components/QuestPickupSettings";
 import { questPickupSettings } from "../core/questPickupSettings";
-import { PreferencesEditor } from "../components/PreferencesEditor";
+import { PREFERENCE_TABS, PreferencesEditor } from "../components/PreferencesEditor";
 import { GenerationView } from "../components/GenerationView";
 import { StartPositionField } from "../components/StartPositionField";
 import { Badge, Button, Card, PageHeader, SectionTitle, Select } from "../components/ui";
@@ -17,6 +17,9 @@ import { suggestedWorkers } from "../core/parallel";
 import type { CharacterProfile, Dataset, Guide, GuideProgress, PlanPreferences, PlanRequest, StartPosition } from "../core/types";
 import { ArrowLeft, ArrowRight, Check, Compass, RefreshCw, Sparkles, UserRound, UserRoundPlus } from "lucide-react";
 
+const FIRST_TAB = PREFERENCE_TABS[0].value;
+const SECTIONS = ["character", ...PREFERENCE_TABS.map(tab => tab.value), "generate"] as const;
+type Section = (typeof SECTIONS)[number];
 type Step = "character" | "journey" | "generate";
 
 const STEPS: { id: Step; label: string; icon: React.ReactNode }[] = [
@@ -104,7 +107,7 @@ interface GuideDraft {
   source?: Guide | null;
   character: CharacterProfile;
   custom: boolean;
-  selectedStep: Step;
+  selectedSection: Section;
   requestedTarget: number;
   autoDungeons: number[];
   choices: PlanPreferences;
@@ -130,6 +133,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
   const [blankCharacter] = useState(() => emptyCharacter());
   const [timerRefresh, setTimerRefresh] = useState(0);
   const [request, setRequest] = useState<PlanRequest | null>(null);
+  const wizard = useRef<HTMLDivElement>(null);
 
   // Reset the character's inputs together, without remounting the page or its picker.
   function newDraft(revision: number, entry?: RosterEntry | null, report = syncedProfile): GuideDraft {
@@ -153,7 +157,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
       : { ...defaultPreferences(routeTargetLevel(character.level, requestedTarget)), dungeons: autoDungeons };
     const draft: GuideDraft = {
       revision, entry, source, character, custom: entry === null, requestedTarget, autoDungeons, choices, name: "",
-      selectedStep: regenerating && dataset && raceClassAllowed(dataset, character.race, character.class) ? "journey" : "character",
+      selectedSection: regenerating && dataset && raceClassAllowed(dataset, character.race, character.class) ? FIRST_TAB : "character",
       searchWorkers: Math.min(source?.generationSettings?.workers ?? suggestedWorkers(), maxWorkers),
       searchBudgetMs: source?.generationSettings?.budgetMs ?? 120_000,
     };
@@ -172,7 +176,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
   }
 
   const [draft, setDraft] = useState(() => newDraft(0));
-  const { revision, entry, source, character, custom, selectedStep, requestedTarget, autoDungeons, choices,
+  const { revision, entry, source, character, custom, selectedSection, requestedTarget, autoDungeons, choices,
     landing, customStart, name, searchWorkers, searchBudgetMs } = draft;
   // An addon import may finish after the player has already picked another character.
   const updateDraft = (patch: Partial<GuideDraft>) => setDraft(current =>
@@ -181,7 +185,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
     const next = newDraft(revision + 1, entry, report);
     setDraft(current => current.revision === revision ? next : current);
   };
-  const setStep = (selectedStep: Step) => updateDraft({ selectedStep });
+  const setSection = (selectedSection: Section) => updateDraft({ selectedSection });
   const setPreferences = (choices: PlanPreferences) => updateDraft({ choices });
   const selected = entry && (roster.find(row => row.key === entry.key) ?? entry);
   const profile = entry === undefined ? syncedProfile : selected?.profile ?? null;
@@ -191,7 +195,22 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
     ? guideSnapshot(source, matchedProfile ?? null, regenerating ? undefined : progressMap[source.id])
     : profile;
   const validCharacter = Boolean(dataset && raceClassAllowed(dataset, character.race, character.class));
-  const step = validCharacter ? selectedStep : "character";
+  const section = validCharacter ? selectedSection : "character";
+  const inJourney = section !== "character" && section !== "generate";
+  const step = inJourney ? "journey" : section;
+
+  function move(direction: -1 | 1) {
+    const next = SECTIONS[SECTIONS.indexOf(section) + direction];
+    if (!next) return;
+    setSection(next);
+    // Bring the new tab into view even when the footer is a screen below it.
+    window.requestAnimationFrame(() => {
+      const target = wizard.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
+        ?? wizard.current?.querySelector<HTMLButtonElement>('.wizard-step[aria-current="step"]');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    });
+  }
   const startPosition = customStart && sameCharacter(customStart.owner, character) ? customStart.point : undefined;
   const inFlight = !startPosition && character.source === "addon" && character.onTaxi === true;
   const startingFlightPoint = inFlight && landing?.capture === character ? landing.id : undefined;
@@ -286,7 +305,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
     if (!validCharacter || (inFlight && !startingFlightPoint)) return;
     profileAtSearch.current = profile;
     setRequest(requestPreview);
-    setStep("generate");
+    setSection("generate");
   };
 
   if (request && step === "generate") {
@@ -299,7 +318,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
           request={request}
           savedGuide={regenerating ? source ?? undefined : undefined}
           onDone={onDone}
-          onCancel={() => { setRequest(null); setStep("journey"); }}
+          onCancel={() => { setRequest(null); setSection(FIRST_TAB); }}
           useLabel={regenerating ? "Apply & save" : "Save guide"}
           workers={searchWorkers}
           budgetMs={searchBudgetMs}
@@ -348,7 +367,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
     </div>
   );
   return (
-    <div className="page wide wizard-page">
+    <div ref={wizard} className="page wide wizard-page">
       <PageHeader
         eyebrow={regenerating ? "Regenerate guide" : "New guide"}
         title={regenerating ? "Adjust your route" : "Build your route"}
@@ -365,7 +384,8 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
           const done = STEPS.findIndex((s) => s.id === step) > index;
           return (
             <button key={item.id} className={`wizard-step${active ? " active" : ""}${done ? " done" : ""}`}
-              onClick={() => setStep(item.id)} type="button" aria-current={active ? "step" : undefined}
+              onClick={() => { if (!active) setSection(item.id === "journey" ? FIRST_TAB : item.id); }}
+              type="button" aria-current={active ? "step" : undefined}
               disabled={!validCharacter && item.id !== "character"}>
               <span className="wizard-step-icon">{done ? <Check size={15} /> : item.icon}</span>
               <span>{item.label}</span>
@@ -375,7 +395,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
         })}
       </div>
 
-      {step === "journey" && syncNotice}
+      {inJourney && syncNotice}
 
       {step === "character" && (
         <div className="wizard-layout">
@@ -391,7 +411,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
             </CharacterEditor>
             <div className="wizard-footer">
               <span className="muted small">Your race and class decide which quests are available.</span>
-              <Button variant="primary" disabled={!validCharacter} onClick={() => setStep("journey")}>Continue <ArrowRight size={16} /></Button>
+              <Button variant="primary" disabled={!validCharacter} onClick={() => move(1)}>Continue <ArrowRight size={16} /></Button>
             </div>
           </Card>
           <aside className="wizard-aside">
@@ -422,16 +442,17 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
         </div>
       )}
 
-      {step === "journey" && (
+      {inJourney && (
         <div className="wizard-layout wizard-layout-fill">
           <Card className="wizard-main">
             <SectionTitle title="What should the route include?" hint={source?.generationOptionsUnavailable
               ? "This older addon export contains the route steps. Choose the options for your new route."
               : "Choose the content and the few constraints that matter. The defaults are a good starting point."} />
-            <PreferencesEditor value={{ ...preferences, targetLevel }} onChange={setPreferences} character={character} />
+            <PreferencesEditor value={{ ...preferences, targetLevel }} onChange={setPreferences} character={character}
+              tab={section} onTabChange={setSection} />
             <div className="wizard-footer">
-              <Button variant="ghost" onClick={() => setStep("character")} icon={<ArrowLeft size={16} />}>Back</Button>
-              <Button variant="primary" onClick={() => setStep("generate")}>Continue <ArrowRight size={16} /></Button>
+              <Button variant="ghost" onClick={() => move(-1)} icon={<ArrowLeft size={16} />}>Back</Button>
+              <Button variant="primary" onClick={() => move(1)}>Continue <ArrowRight size={16} /></Button>
             </div>
           </Card>
           <aside className="wizard-aside">
@@ -519,7 +540,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
               <p className="muted small">Each worker uses one CPU core. More workers can try more routes in the available time.</p>
             </div>
             <div className="wizard-footer">
-              <Button variant="ghost" onClick={() => setStep("journey")} icon={<ArrowLeft size={16} />}>Back</Button>
+              <Button variant="ghost" onClick={() => move(-1)} icon={<ArrowLeft size={16} />}>Back</Button>
               <Button variant="primary" size="lg" disabled={inFlight && !startingFlightPoint} onClick={generate} icon={<Sparkles size={17} />}>{regenerating ? "Regenerate guide" : "Generate guide"}</Button>
             </div>
           </Card>

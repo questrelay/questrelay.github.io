@@ -443,9 +443,8 @@ test("regenerating a saved guide restores its search settings and saves changes 
   const original = { ...savedGuide, generationSettings: { workers: 1, budgetMs: 480000 } };
   const page = await openSavedWizard("regenerate/original", savedCharacter, original);
   try {
-    const next = page.getByRole("button", { name: "Continue", exact: true });
-    await next.click();
-    await next.click();
+    const review = page.getByRole("button", { name: "Generate", exact: true });
+    await review.click();
     const duration = page.getByRole("slider", { name: /Time to improve/ });
     assert.equal(await duration.inputValue(), "480");
     assert.equal(await page.getByLabel(/Route search workers/).inputValue(), "1");
@@ -454,7 +453,7 @@ test("regenerating a saved guide restores its search settings and saves changes 
     await page.getByRole("button", { name: "Regenerate guide", exact: true }).click();
     await page.getByRole("button", { name: "Apply & save" }).click({ timeout: 60000 });
     await page.getByRole("button", { name: "Regenerate", exact: true }).click();
-    await next.click();
+    await review.click();
     assert.equal(await duration.inputValue(), "20");
     assert.equal(await page.getByLabel(/Route search workers/).inputValue(), "1");
   } finally { await page.close(); }

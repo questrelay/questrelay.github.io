@@ -12,13 +12,25 @@ import { useApp } from "../state";
 import { Button, SearchInput, Tabs, Toggle } from "./ui";
 import { Check, Compass, GraduationCap, MapPin, RefreshCw, Sparkles, Star } from "lucide-react";
 
-type PreferenceTab = "training" | "general" | "zones" | "dungeons" | "reputation";
+export const PREFERENCE_TABS = [
+  { value: "general", label: "Content", icon: <Sparkles size={15} /> },
+  { value: "training", label: "Training", icon: <GraduationCap size={15} /> },
+  { value: "zones", label: "Zones", icon: <Compass size={15} /> },
+  { value: "dungeons", label: "Dungeons", icon: <MapPin size={15} /> },
+  { value: "reputation", label: "Reputation", icon: <Star size={15} /> },
+] as const;
+export type PreferenceTab = (typeof PREFERENCE_TABS)[number]["value"];
 
 const DungeonPreferences = lazy(() => import("./DungeonPreferences"));
 
-export function PreferencesEditor({ value, onChange, character }: { value: PlanPreferences; onChange: (value: PlanPreferences) => void; character: CharacterProfile }) {
+export function PreferencesEditor({ value, onChange, character, tab, onTabChange }: {
+  value: PlanPreferences;
+  onChange: (value: PlanPreferences) => void;
+  character: CharacterProfile;
+  tab: PreferenceTab;
+  onTabChange: (tab: PreferenceTab) => void;
+}) {
   const { dataset, syncProfile, notify } = useApp();
-  const [tab, setTab] = useState<PreferenceTab>("general");
   const [zoneQuery, setZoneQuery] = useState("");
   const [dungeonQuery, setDungeonQuery] = useState("");
   const [reputationQuery, setReputationQuery] = useState("");
@@ -81,34 +93,20 @@ export function PreferencesEditor({ value, onChange, character }: { value: PlanP
     });
   };
 
+  const counts = {
+    general: 0,
+    training: new Set([...value.professions, ...(value.professionTargets ?? []).map(goal => goal.id)]).size + Number(!!value.routineClassTraining),
+    zones: value.preferredZones.length + value.excludedZones.length,
+    dungeons: value.dungeons.length,
+    reputation: value.reputationGoals.length,
+  };
+
   return (
     <div className="preferences-editor">
       <Tabs
         value={tab}
-        onChange={setTab}
-        options={[
-          { value: "general", label: "Content", icon: <Sparkles size={15} /> },
-          { value: "training", label: "Training", icon: <GraduationCap size={15} />,
-            count: new Set([...value.professions, ...(value.professionTargets ?? []).map(goal => goal.id)]).size + Number(!!value.routineClassTraining) || undefined },
-          {
-            value: "zones",
-            label: "Zones",
-            icon: <Compass size={15} />,
-            count: value.preferredZones.length + value.excludedZones.length || undefined,
-          },
-          {
-            value: "dungeons",
-            label: "Dungeons",
-            icon: <MapPin size={15} />,
-            count: value.dungeons.length || undefined,
-          },
-          {
-            value: "reputation",
-            label: "Reputation",
-            icon: <Star size={15} />,
-            count: value.reputationGoals.length || undefined,
-          },
-        ]}
+        onChange={onTabChange}
+        options={PREFERENCE_TABS.map(option => ({ ...option, count: counts[option.value] || undefined }))}
         label="Guide preferences"
         idPrefix="prefs"
       />

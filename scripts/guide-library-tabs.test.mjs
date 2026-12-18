@@ -242,6 +242,53 @@ for (const desktop of [false, true]) test(`${desktop ? "Desktop" : "Web"} starts
   assert.equal(new URL(page.url()).hash, "#/guides/second");
 });
 
+for (const regenerate of [false, true]) test(`${regenerate ? "Regenerate" : "New guide"} walks through all journey tabs in both directions`, async t => {
+  const page = await browser.newPage({ viewport: { width: regenerate ? 390 : 1366, height: 768 } });
+  t.after(() => page.close());
+  if (regenerate) await page.addInitScript(saved => localStorage.setItem("questrelay.v1.guides", JSON.stringify([saved])), guide);
+  await page.goto(server.resolvedUrls.local[0] + (regenerate ? "#/regenerate/shared" : "#/new"));
+  const button = name => page.getByRole("button", { name, exact: true });
+  const next = button("Continue"), back = button("Back");
+  const tabs = ["Content", "Training", "Zones", "Dungeons", "Reputation"];
+  const checkTab = async (name, moved = true) => {
+    const selected = page.getByRole("tab", { selected: true, name: new RegExp("^" + name) });
+    await selected.waitFor({ timeout: 3000 });
+    await page.getByRole("tabpanel", { name: new RegExp("^" + name) }).waitFor({ timeout: 3000 });
+    assert.equal(await button("Your journey").getAttribute("aria-current"), "step");
+    if (moved) await page.waitForFunction(el => el === document.activeElement, await selected.elementHandle(), { timeout: 3000 });
+    assert.ok(await selected.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const list = el.closest('[role="tablist"]').getBoundingClientRect();
+      return r.left >= list.left && r.right <= list.right && r.top >= 0 && r.bottom <= innerHeight;
+    }), name + " should be in view");
+  };
+  if (!regenerate) await next.click();
+  await page.getByRole("tablist", { name: "Guide preferences" }).waitFor();
+  const batch = page.getByRole("combobox", { name: "Outdoor quest batch size" });
+  await checkTab("Content", !regenerate);
+  await batch.selectOption("6");
+  for (const name of tabs.slice(1)) {
+    await next.click();
+    await checkTab(name);
+  }
+  await next.click();
+  await button(regenerate ? "Regenerate guide" : "Generate guide").waitFor();
+  assert.match(await page.locator(".review-card").filter({ hasText: "Quest pickups" }).innerText(), /6 quests per batch/);
+  for (const name of [...tabs].reverse()) {
+    await back.click();
+    await checkTab(name);
+  }
+  assert.equal(await batch.inputValue(), "6");
+  await back.click();
+  await page.getByLabel("Character name", { exact: true }).waitFor();
+  await next.click();
+  await page.getByRole("tab", { name: /^Zones/ }).click();
+  await next.press("Enter");
+  await checkTab("Dungeons");
+  await button("Generate").click();
+  await button(regenerate ? "Regenerate guide" : "Generate guide").waitFor();
+});
+
 test("Quest pickups are editable only on Your journey for new and regenerated guides", async t => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   t.after(() => page.close());
@@ -754,7 +801,7 @@ test("Training preserves the last valid skill, enforces learned primary slots an
     await skill.press("Tab");
     assert.equal(await skill.inputValue(), "8");
   }
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
   const review = page.locator(".review-card").filter({ has: page.getByText("Training", { exact: true }) });
   const choices = await review.innerText();
   assert.match(choices, /Class trainer visits/);
@@ -1539,7 +1586,7 @@ async function previewReplacement(page, candidate = guide, steps = [
   }, { ...candidate, id: "candidate", steps });
   await page.goto(server.resolvedUrls.local[0] + "#/regenerate/shared");
   await page.reload();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
   await page.getByRole("button", { name: "Regenerate guide", exact: true }).click();
   await page.getByRole("button", { name: "Apply & save" }).waitFor({ timeout: 10000 });
 }
@@ -1655,7 +1702,7 @@ test("regeneration measures variation search time separately from the initial ro
     };
   }, guide);
   await page.goto(server.resolvedUrls.local[0] + "#/regenerate/shared");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
   await page.getByRole("button", { name: "Regenerate guide", exact: true }).click();
   await page.waitForFunction(() => Boolean(window.finishFirstRoute));
   await page.evaluate(() => { window.clockOffset += 35_000; });
