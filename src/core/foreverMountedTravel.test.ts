@@ -86,7 +86,7 @@ it("keeps the Grom'gol pickup reachable when the character cannot afford the Boo
   const q = data.questById.get(95773)!;
   const scope = { ...data, quests: [q], questById: new Map([[q.id, q]]), dungeons: [], repeatables: [], mobReputation: [] };
   const station = data.flightById.get(18)!;
-  const character = { ...emptyCharacter(6, 1, 48), zone: station.zone, x: station.x, y: station.y,
+  const character = { ...emptyCharacter(6, 1, 48), zone: station.zone, x: station.x, y: station.y, questsDone: [95748],
     flightPoints: { known: [18, 20], unavailable: [] },
     reputations: [{ id: 530, name: "Darkspear Trolls", value: 2990, standing: 4, min: 0, max: 3000 }] };
   const preferences = { ...defaultPreferences(48), reputationGoals: [{ factionId: 530, target: "friendly" as const }] };

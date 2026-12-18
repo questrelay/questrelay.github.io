@@ -47,6 +47,7 @@ import passenger_transit
 import reviewed_instance_doors
 import forever_dungeons
 import forever_hyjal
+import forever_chain_quests
 import forever_reputation_quests
 import reviewed_regional_contacts
 import forever_regional_windows
@@ -850,6 +851,7 @@ def main() -> None:
         con, hyjal = forever_hyjal.include(source)
     finally:
         source.close()
+    forever_chain_quests.include(con)
     subprocess.run(["node", str(HERE / "terrain.mjs"), str(db_path), str(out / "terrain.bin")], check=True)
     maps = load_maps(con, maps_dir)
     map_by_area = {m["area"]: m for m in maps if m["area"] and m["kind"] == 3}
@@ -1985,6 +1987,7 @@ def main() -> None:
         if escort_prerequisite and escort_prerequisite not in q["preAll"]:
             q["preAll"].append(escort_prerequisite)
         forever_chain_gates.apply(q, books)
+        forever_chain_quests.apply(q)
         reviewed_prerequisites.apply(q, r)
         negolash.apply_quest(q, spawns)
         # Regional contacts can also supply the location of a scripted objective.

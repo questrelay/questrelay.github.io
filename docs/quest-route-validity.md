@@ -2,6 +2,58 @@
 
 The route audit covers every quest shipped with Quest Relay. It distinguishes a quest the planner can complete from pickup, a quest it can finish using the character's inventory or log, and a quest it withheld in the tested conditions.
 
+## December 18 quest prerequisites
+
+The original catalog used Classic quest 2521 for *To Serve Kum'isha*. Its record had the correct name, giver and sphere, but no required turn-in. Checking that guide against the same record missed the problem. Forever uses [quest 93685](https://www.wowhead.com/forever/quest=93685/to-serve-kumisha).
+
+Start with *Draenethyst Crystals* at Magtoor in the Swamp of Sorrows. *The Visiting Mage* takes you to Azore Aldamort in Desolace. Complete *Notes on Draenethyst*, bring *Abridged Notes on Draenethyst* back to Magtoor, and watch the vision in [Visions of Another](https://www.wowhead.com/forever/quest=93679/visions-of-another). Turn in [The Found One](https://www.wowhead.com/forever/quest=93684/the-found-one) to Kum'isha in the Blasted Lands. He can then offer the sphere quest. The separate Imperfect Draenethyst Fragment quest remains available independently.
+
+The initial correction restored 13 quests, retired two obsolete IDs and corrected the required turn-ins on 56 previously listed quests. For example, [Smuggler's Paradise](https://www.wowhead.com/forever/quest=95288/smugglers-paradise) follows either *The Goblin Trader* or *A Few Furs for Friz*, depending on faction. Both branches leading to *Twilight No More!* must be finished before pickup.
+
+After both reviews, the [catalog replay](quest-route-coverage.csv) exercised 4,999 quests across 63,630 scenarios and 88,876 exported guide steps. No route violated the tested rules. In at least one scenario, 4,773 quests produced a hand-in. The other 226 were withheld under the tested conditions. Both factions could progress through each Draenethyst stage with its prerequisites, and the planner withheld every follow-up when the previous turn-in was missing.
+
+### Wowhead review of the 90 flagged quests
+
+The [quest-by-quest review](quest-wowhead-review.csv) covers the original 90 quests and each proposed predecessor. It links 211 distinct Wowhead Forever quest pages. Each row records what the page, its quest links or players' reports show and how the planner treats the proposed link. The comparison used [Factoruide 4135357](https://github.com/brouznouf/factoruide/tree/4135357e4f693e309804a3d38035ab3ece232095/data) and [Efficient Games' Forever recordings](https://github.com/JIVESCORP/eg-link-output-wowf/tree/cc1a3c7a35079b9d1b5e4fdbbd742d7fbaad036a/data/wowf) alongside Wowhead. The decision applies to the flagged link. A quest can have other conditions.
+
+| Decision in the CSV | Quests | Effect on new guides |
+| --- | ---: | --- |
+| `require` | 27 | Wait for each listed turn-in. For example, [This Land Was Their Land](https://www.wowhead.com/forever/quest=98230/this-land-was-their-land#comments) needs both the spellbook and Defeat Nek'rosh. |
+| `order` | 22 | Wait for the earlier turn-in as a precaution. The later quest database specifies this order. Evidence varies across the quest pages and the exact server checks remain unconfirmed. |
+| `alternative` | 4 | Accept one matching introduction. Both [Gelkis](https://www.wowhead.com/forever/guide/reputation/gelkis-clan-centaur-quests-quartermaster-rewards) and [Magram](https://www.wowhead.com/forever/guide/reputation/magram-clan-centaur-quests-quartermaster-rewards) repeatable deliveries follow their clan's Buying Friendship quest. |
+| `history` | 6 | Recognize extra completion IDs from character sync. Keep separate class and faction exchanges, including Deliana's and Mokvar's versions of [Bodley's Unfortunate Fate](https://www.wowhead.com/forever/quest=9032/bodleys-unfortunate-fate). |
+| `restore` | 3 | Restore the missing prerequisites for the two versions of Get to the Roots of It and for [Eye of Mugg](https://www.wowhead.com/forever/quest=94982/eye-of-mugg#comments). |
+| `keep` | 28 | Retain the existing behavior. Examples include separate racial quest lines, replacement items and [an escort that requires an active quest](https://www.wowhead.com/forever/quest=93125/going-home#comments). |
+
+The eight restored quests are both faction versions of Beneath Nordrassil, News to Farholde, Hunting the Hunters, Preventative Measures, Abominable Magics, Clerical Quarantine and [Foreman's Plight](https://www.wowhead.com/forever/quest=95943/foremans-plight). For the last one, the guide sends the player to the crate at 51.11, 57.33 in Riverglades and back to Bertrand Ironbrow before High Stakes. [Rekindle](https://www.wowhead.com/forever/guide/cozy-sleeping-bag-locations-rewards) comes after Stepping Stones and remains optional for the sleeping bag.
+
+For the 62 affected quests, the planner withheld the offer in all 80 applicable faction scenarios with no prerequisite history. All 12 additional precautions passed both checks in every eligible faction. The planner withheld the pickup without the preceding turn-in and planned the quest from pickup to hand-in with it. Live server requirements can differ from the evidence used to build those checks.
+
+The raw comparison still reports 32 quests. These are the 28 retained cases, three restored cases and Horde turn-ins that belong to a separate offer for Bodley. The audit checks the exact proposed IDs so new suggestions for a reviewed quest still appear under `unreviewedPredecessors`.
+
+### Twelve additional precautions in new guides
+
+These 12 rules are included in the 22 precautionary decisions above. Questie lists 11 of the links. A manual entry in the later Factoruide snapshot supplies the Sen'jin link. The planner waits for each listed hand-in before scheduling a new pickup. This can add an extra quest or delay a pickup the server would already allow. A follow-up already in the character's log can still proceed.
+
+To test an individual link, check the NPC or object at the right level, class and reputation. See whether the follow-up appears when you turn in just the listed quest. A report that the follow-up was already available would also be useful.
+
+| Follow-up | Earlier turn-in used by the planner | What remains unclear |
+| --- | --- | --- |
+| [A New Need for Shadow Protection](https://www.wowhead.com/forever/quest=92754/a-new-need-for-shadow-protection) | [Broken Tears](https://www.wowhead.com/forever/quest=1369/broken-tears) | Does Friendly standing suffice for the potion request? |
+| [Call of Water](https://www.wowhead.com/forever/quest=94495/call-of-water) | [Call of Water](https://www.wowhead.com/forever/quest=94494/call-of-water) | Can a shaman skip this trainer's referral? |
+| [Water Sapta](https://www.wowhead.com/forever/quest=94616/water-sapta) | [Call of Water](https://www.wowhead.com/forever/quest=94501/call-of-water) | When can a shaman request a replacement? |
+| [The Sharpest of Blades](https://www.wowhead.com/forever/quest=95184/the-sharpest-of-blades) | [Stuff 'Em and Stick 'Em](https://www.wowhead.com/forever/quest=95156/stuff-em-and-stick-em) | Are the two training jobs independent? |
+| [Out in the Field](https://www.wowhead.com/forever/quest=95329/out-in-the-field) | [Saving Sunnyglade](https://www.wowhead.com/forever/quest=94877/saving-sunnyglade) | When does Brant first send a player to Cornelius? |
+| [High Stakes](https://www.wowhead.com/forever/quest=96009/high-stakes) | [Foreman's Plight](https://www.wowhead.com/forever/quest=95943/foremans-plight) | Can the foreman request lumber before his crate is back? |
+| [A Miner Problem](https://www.wowhead.com/forever/quest=96015/a-miner-problem) | [The Western Front](https://www.wowhead.com/forever/quest=94886/the-western-front) | Can players go straight to Riftan for this job? |
+| [Wound Dressings](https://www.wowhead.com/forever/quest=96081/wound-dressings) | [Saving Sunnyglade](https://www.wowhead.com/forever/quest=94877/saving-sunnyglade) | Does the quest open from standing, a different hand-in or both? |
+| [Forgotten Loa Idols](https://www.wowhead.com/forever/quest=97225/forgotten-loa-idols) | [Report to Sen'jin Village](https://www.wowhead.com/forever/quest=805/report-to-senjin-village) | Can a new character go directly to the village? |
+| [Swelling Forces](https://www.wowhead.com/forever/quest=98013/swelling-forces) | [Return to Onu](https://www.wowhead.com/forever/quest=950/return-to-onu) | Does Arbal require Onu's chain or can the two simply be done together? |
+| [Old Habits](https://www.wowhead.com/forever/quest=98223/old-habits) | [From the Ashes](https://www.wowhead.com/forever/quest=98221/from-the-ashes) | When does the spellbook become clickable? Players found it with Defeat Nek'rosh still active. |
+| [Show of Force](https://www.wowhead.com/forever/quest=98407/show-of-force) | [Encroaching Gnolls](https://www.wowhead.com/forever/quest=244/encroaching-gnolls) | Is the report to Deputy Feldon optional? |
+
+A separate report on [Something's in the Water](https://www.wowhead.com/forever/quest=96084/somethings-in-the-water#comments) describes a missing offer after the three known steps. The planner now includes those steps. Another condition may still apply.
+
 ## December 15 reputation replay
 
 The [reputation methods](reputation-methods.md) describe which dungeon clears, kills and hand-ins count toward a goal. The [evidence review](reputation-audit.md) explains how much of that behavior could be checked against live observations. All 53 level 60 faction test guides passed route checks and preserved their 16,448 steps on addon export and reimport. With empty bags and no quest history, nine reached Exalted, including Timbermaw Hold and the Argent Dawn.
@@ -204,6 +256,7 @@ npm run audit:routes -- --all-levels
 node scripts/audit-quest-evidence.mjs --out docs/quest-evidence.csv
 python scripts/audit-quest-prose.py --forever PATH_TO_FOREVER_SQLITE --classic PATH_TO_CLASSIC_WORLD_SQLITE --out docs/quest-text-check.csv
 python scripts/audit-offer-gates.py --source PATH_TO_FOREVER_SQLITE --classic-db PATH_TO_CLASSIC_WORLD_SQLITE --csv docs/quest-offer-gates.csv
+python scripts/audit-offer-gates.py --source PATH_TO_FOREVER_SQLITE --comparison-db NEWER_FOREVER_SQLITE --recordings EG_LINK_WOWF_DIRECTORY --csv work.local/quest-gate-comparison.csv
 python scripts/audit-data.py --database PATH_TO_FOREVER_SQLITE --csv docs/forever-data-findings.csv
 ```
 

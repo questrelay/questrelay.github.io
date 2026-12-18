@@ -27,7 +27,7 @@ beforeAll(async () => {
 async function visitCommander(start: Location, gromgolKnown: boolean, terrain: Dataset["terrain"]) {
   const character: CharacterProfile = {
     name: "Newby", source: "addon", race: 6, class: 1, level: 48, xp: 0,
-    zone: start.zone, x: start.x, y: start.y, professions: [], questsDone: [], questLog: [],
+    zone: start.zone, x: start.x, y: start.y, professions: [], questsDone: [95748], questLog: [],
     flightPoints: { known: gromgolKnown ? [18, 20] : [18], unavailable: gromgolKnown ? [] : [20] },
     reputations: [{ id: 530, name: "Darkspear Trolls", value: 2990, standing: 4, min: 0, max: 3000 }],
   };

@@ -15,6 +15,9 @@ from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
 
+from forever_chain_gates import ALTERNATIVES, HISTORY_ALTERNATIVES, SHARED_OFFERS, TURN_INS
+from forever_chain_quests import MISSING_CONTACTS
+from forever_dungeons import quest_packets
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,6 +47,15 @@ REVIEWED_FIELDS["requiredSpell"] = {95511, 96982, 96989, 96994, 96996, 96997, 97
 REVIEWED_FIELDS["preAll"].update({94886, 94887, 94888, 94889, 94890, 94892, 94893,
                                   95786, 95984, 95986, 96104, 96105, 96996, 98096})
 REVIEWED_FIELDS["unavailableWhileActive"] = {8249}  # Fahrad's alternate Junkboxes Needed packet (98529).
+REVIEWED_FIELDS["preAll"].update(TURN_INS)
+REVIEWED_FIELDS["preAny"].update(ALTERNATIVES, HISTORY_ALTERNATIVES)
+REVIEWED_FIELDS["races"].update(SHARED_OFFERS)
+REVIEWED_FIELDS["minLevel"].update(row[0] for row in MISSING_CONTACTS)
+REVIEWED_FIELDS["races"].update(row[0] for row in MISSING_CONTACTS if row[4])
+# The dungeon supplement supplies some earlier links as well as the newly
+# reviewed ones. Check them separately so losing either link is visible.
+DUNGEON_TURN_INS = {qid: set(row["preAll"]) for qid, row in quest_packets().items() if row["preAll"]}
+REVIEWED_FIELDS["preAll"].update(DUNGEON_TURN_INS)
 
 
 def rows_by_id(connection, table, key):
@@ -58,6 +70,38 @@ def readonly(path):
 
 def compact(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+
+def alternate_ids(quests, recordings):
+    """Flag titles found exclusively under other IDs. Never merge quests by title."""
+    seen, by_title = set(), defaultdict(set)
+    for path in recordings.glob("*/quests.enUS.json"):
+        for key, packet in json.loads(path.read_bytes())["quests"].items():
+            seen.add(int(key))
+            if packet.get("title"):
+                by_title[packet["title"]].add(int(key))
+    if not seen:
+        raise ValueError(f"No Forever quest recordings in {recordings}")
+    return {qid: sorted(ids) for qid, q in quests.items()
+            if qid not in seen and (ids := by_title.get(q["name"])) and ids.isdisjoint(quests)}
+
+
+def new_predecessors(quests, comparison, links):
+    """Compare to a later snapshot without treating every proposed link as mandatory."""
+    missing = defaultdict(set)
+    for child, kind, parent in comparison.execute(
+            "SELECT quest_id, kind, other_id FROM m_quest_link WHERE kind IN ('pre_any','pre_all')"):
+        q = quests.get(child)
+        if q and parent and parent not in links[child][kind] and parent not in q["preAll"] + q["preAny"]:
+            missing[child].add(parent)
+    return {qid: sorted(ids) for qid, ids in missing.items()}
+
+
+def wowhead_reviews():
+    """Match the exact candidate IDs. A new suggestion for an old quest still needs review."""
+    with (ROOT / "docs/quest-wowhead-review.csv").open(encoding="utf-8", newline="") as f:
+        return {int(row["questId"]): (row["decision"], set(map(int, row["candidateIds"].split())))
+                for row in csv.DictReader(f)}
 
 
 def event_contacts(db, event_names):
@@ -208,6 +252,8 @@ def main():
     parser.add_argument("--source", type=Path, default=Path(os.getenv("FG_DATA_DIR", ROOT.parent / "factoruide" / "data")) / "forever.sqlite")
     parser.add_argument("--quests", type=Path, default=ROOT / "public/data/forever/quests.json")
     parser.add_argument("--classic-db", type=Path)
+    parser.add_argument("--recordings", type=Path, help="EG Link wowf directory containing build folders")
+    parser.add_argument("--comparison-db", type=Path, help="Later Forever SQLite snapshot to compare with --source")
     parser.add_argument("--csv", type=Path)
     args = parser.parse_args()
     quests = {q["id"]: q for q in json.loads(args.quests.read_text(encoding="utf-8"))}
@@ -216,6 +262,9 @@ def main():
     links = defaultdict(lambda: defaultdict(set))
     for quest, kind, other in db.execute("SELECT quest_id,kind,other_id FROM m_quest_link"):
         links[quest][kind].add(other)
+    title_matches = alternate_ids(quests, args.recordings) if args.recordings else {}
+    missing = new_predecessors(quests, readonly(args.comparison_db), links) if args.comparison_db else {}
+    reviews = wowhead_reviews() if args.comparison_db else {}
     relations = defaultdict(lambda: defaultdict(list))
     for qid, role, kind, entity in db.execute("SELECT quest_id,role,entity_type,entity_id FROM m_quest_relation"):
         relations[qid][role].append((kind, entity))
@@ -293,10 +342,22 @@ def main():
         if not parent:
             parent_result = "no raw parent" if r else "no Forever source row"
         unreviewed = sorted(k for k in differences if qid not in REVIEWED_FIELDS.get(k, ()))
+        if qid in TURN_INS and not set(TURN_INS[qid]).issubset(q["preAll"]):
+            unreviewed.append("missing required turn-in")
+        if qid in DUNGEON_TURN_INS and not DUNGEON_TURN_INS[qid].issubset(q["preAll"]):
+            unreviewed.append("missing dungeon turn-in")
+        if qid in ALTERNATIVES and set(ALTERNATIVES[qid]) != set(q["preAny"]):
+            unreviewed.append("wrong alternatives")
+        if qid in HISTORY_ALTERNATIVES:
+            originals = links[qid]["pre_any"] & raw.keys()
+            if originals.union(HISTORY_ALTERNATIVES[qid]) != set(q["preAny"]):
+                unreviewed.append("wrong completion alternatives")
+        if qid in SHARED_OFFERS and q["races"] != 0:
+            unreviewed.append("unexpected faction restriction")
         conflicts = list(contradictory_prerequisites(q, quests))
         counts["questsRequiringExclusiveAlternatives"] += bool(conflicts)
         forever_result = "matches" if r else "no Forever source row"
-        if differences:
+        if differences or unreviewed:
             forever_result = "needs review: " + ",".join(unreviewed) if unreviewed else "reviewed override"
         if conflicts:
             forever_result += ", requires mutually exclusive quests " + ", ".join(conflicts)
@@ -332,12 +393,35 @@ def main():
                         "classicBreadcrumbResult": breadcrumb_result,
                         "classicCondition": expression(conditions, ck["RequiredCondition"]) if ck else "",
                         "classicEvents": compact(event_offers[qid]), "classicContactEvents": compact(conditional_contacts)})
+        if args.recordings:
+            results[-1]["otherRecordedIdsForTitle"] = compact(title_matches.get(qid, []))
+        if args.comparison_db:
+            results[-1]["possibleMissingPredecessors"] = compact(missing.get(qid, []))
+            decision, checked = reviews.get(qid, ("", set()))
+            results[-1]["wowheadDecision"] = decision
+            results[-1]["unreviewedPredecessors"] = compact(sorted(set(missing.get(qid, [])) - checked))
+    summary = dict(counts)
+    if args.recordings:
+        summary["otherRecordedIdsForTitle"] = title_matches
+    if args.comparison_db:
+        summary["questsWithNewPredecessorCandidates"] = len(missing)
+        summary["candidatesWithoutTurnInGates"] = sum(not (quests[q]["preAll"] or quests[q]["preAny"]) for q in missing)
+        summary["wowheadReview"] = dict(Counter(decision for decision, _ in reviews.values()))
+        summary["unreviewedPredecessorQuests"] = [r["questId"] for r in results if r["unreviewedPredecessors"] != "[]"]
+    # Iterating only the shipped rows cannot detect a missing intermediate quest.
+    # History variants are valid completion IDs, not separate quests to route.
+    reviewed = set(TURN_INS) | set(ALTERNATIVES) | set(HISTORY_ALTERNATIVES) | set(reviews)
+    for child in (92343, 92344, 94982):
+        reviewed.update(DUNGEON_TURN_INS[child])
+    for parents in (*TURN_INS.values(), *ALTERNATIVES.values()):
+        reviewed.update(parents)
+    summary["missingReviewedQuestIds"] = sorted(reviewed - quests.keys())
     if args.csv:
         with args.csv.open("w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=results[0], lineterminator="\n")
             writer.writeheader()
             writer.writerows(results)
-    print(compact(dict(counts)))
+    print(compact(summary))
 
 
 if __name__ == "__main__":

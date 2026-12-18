@@ -2837,7 +2837,7 @@ dependencies = [
 
 [[package]]
 name = "quest-relay"
-version = "0.0.19"
+version = "0.0.20"
 dependencies = [
  "chrono",
  "semver",

@@ -25,7 +25,7 @@ function run(quest: Quest, unlocked: boolean, profile: Partial<CharacterProfile>
     repeatables: [], mobReputation: [], dungeons: [] };
   return planRoute(dataset, {
     character: { name: "Traveler", source: "addon", race: 6, class: 1, level: 48, xp: 0,
-      zone: 405, x: 20, y: 50, hearth: "Booty Bay", professions: [], questsDone: [], questLog: [],
+      zone: 405, x: 20, y: 50, hearth: "Booty Bay", professions: [], questsDone: quest.preAll, questLog: [],
       flightPoints: { known: unlocked ? [18, 20] : [18], unavailable: unlocked ? [] : [20] },
       reputations: [{ id: 530, name: "Darkspear Trolls", value: 2990, standing: 4, min: 0, max: 3000 }], ...profile },
     preferences: { ...defaultPreferences(48), targetLevel: 48, dungeons: [], mandatoryDungeons: [],

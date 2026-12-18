@@ -68,7 +68,7 @@ it("allows the tradable biscuits below Friendly and the Argent Dawn quartermaste
   const seller = world.items[13724].sources.find(s => s.id === 11536)!.locations![0];
   async function source(points: number) {
     const character = { ...emptyCharacter(1, 2, 60), zone: seller.zone, x: seller.x, y: seller.y, moneyCopper: 502400,
-      reputations: [standing(529, points)], questsDone: [7642] };
+      reputations: [standing(529, points)], questsDone: [7642, 7648] };
     const guide = await planRoute(catalog, { character, preferences });
     return guide.steps.filter(s => s.questId === feed.id);
   }

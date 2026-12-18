@@ -270,9 +270,11 @@ it("prepares the feed outside before the paladin's Dire Maul West run", async ()
   expect(quests[1].start).toMatchObject({ id: 14566, area: 10023 });
   const scope = { ...world, quests, questById: new Map(quests.map(q => [q.id, q])),
     dungeons: [{ ...dungeon, quests: quests.filter(q => q.id !== 7645).map(q => q.id) }], repeatables: [], mobReputation: [] };
-  const character = { ...emptyCharacter(1, 2, 60), zone: 1519, x: 48.5, y: 50, questsDone: [7642],
+  const character = { ...emptyCharacter(1, 2, 60), zone: 1519, x: 48.5, y: 50, questsDone: [7642, 7648],
     bagItems: { 13724: 20 }, moneyCopper: 500000 };
   const preferences = { ...defaultPreferences(60), dungeons: [10023], mandatoryDungeons: [10023], includeClassQuests: true };
+  const beforeDelivery = await planRoute(scope, { character: { ...character, questsDone: [7642] }, preferences });
+  expect(beforeDelivery.steps.some(s => s.kind === "accept" && s.questId === 7643)).toBe(false);
   const guide = await planRoute(scope, { character, preferences });
   const parent = guide.steps.findIndex(s => s.kind === "accept" && s.questId === 7643);
   const feed = guide.steps.findIndex(s => s.kind === "turnin" && s.questId === 7645);

@@ -86,7 +86,7 @@ it("reserves the Paladin hand-in fee before the required biscuit auction purchas
   const preferences = { ...defaultPreferences(60), dungeons: [10023], mandatoryDungeons: [10023], includeClassQuests: true };
   async function buy(moneyCopper: number, bagItems: Record<number, number> = {}) {
     const character = { ...emptyCharacter(1, 2, 60), zone: seller.zone, x: seller.x, y: seller.y, moneyCopper, bagItems,
-      reputations: [{ id: 529, name: "Argent Dawn", standing: 4, value: 2999, min: 0, max: 3000 }], questsDone: [7642] };
+      reputations: [{ id: 529, name: "Argent Dawn", standing: 4, value: 2999, min: 0, max: 3000 }], questsDone: [7642, 7648] };
     return (await planRoute(data, { character, preferences })).steps.filter(s => s.questId === 7645);
   }
   expect(await buy(500000)).toEqual([]);
