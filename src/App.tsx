@@ -46,7 +46,7 @@ function Shell() {
 
   return (
     <Layout>
-      {route.page === "dashboard" && <DashboardPage />}
+      {route.page === "dashboard" && <DashboardPage key={route.id} guideId={route.id} />}
       {route.page === "new" && <NewGuidePage key="new" />}
       {route.page === "regenerate" && <NewGuidePage key={route.id} regenerateId={route.id} />}
       {route.page === "guides" && <GuidesPage />}

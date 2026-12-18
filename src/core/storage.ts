@@ -1,6 +1,7 @@
 import type { AppSettings, CharacterProfile, Guide, GuideProgress } from "./types";
 import { makeId } from "./guide";
 import { characterLocationKey, type CharacterLocation, type CharacterLocations } from "./characterLocations";
+import { snapshotKey } from "./characterRoster";
 import { isRecord, isStoredProfile, readGuideFile } from "./guideFile";
 import { clearPlannerValues, isStoredProgress, isStoredSettings, readPlannerValue, writePlannerValue, writePlannerValues, STORAGE_PREFIX } from "./storageMigration";
 
@@ -11,6 +12,7 @@ const KEYS = {
   progress: `${STORAGE_PREFIX}progress`,
   libraryEpoch: `${STORAGE_PREFIX}libraryEpoch`,
   profile: `${STORAGE_PREFIX}profile`,
+  otherProfiles: `${STORAGE_PREFIX}otherProfiles`,
   characterLocations: `${STORAGE_PREFIX}characterLocations`,
   onboarding: `${STORAGE_PREFIX}onboarding`,
 } as const;
@@ -71,9 +73,27 @@ export function loadProfile(): CharacterProfile | null {
   return read<CharacterProfile | null>(KEYS.profile, null);
 }
 
-/** Keep the observed character and progress derived from it in one storage transaction. */
-export function saveProfile(profile: CharacterProfile | null | undefined, progress?: Record<string, GuideProgress>): void {
-  writePlannerValues(localStorage, { ...(profile !== undefined && { profile }), ...(progress && { progress }) });
+function addonProfiles(value: unknown): CharacterProfile[] {
+  return Array.isArray(value) ? value.filter((c): c is CharacterProfile =>
+    isStoredProfile(c) && c.source === "addon" && !!characterLocationKey(c.name, c.realm)) : [];
+}
+
+export function loadOtherProfiles(): CharacterProfile[] {
+  return addonProfiles(read(KEYS.otherProfiles, []));
+}
+
+/** Keep one snapshot per synced character. Repeated syncs of the same player only write the current profile. */
+export function saveProfile(profile: CharacterProfile | null | undefined, progress?: Record<string, GuideProgress>): CharacterProfile[] | undefined {
+  const previous = profile && loadProfile();
+  let otherProfiles: CharacterProfile[] | undefined;
+  if (profile && previous && snapshotKey(previous) !== snapshotKey(profile)) {
+    const keep = addonProfiles([previous, ...loadOtherProfiles()]);
+    otherProfiles = keep.filter(c => snapshotKey(c) !== snapshotKey(profile));
+  }
+  writePlannerValues(localStorage, {
+    ...(profile !== undefined && { profile }), ...(progress && { progress }), ...(otherProfiles && { otherProfiles }),
+  });
+  return otherProfiles;
 }
 
 function isCharacterLocationKey(key: string): boolean {
@@ -146,6 +166,7 @@ export interface Backup {
   active: string | null;
   progress: Record<string, GuideProgress>;
   profile: CharacterProfile | null;
+  otherProfiles?: CharacterProfile[];
   characterLocations?: CharacterLocations;
 }
 
@@ -159,12 +180,13 @@ export function loadLibraryEpoch(): string | null {
 
 export function persistBackup(backup: Backup): void {
   const { guides, active, progress, settings, profile, characterLocations } = backup;
-  writePlannerValues(localStorage, { guides, active, progress, settings, profile, characterLocations: characterLocations ?? {}, libraryEpoch: makeId() });
+  writePlannerValues(localStorage, { guides, active, progress, settings, profile, otherProfiles: backup.otherProfiles ?? [],
+    characterLocations: characterLocations ?? {}, libraryEpoch: makeId() });
 }
 
 export function exportBackup(
   settings: AppSettings, guides: Guide[], active: string | null, progress: Record<string, GuideProgress>,
-  profile: CharacterProfile | null, characterLocations: CharacterLocations = {},
+  profile: CharacterProfile | null, characterLocations: CharacterLocations = {}, otherProfiles: CharacterProfile[] = [],
 ): string {
   const backup: Backup = {
     format: "questrelay.backup",
@@ -175,6 +197,7 @@ export function exportBackup(
     active,
     progress,
     profile,
+    otherProfiles,
     characterLocations,
   };
   return JSON.stringify(backup, null, 2);
@@ -195,6 +218,7 @@ export function importBackup(text: string): Backup {
     ...(value as unknown as Backup),
     format: "questrelay.backup",
     guides: guides as Guide[],
+    otherProfiles: addonProfiles(value.otherProfiles),
     characterLocations: sanitizeCharacterLocations(value.characterLocations),
   };
 }

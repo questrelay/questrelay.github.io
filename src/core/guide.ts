@@ -229,6 +229,13 @@ function behindInLevelOrXp(sample: { level: number; xp: number }, reference: { l
   return sample.level < reference.level || (sample.level === reference.level && sample.xp < reference.xp);
 }
 
+/** A newer character snapshot can update the level display without advancing this route's steps. */
+export function displayedProgress(guide: Guide, saved: GuideProgress | undefined, profile?: CharacterProfile | null): GuideProgress {
+  if (!saved) return createProgress(guide, profile);
+  if (profile?.source !== "addon" || !behindInLevelOrXp(saved, profile) || olderThanGuideProgress(guide, saved, profile)) return saved;
+  return { ...saved, level: profile.level, xp: profile.xp };
+}
+
 /** Choose a snapshot, retaining verifiable one-time breadcrumb closures when the catalog is available. */
 export function latestSnapshot(previous: CharacterProfile, report: CharacterProfile, dataset?: Dataset | null): CharacterProfile {
   if (previous.source !== "addon" || report.source !== "addon") return report;

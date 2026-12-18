@@ -12,6 +12,7 @@ import {
   cloneGuide,
   createProgress,
   currentStep,
+  displayedProgress,
   formatDuration,
   formatXp,
   markStep,
@@ -38,7 +39,7 @@ export function GuidePage({ id }: { id: string }) {
     guides,
     activeId,
     progressMap,
-    profile: syncedProfile,
+    roster,
     characterLocation,
     updateProgress,
     setActiveId,
@@ -57,8 +58,9 @@ export function GuidePage({ id }: { id: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const outlook = useMemo(() => auctionStandingOutlook(guide), [guide]);
   const auctionItems = useMemo(() => auctionShoppingList(guide?.steps ?? []), [guide]);
-  const profile = guide ? profileForGuide(guides, syncedProfile, guide) : null;
+  const profile = guide ? profileForGuide(guides, roster.find(row => row.guides.includes(guide))?.profile ?? null, guide) : null;
   const progress = guide ? progressMap[guide.id] ?? createProgress(guide, profile) : undefined;
+  const shownLevel = guide && displayedProgress(guide, progress, profile).level;
   const cls = guide && dataset ? classInfo(dataset, guide.character.class) : undefined;
   const race = guide && dataset ? raceInfo(dataset, guide.character.race) : undefined;
   useEffect(() => {
@@ -156,7 +158,7 @@ export function GuidePage({ id }: { id: string }) {
       {!active && (
         <div className="guide-banner">
           <Play size={16} />
-          <span>This guide is not active. The dashboard and addon still point at another guide.</span>
+          <span>{activeId ? "The addon is following another guide." : "Choose a guide for the addon to follow."}</span>
           <Button size="sm" variant="primary" onClick={() => setActiveId(guide.id)}>{guide.editedCopy ? "Use this copy" : "Make active"}</Button>
         </div>
       )}
@@ -188,7 +190,7 @@ export function GuidePage({ id }: { id: string }) {
                     <span className="eyebrow">Progress</span>
                     <h2>{current ? current.title : "Guide complete"}</h2>
                     {progress.playedBy && <span className="muted small">Imported progress from {progress.playedBy.name}{progress.playedBy.realm && ` · ${progress.playedBy.realm}`}</span>}
-                    <p className="muted small">{progress.completed.length} of {guide.steps.length} steps done · level {progress.level}</p>
+                    <p className="muted small">{progress.completed.length} of {guide.steps.length} steps done · level {shownLevel}</p>
                   </div>
                   <div className="guide-progress-actions">
                     <Button variant="primary" onClick={() => current && toggle(current.id, true)} disabled={!current} icon={<Check size={16} />}>Done & next</Button>
@@ -238,7 +240,7 @@ export function GuidePage({ id }: { id: string }) {
             <div className="guide-two-col">
               <Card>
                 <div className="card-head"><div><span className="eyebrow">Level over time</span><h2>Route shape</h2></div></div>
-                <LevelCurveChart summary={guide.summary} currentLevel={profile?.level ?? progress.level} />
+                <LevelCurveChart summary={guide.summary} currentLevel={shownLevel} />
               </Card>
               <Card>
                 <div className="card-head"><div><span className="eyebrow">XP sources</span><h2>Breakdown</h2></div></div>

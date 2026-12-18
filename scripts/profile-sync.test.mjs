@@ -132,6 +132,29 @@ async function openWizard() {
   return { page, sync, name };
 }
 
+test("synced alts without guides keep their own profile after a restart", async () => {
+  const { page } = await openWizard();
+  try {
+    await page.getByRole("button", { name: "Paste profile" }).click();
+    const paste = page.getByLabel(/copy the profile string/i);
+    await paste.fill(addonProfileExport(pasted));
+    await page.getByRole("button", { name: "Import profile" }).click();
+    await paste.waitFor({ state: "hidden" });
+    await page.goto(server.resolvedUrls.local[0]);
+    await page.reload();
+    const roster = page.getByRole("region", { name: "Characters" });
+    await roster.waitFor({ timeout: 5000 });
+    assert.match(await roster.innerText(), /Pastedmage/);
+    await roster.getByText("Diskwarrior", { exact: true }).click();
+    await roster.getByText(/quests completed/i).filter({ visible: true }).waitFor();
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("questrelay.v1.profile")).name), pasted.name);
+    await roster.getByRole("button", { name: "Create guide for Diskwarrior" }).click();
+    const name = page.getByLabel("Character name", { exact: true });
+    await name.waitFor();
+    assert.equal(await name.inputValue(), disk.name);
+  } finally { await page.close(); }
+});
+
 test("From addon restores the disk character after another profile was pasted", async () => {
   const { page, sync, name } = await openWizard();
   const errors = [];

@@ -121,9 +121,16 @@ On Windows the desktop app can find a World of Warcraft install containing
 `<client>/Interface/AddOns`, and read your profile from
 `WTF/Account/.../SavedVariables/QuestRelay_Guide.lua`.
 
-**My guides** shows the last zone or dungeon reported for each character and realm.
-Sync the desktop app or paste a fresh `/qr profile` export to update it. The
-character profile lists the hearthstone bind separately.
+**My guides** opens first once you have a saved guide or character. Select a character
+to see their level, current step, map and progress. If they have several guides, the
+dashboard opens their active guide or the one with the most recent activity. Use the
+guide picker to switch between them. Viewing a character leaves the addon's selection
+alone. Choose **Follow this guide** to change it.
+
+The list comes from this device's guides and saved profiles. Sync each character in
+the desktop app or paste their `/qr profile` export on the website. Quest Relay keeps
+the latest profile for each character locally, including alts without guides. Expand
+an alt to see XP, completed quests and the last reported location or to start a guide.
 
 Profession cards show trained skill and any active bonus reported by WoW.
 The planner uses their sum for skinning, fishing and gathering nodes. For

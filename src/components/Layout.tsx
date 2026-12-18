@@ -18,7 +18,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <div className={`shell${settings.compactSidebar ? " compact" : ""}`}>
       <aside className="sidebar">
         <div className="sidebar-content">
-          <button className="brand" onClick={() => navigate("dashboard")} aria-label="Quest Relay home">
+          <button className="brand" onClick={() => navigate("")} aria-label="Quest Relay home">
             <span className="brand-mark">
               <Compass size={22} strokeWidth={1.7} />
             </span>
@@ -35,9 +35,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
 
           <nav className="nav" aria-label="Main navigation">
+            <NavItem icon={<Map size={18} />} label="My guides" active={page === "guides" || page === "guide"} onClick={() => navigate("guides")} />
             <NavItem icon={<LayoutDashboard size={18} />} label="Dashboard" active={page === "dashboard"} onClick={() => navigate("dashboard")} />
             <NavItem icon={<PlusCircle size={18} />} label="New guide" active={page === "new"} onClick={() => navigate("new")} />
-            <NavItem icon={<Map size={18} />} label="My guides" active={page === "guides" || page === "guide"} onClick={() => navigate("guides")} />
             <NavItem icon={<Star size={18} />} label="Reputation" active={page === "reputation"} onClick={() => navigate("reputation")} />
             <NavItem icon={<PlugZap size={18} />} label="Addon" active={page === "addon"} onClick={() => navigate("addon")} />
             <NavItem icon={<Settings size={18} />} label="Settings" active={page === "settings"} onClick={() => navigate("settings")} />

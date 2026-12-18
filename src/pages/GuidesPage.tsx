@@ -5,34 +5,24 @@ import { classInfo, raceInfo } from "../core/data";
 import { GUIDE_FILE_SUFFIX } from "../core/addon";
 import { confirmAction } from "../core/desktop";
 import { AddonRouteImport } from "../components/AddonRouteImport";
+import { CharacterRoster } from "../components/CharacterRoster";
 import { SavedRouteComparison } from "../components/SavedRouteComparison";
 import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, SearchInput } from "../components/ui";
 import { CheckCircle2, Copy, Download, Map as MapIcon, PlusCircle, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 
 export function GuidesPage() {
-  const { dataset, guides, characterLocation, activeId, setActiveId, navigate, removeGuide, exportGuideFile, importGuideFile, addGuide, progressMap, notify, syncAddon, settings } = useApp();
+  const { dataset, guides, roster, characterLocation, activeId, setActiveId, navigate, removeGuide, exportGuideFile, importGuideFile, addGuide, progressMap, notify, syncAddon, settings } = useApp();
   const [query, setQuery] = useState("");
   const [characterFilter, setCharacterFilter] = useState("all");
   const [pair, setPair] = useState<[string, string] | null>(null);
 
-  const characters = useMemo(() => {
-    const map = new Map<string, { name: string; realm?: string; count: number }>();
-    for (const guide of guides) {
-      const key = `${guide.character.name}-${guide.character.realm ?? ""}`;
-      const entry = map.get(key) ?? { name: guide.character.name, realm: guide.character.realm, count: 0 };
-      entry.count += 1;
-      map.set(key, entry);
-    }
-    return [...map.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
-  }, [guides]);
-
+  const selected = roster.find(row => row.key === characterFilter && row.guides.length);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return guides
-      .filter((g) => characterFilter === "all" || `${g.character.name}-${g.character.realm ?? ""}` === characterFilter)
-      .filter((g) => !q || `${g.name} ${g.character.name}`.toLowerCase().includes(q))
+    return (selected?.guides ?? guides)
+      .filter((g) => !q || `${g.name} ${g.character.name} ${g.character.realm ?? ""}`.toLowerCase().includes(q))
       .sort((a, b) => (a.id === activeId ? -1 : b.id === activeId ? 1 : b.createdAt.localeCompare(a.createdAt)));
-  }, [activeId, characterFilter, guides, query]);
+  }, [activeId, selected, guides, query]);
 
   if (!dataset) return null;
   const baseline = pair && (guides.find(guide => guide.id === pair[0]) ?? guides[0]);
@@ -57,7 +47,7 @@ export function GuidesPage() {
       <PageHeader
         eyebrow="Library"
         title="My guides"
-        subtitle="Every route you have generated or imported. The active guide is what the dashboard and the addon follow."
+        subtitle="Choose a character to see their progress. The addon follows your active guide."
         actions={
           <>
             {guides.length > 1 && <Button variant="secondary" aria-expanded={comparing}
@@ -86,19 +76,22 @@ export function GuidesPage() {
           <Button onClick={() => setPair([candidate.id, baseline.id])}>Swap guides</Button>
         </div>
         <SavedRouteComparison dataset={dataset} saved={baseline} candidate={candidate} />
-      </section> : <>
+      </section> : <div className="library-body">
+      <CharacterRoster />
       <div className="library-toolbar">
+        <h2>Saved guides</h2>
         <SearchInput value={query} onChange={setQuery} placeholder="Search guides or characters…" />
         <div className="library-filters">
-          <select className="select" aria-label="Filter by character" value={characterFilter} onChange={event => setCharacterFilter(event.target.value)}>
+          <select className="select" aria-label="Filter by character" value={selected?.key ?? "all"} onChange={event => setCharacterFilter(event.target.value)}>
             <option value="all">All characters</option>
-            {characters.map(([key, character]) => (
-              <option key={key} value={key}>
-                {character.name}{character.realm ? ` · ${character.realm}` : ""} ({character.count})
-              </option>
-            ))}
+            {roster.filter(row => row.guides.length).map(row => {
+              const character = row.profile ?? row.guides[0].character;
+              return <option key={row.key} value={row.key}>
+                {character.name}{character.realm ? ` · ${character.realm}` : ""} ({row.guides.length})
+              </option>;
+            })}
           </select>
-          <span className="muted small">{filtered.length} of {guides.length} guides · {guides.filter((g) => g.id === activeId).length} active</span>
+          <span className="muted small">{filtered.length} of {guides.length} guides</span>
         </div>
       </div>
 
@@ -109,7 +102,7 @@ export function GuidesPage() {
           </EmptyState>
         </Card>
       ) : (
-        <div className="guide-list" role="region" aria-label="Saved guides" tabIndex={0}>
+        <div className="guide-list" role="region" aria-label="Saved guides">
           {filtered.map((guide) => {
             const progress = progressMap[guide.id];
             const fraction = progress ? progressFraction(guide, progress) : 0;
@@ -161,7 +154,7 @@ export function GuidesPage() {
         <Search size={15} />
         <span>Guides are stored locally. Use Export to share a <code>{GUIDE_FILE_SUFFIX}</code> file.</span>
       </div>
-      </>}
+      </div>}
     </div>
   );
 }

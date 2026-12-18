@@ -3,7 +3,7 @@ import type { AppSettings, Guide } from "./types";
 import { deflateSync, inflateSync, strFromU8, strToU8 } from "fflate";
 
 export const STORAGE_PREFIX = "questrelay.v1.";
-const fields = ["guides", "progress", "active", "profile", "characterLocations", "onboarding", "settings"] as const;
+const fields = ["guides", "progress", "active", "profile", "otherProfiles", "characterLocations", "onboarding", "settings"] as const;
 type Field = typeof fields[number];
 type Entry = { field: Field; raw: string; value: unknown };
 const compressedGuides = "deflate1:";
@@ -15,7 +15,7 @@ export function unpack(raw: string): string {
 
 function storeValue(store: Storage, key: string, json: string): string {
   // Keep small libraries readable by existing clients. Large libraries leave space for progress.
-  if (key === STORAGE_PREFIX + "guides" && json.length >= 32_768) {
+  if ((key === STORAGE_PREFIX + "guides" || key === STORAGE_PREFIX + "otherProfiles") && json.length >= 32_768) {
     const compressed = compressedGuides + btoa(strFromU8(deflateSync(strToU8(json), { level: 1 }), true));
     if (compressed.length < json.length) json = compressed;
   }
@@ -46,6 +46,7 @@ function validValue(field: Field, value: unknown, tag: string): boolean {
     case "progress": return isStoredProgress(value);
     case "active": return value === null || typeof value === "string";
     case "profile": return value === null || isStoredProfile(value);
+    case "otherProfiles": return Array.isArray(value) && value.every(isStoredProfile);
     case "characterLocations": return isRecord(value);
     case "onboarding": return typeof value === "boolean";
     case "settings": return isStoredSettings(value);

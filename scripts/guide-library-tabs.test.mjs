@@ -158,6 +158,63 @@ const guide = {
     xpBreakdown: { quests: 0, mobs: 0, dungeons: 0, exploration: 0 } },
 };
 
+for (const desktop of [false, true]) test(`${desktop ? "Desktop" : "Web"} starts with characters and opens the chosen journey without changing the active guide`, async t => {
+  const page = await browser.newPage({ viewport: desktop ? { width: 1280, height: 720 } : { width: 390, height: 844 } });
+  t.after(() => page.close());
+  await page.addInitScript(({ original, desktop }) => {
+    if (desktop) window.__TAURI_INTERNALS__ = { invoke: async () => null };
+    if (localStorage.getItem("questrelay.v1.guides")) return;
+    const other = { ...original, id: "second", name: "The long road", character: { ...original.character, name: "Mara", realm: "Forever" } };
+    const guides = [original, other, { ...other, id: "older", name: "Other route", createdAt: "2025-10-10T00:00:00Z" }];
+    const progress = { second: { guideId: "second", level: 47, xp: 542, source: "manual", updatedAt: "2026-02-01T00:00:00Z",
+      completed: ["0"], currentStepId: "1" } };
+    if (desktop) localStorage.setItem("questrelay.v1.otherProfiles", JSON.stringify([
+      { ...other.character, source: "addon", level: 48, xp: 178, updatedAt: "2026-03-01T00:00:00Z" },
+    ]));
+    for (const [key, value] of Object.entries({ guides, progress, active: original.id, profile: original.character, settings: { onboardingDone: true } })) {
+      localStorage.setItem("questrelay.v1." + key, JSON.stringify(value));
+    }
+  }, { original: guide, desktop });
+  await page.goto(server.resolvedUrls.local[0]);
+  const heading = page.getByRole("main").getByRole("heading", { level: 1 });
+  assert.equal(await heading.textContent(), "My guides");
+  const roster = page.getByRole("region", { name: "Characters" });
+  assert.equal(await roster.getByRole("link").count(), 2);
+  const mara = roster.getByRole("link", { name: /Mara.*Forever/ });
+  assert.match(await mara.innerText(), desktop ? /Level 48/i : /Level 47/i);
+  assert.match(await mara.innerText(), /1 of 2 steps/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (!desktop) await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await mara.press("Enter");
+  const journey = page.getByRole("tabpanel", { name: "Journey" });
+  await journey.getByRole("heading", { name: "Return to Booty Bay" }).waitFor();
+  assert.match(await heading.innerText(), /Mara/);
+  assert.ok((await heading.boundingBox()).y >= 0, "The selected character should be visible on arrival");
+  assert.match(await journey.innerText(), /1 of 2 steps/);
+  if (desktop) {
+    assert.match(await journey.innerText(), /Level 48\s+178 \/ /);
+    await journey.getByRole("button", { name: "Open guide" }).click();
+    await page.getByRole("heading", { name: "The long road" }).waitFor();
+    assert.match(await page.getByRole("main").innerText(), /1 of 2 steps done · level 48/);
+    await page.goBack();
+  }
+  await page.reload();
+  await journey.getByRole("heading", { name: "Return to Booty Bay" }).waitFor();
+  const picker = page.getByRole("combobox", { name: "Character guide" });
+  assert.equal(await picker.locator("option").count(), 2);
+  await picker.selectOption("older");
+  await journey.getByRole("heading", { name: "Visit Kargath" }).waitFor();
+  await journey.getByRole("button", { name: "Mark current step done" }).click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("questrelay.v1.progress")).older?.completed.length === 1);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("questrelay.v1.active"))), "shared");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("questrelay.v1.profile")).name), "Warrior");
+  await page.getByRole("button", { name: "Quest Relay home" }).click();
+  await roster.waitFor();
+  await page.getByRole("navigation").getByRole("button", { name: "Dashboard" }).click();
+  await journey.getByRole("heading", { name: "Visit Kargath" }).waitFor();
+  assert.match(await heading.innerText(), /Warrior/);
+});
+
 test("Quest pickups can be set independently on the first screen of new and regenerated guides", async t => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   t.after(() => page.close());
@@ -1768,6 +1825,17 @@ test("old game exports cannot replace newer XP, bags or quest logs when imported
   assert.deepEqual([advanced.progress.level, advanced.progress.xp], [50, 20]);
   assert.deepEqual(advanced.profile.bagItems, {});
   assert.deepEqual(advanced.profile.questLog, []);
+});
+
+test("switching back to an unguided alt with an older export keeps its latest level and XP", async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const first = { ...guide.character, realm: "Home", level: 49, xp: 1000, updatedAt: "2026-12-01T12:00:00Z" };
+  await importGameProfile(page, first);
+  await importGameProfile(page, { ...first, name: "Other" });
+  await importGameProfile(page, { ...first, level: 44, xp: 100, updatedAt: "2026-11-01T12:00:00Z" });
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("questrelay.v1.profile")));
+  assert.deepEqual([restored.name, restored.level, restored.xp], ["Warrior", 49, 1000]);
 });
 
 test("older timestamps on another realm still switch the active character and guide", async t => {

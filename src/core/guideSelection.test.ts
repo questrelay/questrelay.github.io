@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { guideForProfile } from "../state";
 import { sameCharacterIdentity } from "./characterLocations";
-import { emptyCharacter } from "./guide";
+import { createProgress, emptyCharacter } from "./guide";
+import { characterRoster } from "./characterRoster";
 import type { Guide } from "./types";
 
 function player(realm?: string, name = "Mara") {
@@ -11,6 +12,36 @@ function player(realm?: string, name = "Mara") {
 function guide(id: string, realm?: string, name = "Mara"): Guide {
   return { id, character: player(realm, name) } as Guide;
 }
+
+describe("character roster", () => {
+  const first = { ...guide("first", "Forever"), steps: [], createdAt: "2026-02-01T00:00:00Z" };
+  const second = { ...first, id: "second", character: player(" forever ", "MARA"), createdAt: "2026-02-02T00:00:00Z" };
+  const alt = { ...first, id: "alt", character: player("Classic") };
+  const progress = { first: { ...createProgress(first), updatedAt: "2026-03-01T12:00:00Z", level: 17 } };
+  it("groups guide versions by character, opening the active guide or the most recent progress", () => {
+    const library = [second, alt, first];
+    const roster = characterRoster(library, [], "alt", progress);
+    expect(roster.map(row => row.guides.map(g => g.id))).toEqual([["alt"], ["first", "second"]]);
+    expect(characterRoster(library, [], "second", progress)[0].guides[0].id).toBe("second");
+    expect(characterRoster([first, second], [], null, {})[0].guides[0].id).toBe("second");
+  });
+  it("keeps a reused name, an unidentified guide and a different class separate", () => {
+    const named = (id: string) => ({ ...first, id, character: { ...first.character, source: "addon" as const, playerGuid: id } });
+    const one = named("Player-1-AA"), two = named("Player-1-AB");
+    const mage = { ...first, id: "mage", character: { ...first.character, class: 8 } };
+    const roster = characterRoster([first, one, two, mage], [two.character], null, {});
+    expect(roster).toHaveLength(4);
+    expect(roster.find(row => row.profile)?.guides.map(g => g.id)).toEqual(["Player-1-AB"]);
+    expect(characterRoster([one, first], [one.character], null, {})).toHaveLength(1);
+  });
+  it("includes unguided profiles and associates a single legacy guide with its synced realm", () => {
+    const legacy = { ...first, character: player() };
+    const profile = { ...first.character, source: "addon" as const };
+    const rows = characterRoster([legacy], [profile, player("Classic", "Oda")], null, {});
+    expect(rows.map(row => [row.profile?.name, row.guides.length])).toEqual([["Mara", 1], ["Oda", 0]]);
+    expect(characterRoster([legacy], [profile, alt.character], null, {})).toHaveLength(3);
+  });
+});
 
 describe("matching a synced profile to a guide", () => {
   const legacy = guide("legacy");

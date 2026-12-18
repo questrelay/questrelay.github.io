@@ -17,7 +17,7 @@ import {
 } from "../core/desktop";
 import { defaultSettings } from "../core/guide";
 import { readLibrary, withLibraryLock } from "../core/libraryTransactions";
-import { exportBackup, importBackup, loadCharacterLocations, loadProfile, loadSettings, resetAll } from "../core/storage";
+import { exportBackup, importBackup, loadCharacterLocations, loadOtherProfiles, loadProfile, loadSettings, resetAll } from "../core/storage";
 import { Badge, Button, Card, Field, PageHeader, SectionTitle, Tabs, TextInput } from "../components/ui";
 import type { AppSettings } from "../core/types";
 import { CheckCircle2, Download, FolderOpen, HardDrive, Info, Moon, RefreshCw, RotateCcw, Save, Shield, Sun, Upload } from "lucide-react";
@@ -72,7 +72,7 @@ export function SettingsPage() {
     try {
       const text = await withLibraryLock(() => {
         const { guides, active, progress } = readLibrary();
-        return exportBackup(loadSettings(defaultSettings()), guides, active, progress, loadProfile(), loadCharacterLocations());
+        return exportBackup(loadSettings(defaultSettings()), guides, active, progress, loadProfile(), loadCharacterLocations(), loadOtherProfiles());
       });
       await saveTextFile("questrelay-backup.json", text, [{ name: "Quest Relay backup", extensions: ["json"] }]);
     } catch (error) {

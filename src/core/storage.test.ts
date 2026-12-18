@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProgress, defaultPreferences, defaultSettings, emptyCharacter } from "./guide";
 import { exportBackup, importBackup, loadActiveGuideId, loadCharacterLocations, loadGuides, loadProfile,
-  loadProgressMap, loadSettings, resetAll, saveCharacterLocations, saveGuides, storageKeys } from "./storage";
+  loadOtherProfiles, loadProgressMap, loadSettings, persistBackup, resetAll, saveCharacterLocations, saveGuides, saveProfile, storageKeys } from "./storage";
 import { guideFromFile, guideToFile } from "./addon";
 import type { Guide } from "./types";
 import savedLootSites from "./savedLootWaypoints.json";
@@ -41,6 +41,26 @@ describe("saved character locations", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("retains one addon snapshot per alt through switches, backups, restore and reset", () => {
+    const first = { ...emptyCharacter(), name: "Mara", realm: "Forever", source: "addon" as const };
+    const second = { ...first, realm: "Classic" };
+    const latest = { ...first, name: "MARA", level: 42 };
+    saveProfile(first);
+    saveProfile(second);
+    expect(loadOtherProfiles()).toEqual([first]);
+    saveProfile(latest);
+    saveProfile({ ...latest, level: 43 });
+    expect(loadProfile()?.level).toBe(43);
+    expect(loadOtherProfiles()).toEqual([second]);
+    const backup = exportBackup(defaultSettings(), [], null, {}, loadProfile(), {}, loadOtherProfiles());
+    resetAll();
+    expect(loadOtherProfiles()).toEqual([]);
+    persistBackup(importBackup(backup));
+    expect(loadOtherProfiles()).toEqual([second]);
+    persistBackup(importBackup(exportBackup(defaultSettings(), [], null, {}, null)));
+    expect(loadOtherProfiles()).toEqual([]);
+  });
 
   it("persists each character's reported location and clears it on reset", () => {
     saveCharacterLocations(locations);

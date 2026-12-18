@@ -18,10 +18,40 @@
   .map-controls .select.compact { min-width: 120px; }
 }
 .dashboard-insights { display: grid; gap: 12px; }
+.dashboard-page .dashboard-guide-picker { width: auto; max-width: min(100%, 240px); }
+.dashboard-page .page-actions { min-width: 0; }
+.library-body { min-width: 0; padding: 3px; }
+.character-roster { margin-bottom: 24px; }
+.roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(278px, 100%), 1fr)); gap: 12px; margin-top: 10px; }
+.roster-card {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-width: 0; padding: 16px;
+  background: linear-gradient(120deg, var(--panel-2), var(--panel)); color: var(--text);
+  text-decoration: none; transition: border-color .15s ease;
+}
+a.roster-card { grid-template-rows: 1fr auto auto; }
+.roster-card:hover, .roster-card:focus-within { border-color: var(--gold-dim); }
+.roster-card summary { display: grid; gap: 12px; cursor: pointer; list-style: none; }
+.roster-card summary::-webkit-details-marker { display: none; }
+.roster-identity, .roster-route, .roster-name > span:first-child, .roster-details > span { display: flex; align-items: center; gap: 9px; }
+.roster-identity > svg { flex: none; color: var(--gold); }
+.roster-card[open] summary svg { transform: rotate(180deg); }
+.roster-identity img { border-radius: 10px; border: 1px solid var(--border); }
+.roster-name { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.roster-name > span:first-child { flex-wrap: wrap; gap: 2px 8px; }
+.roster-name strong { font-size: 17px; }
+.roster-name > .small, .roster-route, .roster-details { color: var(--text-soft); }
+.roster-route { min-height: 24px; }
+.roster-route > span:first-child { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster-route > .muted, .roster-route > .badge { flex: none; }
+.roster-details { display: grid; gap: 10px; font-size: 13px; margin-top: 12px; }
+.roster-name > .small span { color: color-mix(in srgb, var(--class-color) 78%, var(--text)); }
+[data-theme="parchment"] .roster-name > .small span { color: color-mix(in srgb, var(--class-color) 28%, var(--text)); }
+.library-page .library-toolbar { justify-content: flex-start; }
+.library-page .library-filters { margin-left: auto; }
 
 /* Each desktop page uses the space below its own header and toolbar. */
 @media (min-width: 1024px) and (min-height: 600px) {
-  .guide-page > .tab-panel, .dashboard-panel, .dashboard-welcome-body, .library-page .guide-list {
+  .guide-page > .tab-panel, .dashboard-panel, .dashboard-welcome-body, .library-body {
     flex: 1;
     min-height: 0;
     min-width: 0;

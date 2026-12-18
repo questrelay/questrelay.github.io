@@ -6,6 +6,7 @@ import { applyProfile, createProgress, defaultSettings, latestSnapshot, makeId, 
 import { changeLibrary, readLibrary, withLibraryLock, type GuideLibrary } from "./core/libraryTransactions";
 import { questItemRequirements } from "./core/questItems";
 import { GUIDE_ADDON_VERSION, parseProfile } from "./core/addon";
+import { characterRoster, snapshotKey, type RosterEntry } from "./core/characterRoster";
 import { characterLocationKey, compatibleCharacters, lastCharacterLocation, recordCharacterLocation, sameCharacterIdentity, type CharacterLocations } from "./core/characterLocations";
 
 import {
@@ -13,6 +14,7 @@ import {
   loadCharacterLocations,
   loadGuides,
   loadLibraryEpoch,
+  loadOtherProfiles,
   loadProfile,
   loadProgressMap,
   loadSettings,
@@ -27,7 +29,7 @@ import type { AddonStatus, AppSettings, CharacterProfile, Dataset, Guide, GuideP
 
 export type Route =
   | { page: "setup" }
-  | { page: "dashboard" }
+  | { page: "dashboard"; id?: string }
   | { page: "new" }
   | { page: "regenerate"; id: string }
   | { page: "guides" }
@@ -50,6 +52,7 @@ interface AppContextValue {
   settings: AppSettings;
   setSettings: (next: AppSettings) => Promise<boolean>;
   guides: Guide[];
+  roster: RosterEntry[];
   restoreBackup: (backup: Backup) => Promise<boolean>;
   activeId: string | null;
   setActiveId: (id: string | null) => Promise<boolean>;
@@ -92,6 +95,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveIdState] = useState<string | null>(() => loadActiveGuideId());
   const [progressMap, setProgressMapState] = useState<Record<string, GuideProgress>>(() => loadProgressMap());
   const [profile, setProfileState] = useState<CharacterProfile | null>(() => loadProfile());
+  const [otherProfiles, setOtherProfiles] = useState(loadOtherProfiles);
+  const roster = useMemo(() => characterRoster(guides, profile ? [profile, ...otherProfiles] : otherProfiles, activeId, progressMap),
+    [guides, profile, otherProfiles, activeId, progressMap]);
   const [savedCharacterLocations, setCharacterLocationsState] = useState(loadCharacterLocations);
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
@@ -100,7 +106,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [addon, setAddon] = useState<AddonStatus | null>(null);
   const [addonBusy, setAddonBusy] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [route, setRoute] = useState<Route>(() => parseRoute(canonicalRouteHash()));
+  const [requestedRoute, setRoute] = useState(() => parseRoute(canonicalRouteHash()));
+  const route: Route = requestedRoute ?? { page: roster.length ? "guides" : "dashboard" };
   const navigationGuard = useRef<(() => Promise<boolean>) | null>(null);
   const pendingNavigation = useRef<Promise<boolean> | null>(null);
   const navigationAttempt = useRef(0);
@@ -148,7 +155,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (typeof targetIndex === "number" && targetIndex !== historyIndex.current) {
             window.history.go(historyIndex.current - targetIndex);
           } else {
-            window.history.replaceState({ questRelayIndex: historyIndex.current }, "", lastHash.current || "#/dashboard");
+            window.history.replaceState({ questRelayIndex: historyIndex.current }, "", lastHash.current || "#/");
           }
         }
         return;
@@ -259,6 +266,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // a different character than the last synced profile.
     lastFollowedProfile.current = restored;
     setProfileState(restored);
+    setOtherProfiles(loadOtherProfiles());
     setSettingsState(loadSettings(defaultSettings()));
     setCharacterLocationsState(loadCharacterLocations());
   }, []);
@@ -286,6 +294,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           else {
             if (changed(keys.settings)) setSettingsState(loadSettings(defaultSettings()));
             if (changed(keys.profile)) setProfileState(loadProfile());
+            if (changed(keys.otherProfiles)) setOtherProfiles(loadOtherProfiles());
             if (changed(keys.characterLocations)) setCharacterLocationsState(loadCharacterLocations());
           }
         }).catch(() => { /* A failed read must preserve the currently displayed library. */ });
@@ -294,7 +303,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const onStorage = (event: StorageEvent) => {
       if (event.storageArea !== localStorage) return;
       // A quota-limited migration may still be using its original namespace.
-      const field = event.key?.match(/^[a-z][a-z0-9-]*\.v1\.(guides|active|progress|settings|profile|characterLocations|libraryEpoch)$/)?.[1];
+      const field = event.key?.match(/^[a-z][a-z0-9-]*\.v1\.(guides|active|progress|settings|profile|otherProfiles|characterLocations|libraryEpoch)$/)?.[1];
       if (event.key === null || field) refresh(field ? keys[field as keyof typeof keys] : null);
     };
     const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) refresh(null); };
@@ -357,11 +366,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       void saveLibrary(current => {
         const guide = current.guides.find(g => g.id === guideId);
         if (!guide || guide.routeRevision !== shown.routeRevision) return null;
-        const existing = current.progress[guideId] ?? createProgress(guide, profileForGuide(current.guides, profile, guide));
+        const snapshot = roster.find(row => row.guides.includes(shown))?.profile;
+        const existing = current.progress[guideId] ?? createProgress(guide, profileForGuide(current.guides, snapshot ?? null, guide));
         return { ...current, progress: { ...current.progress, [guideId]: updater(existing) } };
       }, "Could not save guide progress. Local storage may be full or unavailable.");
     },
-    [guides, profile, saveLibrary],
+    [guides, roster, saveLibrary],
   );
 
   const setProfile = useCallback(
@@ -383,7 +393,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
             if (!options?.silent) notify("The library changed in another tab. Import the profile again to use it.");
             return null;
           }
-          const stored = loadProfile();
+          const current = loadProfile();
+          const key = snapshotKey(report);
+          // Compare an alt's incoming capture against its own last sync even after switching characters.
+          const stored = current && snapshotKey(current) === key ? current
+            : loadOtherProfiles().find(p => snapshotKey(p) === key) ?? current;
           const guide = guideForProfile(library.guides, report, library.active);
           const previous = guide && library.progress[guide.id];
           let character = report;
@@ -401,7 +415,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               if (evidence) character = retainBreadcrumbHistory(dataset, character, evidence);
             }
           }
-          const duplicate = JSON.stringify(stored) === JSON.stringify(character);
+          const duplicate = JSON.stringify(current) === JSON.stringify(character);
           const alreadyApplied = (duplicate || selectedStored) && previous?.profileCapturedAt !== undefined;
           if (!alreadyApplied && guide && previous && olderThanGuideProgress(guide, previous, character)) {
             if (!options?.silent) notify(`The saved guide has newer progress for ${report.name}. Import a fresh addon profile.`);
@@ -414,7 +428,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const next = applyProfile(dataset, guide, start, character);
             if (next !== start) progress = { ...library.progress, [guide.id]: next };
           }
-          if (!duplicate || progress) saveProfile(duplicate ? undefined : character, progress);
+          if (!duplicate || progress) {
+            const others = saveProfile(duplicate ? undefined : character, progress);
+            if (others) setOtherProfiles(others);
+          }
           setProfileState(character);
           applyLibrary({ ...library, progress: progress ?? library.progress });
           if (!options?.silent) {
@@ -710,6 +727,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     settings,
     setSettings,
     guides,
+    roster,
     restoreBackup,
     activeId,
     setActiveId,
@@ -761,9 +779,11 @@ function canonicalRouteHash(hash = typeof window === "undefined" ? "" : window.l
   return !isDesktop() && /^#\/?setup\/?$/.test(hash) ? "#/dashboard" : hash;
 }
 
-function parseRoute(hash: string): Route {
+function parseRoute(hash: string): Route | null {
   const path = hash.replace(/^#\/?/, "").replace(/\/$/, "");
-  if (!path || path === "dashboard") return { page: "dashboard" };
+  if (!path) return null;
+  if (path === "dashboard") return { page: "dashboard" };
+  if (path.startsWith("dashboard/")) return { page: "dashboard", id: decodeURIComponent(path.slice(10)) };
   if (path === "setup") return { page: "setup" };
   if (path === "new") return { page: "new" };
   if (path === "guides") return { page: "guides" };

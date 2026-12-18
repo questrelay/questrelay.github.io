@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { auctionStandingOutlook } from "../core/auctionStandings";
 import { profileForGuide, useApp } from "../state";
 import { GuideMapCard } from "../components/MapView";
@@ -6,6 +6,7 @@ import { FarmStanding } from "../components/FarmStanding";
 import { SourceCodeLink } from "../components/SourceCodeLink";
 import {
   currentStep,
+  displayedProgress,
   formatDuration,
   formatNumber,
   formatXp,
@@ -38,25 +39,37 @@ import {
 } from "lucide-react";
 import type { GuideStep } from "../core/types";
 
-export function DashboardPage() {
-  const { dataset, guides, activeGuide, activeProgress, profile: syncedProfile, characterLocation, updateProgress, navigate, syncProfile, addon } = useApp();
+export function DashboardPage({ guideId }: { guideId?: string }) {
+  const { dataset, guides, roster, activeGuide, progressMap, profile: syncedProfile, characterLocation, updateProgress,
+    setActiveId, navigate, syncProfile, addon } = useApp();
   const [tab, setTab] = useState<"journey" | "map" | "insights">("journey");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!guideId) return;
+    heading.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [guideId]);
 
   if (!dataset) return null;
-  if (!activeGuide || !activeProgress) {
-    return <EmptyDashboard />;
-  }
+  // Browsing another character must not change the guide the addon is following.
+  const guide = guideId ? guides.find(g => g.id === guideId) : activeGuide;
+  if (!guide) return guideId ? (
+    <div className="page"><EmptyState title="Guide not found" icon={<Map size={24} />}
+      action={<Button onClick={() => navigate("guides")}>My guides</Button>}>
+      This guide is no longer in your library.
+    </EmptyState></div>
+  ) : <EmptyDashboard />;
 
-  const guide = activeGuide;
-  const profile = profileForGuide(guides, syncedProfile, guide);
-  const progress = activeProgress;
+  const entry = roster.find(row => row.guides.includes(guide));
+  const profile = profileForGuide(guides, entry?.profile ?? null, guide);
+  const progress = displayedProgress(guide, progressMap[guide.id], profile);
   const cls = classInfo(dataset, guide.character.class);
   const race = raceInfo(dataset, guide.character.race);
   const current = currentStep(guide, progress);
   const upcoming = nextSteps(guide, progress, 4);
   const fraction = progressFraction(guide, progress);
   const levelInfo = guideLevelProgress(dataset, guide, progress);
-  const level = profile?.level ?? progress.level ?? levelInfo.level;
+  const level = levelInfo.level;
   const stepLevel = current?.level ?? guide.summary.startLevel;
   const ahead = level - stepLevel;
   const doneSteps = progress.completed.length;
@@ -72,8 +85,9 @@ export function DashboardPage() {
   return (
     <div className="page dashboard-page">
       <PageHeader
-        eyebrow={`${race?.name ?? "Adventurer"} ${cls?.name ?? ""}`}
-        title={profile ? `Welcome back, ${profile.name}` : `Your journey to ${guide.summary.targetLevel}`}
+        headingRef={heading}
+        eyebrow={[`${race?.name ?? "Adventurer"} ${cls?.name ?? ""}`, guide.character.realm ?? profile?.realm].filter(Boolean).join(" · ")}
+        title={guideId ? guide.character.name : `Welcome back, ${profile?.name ?? guide.character.name}`}
         subtitle={
           <span>
             <strong>{guide.name}</strong> · {guide.character.level}–{guide.summary.targetLevel} · {formatDuration(guide.summary.estimatedMinutes)} estimated · Last known location: {characterLocation(guide.character) ?? "Unknown"}
@@ -81,10 +95,19 @@ export function DashboardPage() {
         }
         actions={
           <>
-            {profile?.source === "addon" && <Badge tone="green"><CheckCircle2 size={12} /> Synced · level {profile.level}</Badge>}
-            {profile?.source === "manual" && <Badge tone="neutral">Level {profile.level}</Badge>}
+            {entry && entry.guides.length > 1 && (
+              <select className="select dashboard-guide-picker" aria-label="Character guide" value={guide.id}
+                onChange={event => navigate(`dashboard/${encodeURIComponent(event.target.value)}`)}>
+                {entry.guides.map(g => <option key={g.id} value={g.id}>
+                  {g.name}{g.id === activeGuide?.id ? " · Active" : ""}
+                </option>)}
+              </select>
+            )}
+            {profile?.source === "addon" && profile === syncedProfile && <Badge tone="green"><CheckCircle2 size={12} /> Synced · level {profile.level}</Badge>}
             <Button variant="secondary" onClick={() => navigate("guides")} icon={<Map size={16} />}>My guides</Button>
-            <Button variant="primary" onClick={() => navigate("new")} icon={<PlusCircle size={16} />}>New guide</Button>
+            {guide.id !== activeGuide?.id
+              ? <Button variant="primary" onClick={() => setActiveId(guide.id)}>Follow this guide</Button>
+              : !guideId && <Button variant="primary" onClick={() => navigate("new")} icon={<PlusCircle size={16} />}>New guide</Button>}
           </>
         }
       />
@@ -137,7 +160,10 @@ export function DashboardPage() {
                 <Button variant="secondary" onClick={() => navigate(`guide/${guide.id}`)} icon={<ArrowRight size={16} />}>Open guide</Button>
               </>
             ) : (
-              <div className="complete-banner"><CheckCircle2 size={18} /> Every step is done. Time for the next adventure.</div>
+              <>
+                <div className="complete-banner"><CheckCircle2 size={18} /> Every step is done.</div>
+                <Button onClick={() => navigate(`guide/${guide.id}`)}>Open guide</Button>
+              </>
             )}
           </div>
         </Card>
@@ -191,7 +217,7 @@ export function DashboardPage() {
               <span className="eyebrow">How it is going</span>
               <h2>At a glance</h2>
             </div>
-            {profile && <Button variant="ghost" size="sm" icon={<RefreshCw size={14} />} onClick={() => syncProfile()}>Sync</Button>}
+            {profile && profile === syncedProfile && <Button variant="ghost" size="sm" icon={<RefreshCw size={14} />} onClick={() => syncProfile()}>Sync</Button>}
           </div>
           <div className="mini-stats">
             <div><span>Steps done</span><strong>{doneSteps}<small> / {guide.steps.length}</small></strong></div>
