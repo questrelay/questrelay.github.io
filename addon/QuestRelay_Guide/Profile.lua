@@ -130,7 +130,7 @@ function QuestRelay:CompletedQuestIds()
   end
 
   -- The old account-wide fallback has no ownership information.
-  local key = self:CharacterKey()
+  local key = self:ObservationKey()
   local observed = key and QuestRelayDB.completedQuestsByCharacter and QuestRelayDB.completedQuestsByCharacter[key]
   for id in pairs(observed or {}) do
     add(id)
@@ -353,49 +353,22 @@ function QuestRelay:SkillDebug()
   return out
 end
 
--- The reputation pane's rows. Forever exposes C_Reputation; older clients only the
--- globals. Collapsed headers hide their factions, so they are opened for the read and
--- closed again unless the player has the pane open.
+-- Do not toggle headers. Forever can fire a CVar callback during the read,
+-- including while the client is still loading the reputation pane.
 function QuestRelay:Reputations()
   local out, seen = {}, {}
-  local countFn, rowFn, expandFn, collapseFn
+  local countFn, rowFn
   if C_Reputation and C_Reputation.GetNumFactions and C_Reputation.GetFactionDataByIndex then
     countFn = C_Reputation.GetNumFactions
     rowFn = function(index) return self:ReadFactionRow(C_Reputation.GetFactionDataByIndex, nil, index) end
-    expandFn = C_Reputation.ExpandFactionHeader
-    collapseFn = C_Reputation.CollapseFactionHeader
   elseif GetNumFactions and GetFactionInfo then
     countFn = GetNumFactions
     rowFn = function(index) return self:ReadFactionRow(nil, GetFactionInfo, index) end
-    expandFn = ExpandFactionHeader
-    collapseFn = CollapseFactionHeader
   end
   local function factionCount()
     if not countFn then return 0 end
     local ok, value = pcall(countFn)
     return ok and tonumber(value) or 0
-  end
-
-  local panelOpen = _G.ReputationFrame and _G.ReputationFrame:IsVisible()
-  local opened = {}
-  if expandFn and collapseFn and not panelOpen then
-    -- Opening a header changes the row count, so restart the scan after each one.
-    for _ = 1, 20 do
-      local count = factionCount()
-      local expanded = false
-      for index = 1, count do
-        local row = rowFn(index)
-        if row and row.isHeader and row.isCollapsed then
-          local ok = pcall(expandFn, index)
-          if ok then
-            opened[#opened + 1] = row.name or index
-            expanded = true
-            break
-          end
-        end
-      end
-      if not expanded then break end
-    end
   end
 
   local function record(row, id)
@@ -413,22 +386,10 @@ function QuestRelay:Reputations()
     local row = rowFn(index)
     if row then record(row, row.factionID) end
   end
-  if not seen[169] then
-    record(self:FactionStandingByID(169), 169)
-  end
-
-  if collapseFn and not panelOpen then
-    for openedIndex = #opened, 1, -1 do
-      local want = opened[openedIndex]
-      local total = factionCount()
-      for index = total, 1, -1 do
-        local row = rowFn(index)
-        if row and row.isHeader and not row.isCollapsed and row.name == want then
-          pcall(collapseFn, index)
-          break
-        end
-      end
-    end
+  -- Keep visible factions outside the planner catalog, then resolve hidden
+  -- ones by ID using the same standing checks as live reputation progress.
+  for id in pairs(self.DungeonData and self.DungeonData.factions or { [169] = true }) do
+    if not seen[id] then record(self:FactionStandingByID(id), id) end
   end
 
   table.sort(out, function(a, b) return a.name < b.name end)

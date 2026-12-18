@@ -39,10 +39,15 @@ def include(source):
     con = sqlite3.connect(":memory:")
     con.row_factory = sqlite3.Row
     source.backup(con)
+    insert_supplement(con, patch, TABLES, "Mount Hyjal")
+    return con, {int(k): v for k, v in patch["work"].items()}
+
+
+def insert_supplement(con, patch, tables, region):
     existing = {row[0] for row in con.execute("SELECT id FROM m_quest")}
     if existing.intersection(r[0] for r in patch["m_quest"]):
-        raise ValueError("Reconcile the Mount Hyjal supplement with the new source before extraction")
-    for table, fields in TABLES.items():
+        raise ValueError(f"Reconcile the {region} supplement with the new source before extraction")
+    for table, fields in tables.items():
         columns = fields.split()
         marks = ",".join("?" for _ in columns)
         con.executemany(f"INSERT INTO {table} ({','.join(columns)}) VALUES ({marks})", patch[table])
@@ -50,7 +55,6 @@ def include(source):
     con.executemany("""UPDATE m_npc SET min_level=COALESCE(min_level, ?),
                         max_level=COALESCE(max_level, ?), rank=COALESCE(rank, ?) WHERE id=?""",
                     patch["npc_levels"])
-    return con, {int(k): v for k, v in patch["work"].items()}
 
 
 def apply(quest, work):
@@ -166,11 +170,16 @@ def generate(base, launch, recordings):
         row["objectives_text"] = re.sub(r"\$(\d+)oa", lambda m: str(goals[int(m[1]) - 1]["amount"]), row["objectives_text"])
         insert("m_quest", row)
 
-    # Preserve the pinned catalog's existing sources for shared materials.
+    include_entities(base, output, entities, loot, load, insert)
+    return output
+
+
+def include_entities(base, output, entities, loot, load, insert):
+    """Copy only the missing contacts, spawns and drops shared by the new quests."""
     def existing(table, field):
         return {key for key, in base.execute(f"SELECT DISTINCT {field} FROM {table}")}
 
-    known_quests = existing("m_quest", "id") | set(output["work"])
+    known_quests = existing("m_quest", "id") | {q[0] for q in output["m_quest"]}
     for quest, relation, other in output["m_quest_link"]:
         if other not in known_quests:
             raise ValueError(f"Unresolved {relation} link from {quest} to {other}")
@@ -193,7 +202,6 @@ def generate(base, launch, recordings):
         for point in load("m_spawn", "entity_id", entities[kind] - known):
             if point["entity_type"] == kind:
                 insert("m_spawn", point)
-    return output
 
 
 if __name__ == "__main__":

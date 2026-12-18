@@ -65,6 +65,14 @@ def apply_quest(q):
             if objective["type"] == "creature" and objective["target"] == 9518:
                 objective.update(locations=[waypoint(SHADOW_HOLD)],
                                  instruction="Enter Shadow Hold at 35.4, 58.9. Continue past the equipment room to Rakaiah (38.3, 50.5).")
+    elif q["id"] == 5242:
+        # Moora, Salia and Fel'dan share the room below the broken mesh.
+        # Keep the original targets and drop data for combat and nameplates.
+        for objective in q["objectives"]:
+            objective["instruction"] = ("Enter Shadow Hold at 35.4, 58.9. Follow the tunnel past the equipment "
+                                        "room to the bottom (38.8, 46.8).")
+            for point in objective["locations"]:
+                point.update({k: v for k, v in waypoint(SHADOW_HOLD).items() if k != "source"})
     elif q["id"] in (7624, 7625):
         # The same interior mesh gap blocks both Ulathek and Ur'dan. Keep the
         # real NPC in the objective and direct the player from the last mapped tunnel.

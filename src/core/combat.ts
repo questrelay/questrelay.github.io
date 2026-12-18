@@ -244,6 +244,7 @@ export function eligibleItemLocations(dataset: Dataset, objective: QuestObjectiv
   const item = objective.itemAction || objective.target == null ? undefined : dataset.items[objective.target];
   const sources = item?.sources ?? [];
   function eligible(point: Location, source?: ItemSource): boolean {
+    if (objective.lootZone != null && point.zone !== objective.lootZone) return false;
     if (requiredDungeon && !dungeonContainsArea(requiredDungeon, point.area ?? point.zone)) return false;
     if (!source && item?.objectLootScope && point.source === "object") {
       const current = sources.find(s => s.type === "object" && s.id === point.sourceId);

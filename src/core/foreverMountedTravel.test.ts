@@ -400,7 +400,8 @@ it("uses the overland Blackrock route when returning The Good Stuff with a mount
 
 it.each([
   { id: 351, start: { zone: 17, x: 44.46, y: 59.1 }, active: false, destination: "Gadgetzan", boarding: false, arrival: true },
-  { id: 5156, start: { zone: 16, x: 59.51, y: 31.3, z: 97 }, active: true, destination: "Bloodvenom Post", boarding: true, arrival: false },
+  // Start at the Forever Sin'dorei Tome.
+  { id: 5156, start: { zone: 16, x: 59.52, y: 31.31 }, active: true, destination: "Bloodvenom Post", boarding: true, arrival: false },
 ])("shows the riding instruction on the correct side of the flight to $destination", async ({ id, start, active, destination, boarding, arrival }) => {
   const q = data.questById.get(id)!;
   const scope = { ...data, quests: [q], questById: new Map([[id, q]]), children: new Map(), dungeons: [], repeatables: [], mobReputation: [] };

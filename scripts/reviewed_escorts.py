@@ -1,7 +1,18 @@
 """Forever quest events checked against the full quest pages, actor pages and player recordings."""
 
-# Escorts begin on acceptance. Their route cannot be batched with errands in another camp.
-ORDERED = {938, 2845, 4491, 5321, 93125, 93585, 94861, 94927, 94963, 94992, 96067, 97331}
+# These six have an existing journal trigger. Follow the actor through to
+# credit instead of placing a static pin at the hand-in. Durations estimate
+# the escort itself, excluding any wait for the caravan to offer the quest.
+# See the corresponding Forever quest pages and docs/factoruide-issues.md.
+MOVING_ESCORTS = {
+    898: (3465, 20, 20, "Stay close to Gilthares on the walk to Ratchet. Protect him until you receive escort credit."),
+    1393: (5391, 6, 38, "Protect Galen as he leaves the cage and crosses the sanctuary. Wait for credit before looking for his strongbox."),
+    4770: (10427, 5, 29, "Stay beside Pao'ka as he leaves Highperch. Defend him until he is safe."),
+    5821: (11625, 6, 35, "Follow Cork's caravan south and defend it through the centaur ambushes. Stay until you receive credit."),
+    5943: (11626, 6, 38, "Follow Rigger's caravan north past Mannoroc Coven. Defend it from the demons until you receive credit."),
+    6132: (12277, 6, 40, "Defend Melizza through the centaur ambushes. Stay with her until she reaches safety."),
+}
+ORDERED = {938, 2845, 4491, 5321, 86796, 93125, 93585, 94861, 94927, 94963, 94992, 96067, 97331, *MOVING_ESCORTS}
 PREREQUISITES = {94861: 94857, 94927: 96126, 94963: 94961, 94992: 94618, 96067: 96063}
 # https://www.wowhead.com/forever/quest=93125/going-home#comments
 ACTIVE_PICKUPS = {93125: 93122}
@@ -47,6 +58,10 @@ def contacts(qid, start, end):
 # https://www.wowhead.com/forever/npc=259158/fuzzle#comments
 # https://www.wowhead.com/forever/quest=94927/dunston-checks-out#comments
 EVENTS = {
+    # https://www.wowhead.com/forever/quest=86796/later-satyr#comments
+    # Estimate the walk and both ambushes as for the other moving escorts.
+    86796: ("Help Graal break out of Legashi Stronghold", None, 5, 54,
+            "Stay with Graal. Defend him at the red tents and again beyond the wooden gate."),
     # No timed Rokren run. Use the observed five-minute Tuttle escort as
     # a planning estimate: both have three waves and Rokren's sightings span
     # over 425 yards. The player must wait for actual quest credit.
@@ -91,6 +106,16 @@ FOLLOWER_TOOLS = {4491: 11804, 5321: 13536}
 
 
 def apply(qid, objectives, unresolved, start, end, spawns):
+    if qid in MOVING_ESCORTS:
+        npc_id, duration, level, instruction = MOVING_ESCORTS[qid]
+        event, = objectives
+        if start["id"] != npc_id or event["type"] != "trigger":
+            raise ValueError(f"Check escort start or journal objective for {qid}")
+        if qid in (5821, 5943):
+            start["instruction"] = "Wait for the caravan to stop here and call for guards. Be ready to leave with it."
+        event.update(name=event["text"], locations=[], followNpc=True, eventMinutes=duration,
+                     eventCombatLevel=level, instruction=instruction)
+        return
     if qid in FOLLOWERS:
         source, recipient, label, instruction = FOLLOWERS[qid]
         if not start or start["id"] != source or not end or end["id"] != recipient:
@@ -124,7 +149,7 @@ def apply(qid, objectives, unresolved, start, end, spawns):
         event["eventMinutes"] = duration
     if level is not None:
         event["eventCombatLevel"] = level
-    if qid in (93125, 97331):
+    if qid in (86796, 93125, 97331):
         event["followNpc"] = True
     if qid == 93125:
         # A level 44 player and several other escort reports describe the

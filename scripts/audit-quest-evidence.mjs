@@ -32,6 +32,7 @@ try {
       return "starter-in-bags-or-show-one-of-" + r.requiresAnyItem.join("+");
     if (mapped(r) || r?.locations.some(mapped)) return r?.type === "item" ? "mapped-starter" : "mapped";
     if (role === "start" && (q.sourceItem || r?.type === "item")) return "starter-in-bags-or-quest-already-held";
+    if (r?.instruction) return "unmapped-contact-with-directions";
     return role === "start" ? "needs-held-quest-or-reviewed-starter" : "missing-hand-in";
   }
   function vendorConditions(item) {

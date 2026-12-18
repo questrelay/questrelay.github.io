@@ -158,6 +158,8 @@ export interface QuestObjective {
   instruction?: string;
   /** The quest text places this work inside this instance; there is no verified floor pin. */
   instanceArea?: number;
+  /** The same item drops elsewhere for another version of this quest. */
+  lootZone?: number;
   /** Exterior work required before the group's encounter inside the instance. */
   beforeDungeon?: boolean;
   /** Quest-specific action which produces the tracked item at these verified locations. */

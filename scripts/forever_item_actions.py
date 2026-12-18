@@ -10,6 +10,7 @@ from itertools import zip_longest
 # "fight" also covers weakening a living enemy: screen its level, without
 # predicting a kill or awarding kill XP.
 ACTIONS = {
+    (95036, 267454): ("Ask Trevan Rol for his weapon notes", "Speak to Trevan beside Lumina and keep the notes in your bags while collecting the materials.", "interact", (248840,)),
     (92683, 253595): ("Swat Flutterflies and collect their dust", "Use Aamelia's Flutterfly Swatter on a living Flutterfly near the orchard. Pick up the pile of dust it shakes onto the ground. Some Flutterflies fight back.", "fight", (251622,)),
     (78270, 210187): ("Pickpocket a Venture Co. Logger", "At Windshear Crag, take a Venture Co. Work Order with Pick Pocket, then exchange it with Veenix for the Breaching Charge.", "interact", (3989,)),
     (592, 3913): ("Use the Soul Gem on Yenniku", "At the Ruins of Aboraz, speak with Yenniku while the Soul Gem has him stunned to receive the filled gem.", "interact", (2530,)),
@@ -60,6 +61,7 @@ SUPPLIER_QUESTS = {
     (812, 4904): (813, "Complete Finding the Antidote for Kor'ghan in Orgrimmar."),
     (1654, 6993): (1655, "Complete Bailor's Ore Shipment for Bailor Stonehand in Loch Modan."),
     (1654, 7083): (1442, "Complete Seeking the Kor Gem for Thundris Windweaver in Darkshore."),
+    (95036, 272448): (95042, "Complete Seeking the Kor Gem for Ulric Frostveil on the Zoram Strand in Ashenvale."),
     (3909, 11243): (4041, "Trade Evoroot to Gregan Brewspewer in Feralas for the Videre Elixir."),
     (4784, 12293): (4785, "Complete Fine Gold Thread with Xizk Goodstitch in Booty Bay."),
     (6571, 16742): (6581, "Deliver a Deadly Blunderbuss to Pixel at Splintertree Post for the Warsong Saw Blades."),

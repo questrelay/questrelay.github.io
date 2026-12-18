@@ -102,7 +102,7 @@ def apply_packet(q, packet):
         q["objectives"].append(objective)
     q.pop("unresolvedRequirements", None)
     q["preAll"] = sorted(set(q["preAll"]) | set(packet["preAll"]))
-    if q["id"] in (92065, 92066):
+    if q["id"] in (92065, 92066, 97327, 96246):
         q["minRepGate"] = [576, 0]
     if q["id"] == 96246:
         # Ekkal accepts additional carried sets outside the instance (client type 0).

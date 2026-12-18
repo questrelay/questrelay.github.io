@@ -1602,6 +1602,13 @@ describe("objective combat readiness", () => {
       expect((await planRoute(data, request, { replay: guide.replayRecipe })).steps).toEqual(guide.steps);
     });
 
+  it("skips an advance pickup if the fight is safe later but there is no way back", async () => {
+    const { data, hunt } = huntFixture(8000);
+    data.terrain = { distance: (from, to) => from.x === 51 && to.x !== 51 ? Infinity : 50, path: () => undefined };
+    const guide = await planRoute(data, { character: start, preferences: { ...preferences, targetLevel: 58 } });
+    expect(guide.steps.some(s => s.kind === "accept" && s.questId === hunt.id)).toBe(false);
+  });
+
   it("finishes a deliberately deferred pickup that becomes safe at the target without a reputation goal", async () => {
     const { data, hunt, training } = huntFixture(8000);
     const guide = await planRoute(data, { character: start, preferences: { ...preferences, targetLevel: 58 } });
@@ -3533,6 +3540,17 @@ describe("dungeon level gating", () => {
       preferences: { ...preferences, targetLevel: 11, dungeons: [dungeon.id] },
     });
     expect(guide.steps.some((step) => step.kind === "dungeon")).toBe(false);
+  });
+
+  it("keeps an accepted dungeon quest on the visit when it has turned grey", async () => {
+    const { data, dungeon } = dungeonDataset(13);
+    const q = data.questById.get(200)!;
+    q.level = 9;
+    const guide = await planRoute(data, { character: { ...character, level: 19, zone: 13,
+      questLog: [{ questId: q.id, title: q.name }] },
+      preferences: { ...preferences, targetLevel: 19, dungeons: [dungeon.id] } });
+    expect(guide.steps.find(s => s.kind === "dungeon")?.questRewards?.map(r => r.id)).toContain(q.id);
+    expect(guide.steps.some(s => s.kind === "turnin" && s.questId === q.id)).toBe(true);
   });
 
   it("credits only dungeon quests still eligible after the previous turn-in crosses a standing gate", async () => {

@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.104"
+QuestRelay.VERSION = "0.0.105"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -218,13 +218,15 @@ function QuestRelay:GuidePlayerKey()
   if key and key:sub(-1) ~= "-" then return key end
 end
 
--- Forever can report an empty realm. Two characters on different realms can
--- then share a name, so their observed taxi networks need the player GUID.
-function QuestRelay:FlightCharacterKey()
+-- Forever can return just the first name and an empty realm. Never adopt
+-- an ambiguous "First-" record for another character's quests or flights.
+function QuestRelay:ObservationKey()
   local key = self:CharacterKey()
   if not key or key:sub(-1) ~= "-" then return key end
   return self:PlayerGuid()
 end
+
+QuestRelay.FlightCharacterKey = QuestRelay.ObservationKey
 
 function QuestRelay:CharacterImports(create)
   local key, oldKey = self:GuidePlayerKey(), self:CharacterKey()
@@ -918,7 +920,7 @@ function QuestRelay:Unmark(stepId)
   local state = self:State()
   if not state or not stepId then return end
   state.done[stepId] = nil
-  local receipts = state.dungeonReceipts and state.dungeonReceipts[self:CharacterKey()]
+  local receipts = state.dungeonReceipts and state.dungeonReceipts[self:ObservationKey()]
   if receipts then receipts[stepId] = nil end
   state.resumeBrowse = nil
   local counts = state.deliveries and state.deliveries[self:CharacterKey()]
@@ -1491,7 +1493,7 @@ end
 
 function QuestRelay:CompleteQuestSteps(questId)
   if not questId then return end
-  local key = self:CharacterKey()
+  local key = self:ObservationKey()
   if key then
     QuestRelayDB.completedQuestsByCharacter = QuestRelayDB.completedQuestsByCharacter or {}
     local history = QuestRelayDB.completedQuestsByCharacter[key] or {}
@@ -2155,7 +2157,7 @@ function QuestRelay:DungeonRunQuestComplete(step, reward, state, freshTurnIn, pe
   local id = reward.id
   if not logId(id) then return false end
   if freshTurnIn == id then return true end
-  local key = self:CharacterKey()
+  local key = self:ObservationKey()
   if self.RepeatableQuests and self.RepeatableQuests[id] then
     state = state or self:State()
     local visits = key and state and state.dungeonReceipts and state.dungeonReceipts[key]
@@ -2570,7 +2572,8 @@ function QuestRelay:ResetProgress()
   state.done = {}
   state.turnedIn = nil
   local character = self:CharacterKey()
-  if character and state.dungeonReceipts then state.dungeonReceipts[character] = nil end
+  local owner = self:ObservationKey()
+  if owner and state.dungeonReceipts then state.dungeonReceipts[owner] = nil end
   if character and state.grindKills then state.grindKills[character] = nil end
   if character and state.deliveries then state.deliveries[character] = nil end
   state.current = nil

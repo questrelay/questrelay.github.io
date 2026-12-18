@@ -62,13 +62,16 @@ The data is transformed by `scripts/extract-data.py` into compact JSON. The
 transformation is part of this repository; the source project and its authors
 are credited here.
 
-Mount Hyjal quest data in `scripts/forever-hyjal.json` combines a selection of
+Mount Hyjal and Azshara quest data in `scripts/forever-hyjal.json` and
+`scripts/forever-azshara.json`, along with the reviewed shaman and paladin
+quest links and rewards, combine a selection of
 [Factoruide's December database](https://github.com/brouznouf/factoruide/tree/4135357e4f693e309804a3d38035ab3ece232095/data)
 with quest objectives, supplied items and rewards adapted from
 [Efficient Games](https://efficient.games)
 [Forever recordings](https://github.com/JIVESCORP/eg-link-output-wowf/tree/cc1a3c7a35079b9d1b5e4fdbbd742d7fbaad036a/data/wowf)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-See [Mount Hyjal](docs/mount-hyjal.md) for the transformations and additional references.
+See [Mount Hyjal](docs/mount-hyjal.md) and the [Factoruide issue review](docs/factoruide-issues.md)
+for the transformations and additional references.
 
 The planner’s close-up outdoor terrain comes from Blizzard’s Forever minimap
 textures in Factoruide’s `data/maps/forever/minimap.pack`. To rebuild these

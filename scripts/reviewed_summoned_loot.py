@@ -63,7 +63,7 @@ ENCOUNTERS = {
     (2381, 7968): (7168, None, "Pick the ship's chest, weaken Polly with the E.C.A.C. and loot the Southsea Treasure"),
     (2937, 9324): (2707, 142716, "Read the parchment at the Shadra'Alor altar and loot Shadra's venom"),
     (3062, 9528): (8075, None, None),  # Existing exchange for the Horn of Hatetalon.
-    (3506, 10597): (8578, 150140, "Destroy the Arcane Focusing Crystal and take Magus Rimtori's head"),
+    (91500, 10597): (8578, None, "Break the Seals of the Sin'dorei by the tome, then defeat Magus Rimtori and loot her head"),
     (3628, 10759): (7664, 153205, "Use the teleport rune, then use the Ward at the altar and take Razelikh's horn"),
     (4021, 11227): (9456, None, "Defeat the Kolkar waves and Krom'zar, then take a piece from his fallen banner"),
     (4023, 10575): (9461, None, "Ask Cyrus to begin the challenge and loot the Frenzied Black Drake"),
@@ -95,7 +95,7 @@ for qid in (735, 736):
     # agree on the Seaworn Altar and the Enchanted Sea Kelp.
     ENCOUNTERS[qid, 4641] = (2937, 2871, "Place Enchanted Sea Kelp on the Seaworn Altar and take Dagun's hand")
 
-ISSUED_TOOLS = {611: 4027, 656: 4472, 881: 10327, 2937: 9323, 3628: 10757,
+ISSUED_TOOLS = {611: 4027, 656: 4472, 881: 10327, 2937: 9323, 3628: 10757, 91500: 249390,
                 4507: 11833, 5088: 12785, 5381: 14523, 6027: 15766, 6134: 15848, 8315: 20464, 8729: 21136}
 
 
@@ -322,6 +322,8 @@ def apply(quest, row, spawns):
             # Forever's extra_objectives maps the placement between the two
             # skeletons. The ghost's sighting is down the valley from it.
             points = [{"zone": 405, "area": 405, "x": 63.71, "y": 91.9}]
+        elif qid == 91500:
+            points = spawns[("npc", 247449)]  # Sin'dorei Tome of Summoning
         elif anchor:
             points = spawns.get(("object", anchor), [])
         elif qid == 8315:

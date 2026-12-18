@@ -199,6 +199,14 @@ it("shows the offshore directions for both island quests without pinning the dir
   const directions = /Freshly Dug Dirt.*southernmost island.*Meridith/i;
   expect(catalogQuestMatches(scope, config, "#8597")[0].turnIn).toMatch(directions);
   expect(catalogQuestMatches(scope, config, "#8598")[0].pickup).toMatch(directions);
+  const song = data.questById.get(8599)!;
+  expect(song.pickupWhileActive).toBe(8597);
+  expect(handin.instruction).toContain("second island");
+  expect(handin.instruction).toContain("Azeroth world map (29.99, 89.15)");
+  expect(handin.instruction).toContain("rAnS0m");
+  expect(handin.instruction).toContain(`${song.start!.x}, ${song.start!.y}`);
+  expect(handin.instruction).toMatch(/optional.*Love Song for Narain.*return/i);
+  expect(quests[1].preAny).toContain(8597);
   const checks = new Map<number, string[]>();
   const guide = await planRoute(scope, config, { onLevelingComplete: state => {
     for (const q of quests) checks.set(q.id, inspectQuestCandidate(state, q.id));

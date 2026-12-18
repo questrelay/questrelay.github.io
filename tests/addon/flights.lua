@@ -58,7 +58,6 @@ assert(#QuestRelay:FlightKnowledge().known == 1, "an empty result must not erase
 -- Verify the profile format actually consumed by the desktop app and the
 -- online import. Legacy names survive until the app can resolve the catalog.
 function QuestRelay:PlayerPos() return "Barrens", 50, 50 end
-function QuestRelay:CompletedQuestIds() return {} end
 function QuestRelay:QuestLog() return {} end
 function QuestRelay:Professions() return {} end
 function QuestRelay:RaceID() return 6 end
@@ -182,3 +181,19 @@ Constants.LegacyConsts.LEGACY_TREE_PROGRESSION_ID=nil;exported(nil)
 Constants.LegacyConsts.LEGACY_TREE_PROGRESSION_ID=progression
 C_Traits.GetNodeInfo=function() error("loading") end;exported(nil)
 print("Committed Forever Diplomat ranks survive the real native profile and JSON paths")
+
+-- Two Forever characters may have the same first name and an empty realm.
+GetRealmName = function() return "" end
+UnitName = function() return "Hunter" end
+QuestRelayDB.completedQuestsByCharacter = {["Hunter-"]={[3504]=true}}
+C_QuestLog, GetQuestsCompleted = nil, nil
+function QuestRelay:State() return nil end
+guid = "Player-123-000001"
+QuestRelay:CompleteQuestSteps(3505)
+guid = "Player-123-000002"
+QuestRelay:CompleteQuestSteps(86752)
+local done = QuestRelay:CompletedQuestIds()
+assert(#done == 1 and done[1] == 86752, "never mix completions from a shared first name or ambiguous legacy key")
+guid = "Player-123-000001"
+done = QuestRelay:CompletedQuestIds()
+assert(#done == 1 and done[1] == 3505, "observed completions belong to the player GUID")

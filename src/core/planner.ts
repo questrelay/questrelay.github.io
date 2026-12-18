@@ -3386,13 +3386,21 @@ function objectiveDestination(state: PlannerState, objective: QuestObjective, fr
   let bestMinutes = Infinity;
   let nearbyVendor: ObjectiveDestination | undefined;
   let vendorMinutes = Infinity;
+  // For a single delivery, a fast drop on the wrong side of a one-way
+  // barrier (e.g. the Kor Gem) must not crowd out a usable source.
+  const returnTo = objective.locations.length > 1 && quest.objectives.length === 1 &&
+    quest.objectives[0].target === objective.target && quest.end?.locations.length === 1
+    ? quest.end.locations[0] : undefined;
   function consider(point: Location, workMinutes: number, purchase?: ObjectiveDestination["purchase"]) {
     // Even an instant journey could not improve on the current source.
     const compareFundedVendor = best.purchase?.kind === "auction" && purchase?.kind === "vendor" &&
       purchase.copper != null && state.character.moneyCopper != null;
     const cutoff = bestMinutes + (compareFundedVendor ? AUCTION_PURCHASE_MINUTES : 0);
     if (best.location && workMinutes > cutoff) return;
-    const minutes = journeyMinutes(state, from, point) + workMinutes;
+    let minutes = journeyMinutes(state, from, point) + workMinutes;
+    if (returnTo && minutes <= cutoff && !Number.isFinite(journeyMinutes(state, point, returnTo, minutes))) {
+      minutes = Infinity;
+    }
     if (!best.location || minutes < bestMinutes) {
       best = { location: point, workMinutes, purchase };
       bestMinutes = minutes;
@@ -5291,7 +5299,9 @@ export function inspectQuestCandidate(state: PlannerState, id: number): string[]
     if (candidate && chosen && chosen !== candidate) {
       reasons.push(`Eligible but the isolated route prioritizes ${chosen.quest?.name ?? chosen.dungeon?.name ?? chosen.kind}`);
     } else if (q.instantTurnIn && q.activeParent) reasons.push(`Optional exchange while quest ${q.activeParent} is active`);
-    else if (!candidate) reasons.push("No eligible leveling, dungeon or turn-in candidate in this snapshot");
+    else if (!candidate && !dungeon && !Number.isFinite(questValue(state, q).minutes)) {
+      reasons.push("No finite route through the objectives and back to the hand-in");
+    } else if (!candidate) reasons.push("No eligible leveling, dungeon or turn-in candidate in this snapshot");
   }
   return reasons;
 }
@@ -5328,8 +5338,12 @@ function buildCandidates(state: PlannerState): Candidate[] {
         state.index.exclusiveWith.has(quest.id) || !isQuestAvailable(state, quest, true)) continue;
       const start = plannedQuestStart(state, quest, position);
       if (!start || start.zone !== position.zone || (!isBagPickup(start) && !withinBatchRadius(state.dataset, here, start))) continue;
-      if (canWorkQuest(state, quest) || !canWorkQuest(state, quest, Math.min(target, quest.maxLevel ?? target)) ||
-        !deliveryLocation(state, quest.end, start)) continue;
+      const futureLevel = Math.min(target, quest.maxLevel ?? target);
+      if (canWorkQuest(state, quest) || !canWorkQuest(state, quest, futureLevel)) continue;
+      // A reachable giver and safe fights do not guarantee a path back from
+      // the final objective. Apply the same trip check as an immediate pickup.
+      const future = questValue({ ...state, level: futureLevel }, quest);
+      if (!future.start || !Number.isFinite(future.minutes)) continue;
       const minutes = pickupTripMinutes(state, quest, position, start);
       candidates.push({ kind: "pickup", quest, score: TURNIN_AT_FEET_BONUS / minutes, xp: 0, minutes, start, end: isBagPickup(start) ? walkOrigin(start) ?? null : start });
     }
@@ -5433,6 +5447,12 @@ function buildCandidates(state: PlannerState): Candidate[] {
     if (state.index.dungeonAt(start) || isInsideDungeon(dungeon, start, quest.start)) return;
     if (regionOf(start.zone) !== currentRegion) return;
     const lastLevel = Math.min(target, dungeon.levelMax + 6, quest.maxLevel ?? target);
+    // Use the same visit and quest windows as dungeonCandidates. The giver
+    // may offer work several levels before a likely run can credit it.
+    const needsRun = quest.objectives.length > 0 || isInsideDungeon(dungeon, deliveryLocation(state, quest.end, start), quest.end);
+    if (needsRun && (lastLevel < Math.max(level, dungeon.levelMin - 1) || quest.level < level - 9 ||
+      dungeon.entrance.zone == null || state.prefs.excludedZones.includes(dungeon.entrance.zone) ||
+      (!state.prefs.mandatoryDungeons.includes(dungeon.id) && quest.level > lastLevel + 1))) return;
     if (!canWorkQuest(state, quest, lastLevel, "dungeon", dungeon)) return;
     const existing = pickups.get(quest.id);
     if (!existing || futureXp > existing.futureXp) pickups.set(quest.id, { quest, dungeon, futureXp });
@@ -5560,7 +5580,13 @@ function dungeonCandidates(state: PlannerState, canEarnXpElsewhere: boolean, ord
         // A no-objective loot quest has no separate pickup to wait for.
         !(q.sourceItem && q.objectives.length === 0),
     );
-    if (!mandatory && !deadline && missing.length) continue;
+    // Once leveling ends there is no further chance to pass a missing
+    // giver. Finish the jobs we took without adding optional detours.
+    if (!deadline && missing.length && level < state.prefs.targetLevel) continue;
+    // Don't spend the only visit while a quest picked up along the way
+    // still needs another level to join this run.
+    if (!mandatory && level < lastLevel && acceptable.some(q => state.inLog.has(q.id) && !state.ready.has(q.id) &&
+      !state.index.wasInOpeningLog(q.id) && q.level > level + 1)) continue;
     const selected = mandatory
       ? acceptable
       : acceptable.filter((q) => {
@@ -5620,7 +5646,8 @@ function finishDeferredDungeons(state: PlannerState, exactStops: boolean, defici
   const startedAtTarget = state.character.level >= state.prefs.targetLevel;
   const candidates = (route: PlannerState) => dungeonCandidates(route, false).filter(({ dungeon, dungeonQuests }) => dungeon &&
     (route.prefs.mandatoryDungeons.includes(dungeon.id) || dungeonQuests?.some(q => route.inLog.has(q.id) &&
-      (startedAtTarget || !canWorkQuest(route, q, route.character.level, "dungeon", dungeon)))));
+      (startedAtTarget || !route.index.wasInOpeningLog(q.id) ||
+        !canWorkQuest(route, q, route.character.level, "dungeon", dungeon)))));
   while (state.steps.length < MAX_STEPS) {
     throwIfAborted(state);
     const best = candidates(state).sort((a, b) => b.score - a.score)[0];
@@ -6302,6 +6329,18 @@ function planOtherDungeonItem(state: PlannerState, quest: Quest, finalDungeon: D
     addPickup(trial, quest, other);
     if (!trial.inLog.has(quest.id)) return;
   }
+  // This first run only carries one part of the quest, so it bypasses
+  // runDungeon's full-quest preparation. Collect required supplies here
+  // too, before leaving the giver (e.g. Trevan's notes for the lumber).
+  const supplies = missingQuestItems(trial.index.objectivesFor(quest), trial.bagItems).filter(o => o.beforeDungeon);
+  for (const supply of supplies) {
+    if (supply.type !== "item" || supply.target == null) return;
+    const locations = eligibleItemLocations(trial.dataset, supply, trial.level, outdoorCombat(trial), quest.level,
+      trial.character.race, trial.prefs.excludedZones, undefined, trial.character.reputations, trial.character.professions,
+      trial.character, trial.reputation);
+    if (!addOutdoorObjectives(trial, quest, [{ ...supply, locations }], true)) return;
+    trial.bagItems.set(supply.target, (trial.bagItems.get(supply.target) ?? 0) + supply.amount);
+  }
   // Preserve the other eligible quests on this run, including their actual
   // pickup and delivery times. The partial quest earns its reward on the later run.
   if (companions && eligibleDungeonDeliveries(trial, other, companions).length !== companions.length) return;
@@ -6416,6 +6455,9 @@ function acceptOfferedPath(state: PlannerState, quest: Quest): void {
   }).sort((a, b) => Number(b.workable) - Number(a.workable) || a.minutes - b.minutes)[0];
   if (!chosen || !Number.isFinite(chosen.minutes)) return;
   addPickup(trial, chosen.q, undefined, "Choose this path before turning in the parent quest.");
+  // This pickup bypasses executeCandidate. Revisit it at the end of
+  // leveling if no earlier stop completed the chosen path.
+  trial.deferredQuests.add(chosen.q.id);
   Object.assign(state, trial);
 }
 
@@ -6775,7 +6817,7 @@ function canPlanDungeonQuest(state: PlannerState, dungeon: Dungeon, quest: Quest
     if (!start || state.prefs.excludedZones.includes(start.zone) || !canReachDungeonContact(state, dungeon, start)) return false;
   }
   return quest.minLevel <= state.level && (quest.maxLevel == null || state.level <= quest.maxLevel) &&
-    (forReputation || quest.level >= state.level - 9) &&
+    (forReputation || state.inLog.has(quest.id) || quest.level >= state.level - 9) &&
     pickupPrerequisitesMet(state, quest) &&
     !conflictsWithLog(state, quest) && (!isProfessionQuest(quest) || state.prefs.professions.includes(quest.requiredSkill ?? -1));
 }
@@ -7293,12 +7335,15 @@ function addPickup(state: PlannerState, quest: Quest, dungeon?: Dungeon, work?: 
 
 /** The last level-up can unlock a fight after the normal leveling loop ends. */
 function finishDeferredQuests(state: PlannerState, deficits?: ReadonlyMap<number, number>): void {
-  const remaining = [...state.deferredQuests].filter(id => state.inLog.has(id));
-  while (remaining.length && state.steps.length < MAX_STEPS) {
+  // Finishing a parent can add another pickup (the warlock shard choice).
+  // Consider new entries on the next pass, but try each selected quest once.
+  const attempted = new Set<number>();
+  while (state.steps.length < MAX_STEPS) {
     throwIfAborted(state);
     let best: Quest | undefined;
     let bestMinutes = Infinity;
-    for (const id of remaining) {
+    for (const id of state.deferredQuests) {
+      if (!state.inLog.has(id) || attempted.has(id)) continue;
       const quest = state.dataset.questById.get(id);
       if (!quest || !isQuestAvailable(state, quest, true) || !timedQuestFits(state, quest)) continue;
       const value = canWorkQuest(state, quest) ? questValue(state, quest) : undefined;
@@ -7310,7 +7355,7 @@ function finishDeferredQuests(state: PlannerState, deficits?: ReadonlyMap<number
       }
     }
     if (!best) break;
-    remaining.splice(remaining.indexOf(best.id), 1);
+    attempted.add(best.id);
     if (deficits) {
       const forecast = forkPlannerState(state);
       addQuest(forecast, best);

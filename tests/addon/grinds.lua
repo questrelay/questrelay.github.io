@@ -494,6 +494,31 @@ assert(#onlyFlagged == 1 and onlyFlagged[1].id == 67 and onlyFlagged[1].value ==
   "export a real neutral header, omit categories and empty cartel placeholders")
 print("Modern and legacy reputation header sync and tracking passed")
 
+-- Reading a collapsed pane must never change reputationsCollapsed during login.
+local toggles = 0
+local function toggle() toggles = toggles + 1 end
+local hidden = {factionID=576, name="Timbermaw Hold", reaction=3,
+  currentStanding=-350, currentReactionThreshold=-3000, nextReactionThreshold=0}
+local function checkHidden()
+  local list = QuestRelay:Reputations()
+  assert(toggles == 0, "profile sync changed a reputation header")
+  assert(#list == 2, "one visible and one hidden faction should be exported")
+  assert(list[2].id == 576 and list[2].value == -350 and list[2].standing == 3)
+end
+QuestRelay.DungeonData = {factions={[576]="Timbermaw Hold",[2827]="Powderfuse"}}
+category.isCollapsed = true
+rows = {category, town}
+C_Reputation = {
+  GetNumFactions=function() return #rows end, GetFactionDataByIndex=function(i) return rows[i] end,
+  GetFactionDataByID=function(id) if id == 576 then return hidden end end,
+  ExpandFactionHeader=toggle, CollapseFactionHeader=toggle,
+}
+checkHidden()
+C_Reputation = nil
+ExpandFactionHeader, CollapseFactionHeader = toggle, toggle
+GetFactionInfoByID = function(id) return legacy(id == 576 and hidden or nil) end
+checkHidden()
+
 local message, finished, active
 function QuestRelay:Print(text) message=text end
 function QuestRelay:MarkDone(id) finished=id end

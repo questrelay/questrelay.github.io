@@ -14,14 +14,71 @@ BINDINGS = {1471, 1474, 1504, 1513, 1689, 1739, 1795, 65597, 65603, 65604}
 DUELS = {590, 1249, 1324, 1447, 1640}
 
 
+def confirm_fire_totem_loot(sources):
+    # The Forever quest text identifies these two camps but gives no rate.
+    for item, npc in ((5026, 1174), (6652, 1166)):
+        for source in sources[item]:
+            if source["type"] == "npc" and source["id"] == npc:
+                source["documentedLoot"] = True
+
+
 def action(obj, title, instruction, points=None, **fields):
     obj.update(type="use", actionTitle=title, instruction=instruction, **fields)
     obj["locations"] = [{**p, "source": "interact"} for p in (points if points is not None else obj["locations"])]
 
 
+def affray(q, grate, bounds):
+    # Client area trigger 522 is the second journal slot but starts the fight.
+    north, west, continent = grate
+    if continent != bounds["map"] or q["start"]["id"] != 6236:
+        raise ValueError("Check Fray Island arena and trainer")
+    point = {"zone": 17, "area": 17,
+             "x": round(100 * (bounds["maxY"] - west) / (bounds["maxY"] - bounds["minY"]), 2),
+             "y": round(100 * (bounds["maxX"] - north) / (bounds["maxX"] - bounds["minX"]), 2)}
+    will, start = q["objectives"]
+    assert will["target"] == 6238 and start["type"] == "trigger"
+    start.update(locations=[point], instruction="Step on the grate in the arena and stay inside the ring.")
+    will.update(instruction="Defeat the challengers as they enter the ring, then defeat Big Will.",
+                eventMinutes=3)  # Allow time for the waves without crediting extra kills.
+    q.update(orderedObjectives=True, objectives=[start, will])
+
+
 def apply(q, raw, items, npcs, spawns):
     qid = q["id"]
     item = raw["source_item_id"]
+    # Forever quest links and recorded rewards. The Skyborne trainer offers
+    # another way to obtain each totem, not another required chain.
+    if qid in (1531, 1532, 96136, 1524, 97243):
+        peers = {1531, 1532, 96136} if qid in (1531, 1532, 96136) else {1524, 97243}
+        q["exclusive"] = sorted((set(q["exclusive"]) | peers) - {qid})
+    if qid == 97243 and 98517 not in q["breadcrumb"]:
+        q["breadcrumb"].append(98517)
+    if qid == 96136:
+        q["rewardItems"] = [{"id": 5178, "choice": False, "count": 1}]
+    if qid in (97257, 95042):
+        for reward in q["rewardItems"]:
+            reward["choice"] = False
+    if qid == 95042:
+        q["activeParent"] = 95036
+    if qid == 95036:
+        q["orderedObjectives"] = True
+        # Trevan hands out the notes. The woodcarvers will not drop lumber
+        # if the player left the notes behind.
+        notes = next(o for o in q["objectives"] if o["target"] == 267454)
+        notes["beforeDungeon"] = True
+    if qid == 95125:
+        assert q["start"]["id"] == 3539
+        q["objectives"][0].update(locations=q["start"]["locations"], eventMinutes=0.5,
+                                  instruction="Stay with Ott while he forges the blade, then speak to him again.")
+    if qid in (1525, 94466):
+        # The two trainers ask for the same items from different camps.
+        # https://www.wowhead.com/forever/quest=94466/call-of-fire
+        for obj in q["objectives"]:
+            zone = 38 if qid == 94466 else {5026: 17, 6652: 14}[obj["target"]]
+            obj["lootZone"] = zone
+            obj["locations"] = [p for p in obj["locations"] if p["zone"] == zone]
+            if not obj["locations"]:
+                raise ValueError(f"Missing Call of Fire source in {zone}")
     if qid in (1526, 1527, 94467, 94468):
         # The same brazier object and fire spirit IDs exist on both continents.
         # Each trainer sends the shaman up their own mountain.

@@ -10,7 +10,7 @@ Start with *Draenethyst Crystals* at Magtoor in the Swamp of Sorrows. *The Visit
 
 The initial correction restored 13 quests, retired two obsolete IDs and corrected the required turn-ins on 56 previously listed quests. For example, [Smuggler's Paradise](https://www.wowhead.com/forever/quest=95288/smugglers-paradise) follows either *The Goblin Trader* or *A Few Furs for Friz*, depending on faction. Both branches leading to *Twilight No More!* must be finished before pickup.
 
-After both reviews, the [catalog replay](quest-route-coverage.csv) exercised 4,999 quests across 63,630 scenarios and 88,876 exported guide steps. No route violated the tested rules. In at least one scenario, 4,773 quests produced a hand-in. The other 226 were withheld under the tested conditions. Both factions could progress through each Draenethyst stage with its prerequisites, and the planner withheld every follow-up when the previous turn-in was missing.
+After the [Factoruide issue review](factoruide-issues.md), the [catalog replay](quest-route-coverage.csv) exercised 5,014 quests across 63,932 scenarios and 89,719 exported guide steps. No route violated the tested rules. In at least one scenario, 4,788 quests produced a hand-in. The other 226 were withheld under the tested conditions. Both factions could progress through each Draenethyst stage with its prerequisites, and the planner withheld every follow-up when the previous turn-in was missing.
 
 ### Wowhead review of the 90 flagged quests
 

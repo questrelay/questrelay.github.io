@@ -28,6 +28,7 @@ try {
   let profiles = 0, steps = 0;
   const issues = [];
   const covered = new Set();
+  const pendingPickups = new Map();
   const cases = data.meta.races.flatMap(race => race.classes.map(cls => ({ race: race.id, cls })));
   // --all-levels exercises every sampled level window for every playable combination.
   const starts = [1, 12, 24, 35, 46, 55];
@@ -123,6 +124,7 @@ try {
         }
       }
     }
+    const openingLog = new Set(held.keys());
     const unknownSlots = character.questLog.length - held.size;
     const spells = openingSpells(world, character, completed);
     // The isolated catalog has no mob reputation sources. Its ordinary payouts
@@ -286,6 +288,11 @@ try {
         completed.add(q.id);
       }
     }
+    // A short leveling window can legitimately end with a quest in progress.
+    // Keep that visible separately from failures and from imported log entries.
+    if (!singleQuest) for (const id of held.keys()) {
+      if (!openingLog.has(id)) pendingPickups.set(id, (pendingPickups.get(id) ?? 0) + 1);
+    }
     profiles++;
     steps += guide.steps.length;
   }
@@ -315,6 +322,7 @@ try {
   }
   if (reportPath) await writeFile(reportPath, JSON.stringify({ outcomes: [...outcomes.values()], issues }), "utf8");
   console.log(JSON.stringify({ profiles, steps, distinctQuests: covered.size,
+    ...(!singleQuest && { pendingPickups: Object.fromEntries(pendingPickups) }),
     ...(singleQuest && { catalogQuests: data.quests.length, examined: outcomes.size, trials, handIns, questSides: ledger.length,
       questsWithHandIn: emittedHandIns.size, questsWithoutHandIn: outcomes.size - emittedHandIns.size,
       assessments: Object.fromEntries(assessments) }),

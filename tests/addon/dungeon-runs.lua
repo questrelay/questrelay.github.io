@@ -18,6 +18,7 @@ function QuestRelay:UpdateProfile() end
 function QuestRelay:HideBlizzardTracker() end
 local character = "Warrior"
 function UnitName() return character end
+function GetRealmName() return "Realm" end
 local now = 100
 function GetTime() return now end
 time = os.time
@@ -108,6 +109,24 @@ assert(not state.done.s150, "an alt's repeatable receipt belongs to that charact
 character = "Warrior"
 fire("QUEST_LOG_UPDATE")
 assert(state.done.s150, "the original character keeps both receipts for the run")
+-- Forever may return the same first name and no realm for both players.
+local oldGuid, oldRealm = UnitGUID, GetRealmName
+local guid = "Player-1-ABC"
+function UnitGUID() return guid end
+function GetRealmName() return "" end
+open(run)
+QuestRelay:CompleteQuestSteps(2768)
+flagged[2770], flagged[2846], flagged[2936] = true, true, true
+guid = "Player-1-DEF"
+fire("QUEST_LOG_UPDATE")
+assert(not state.done.s150, "a matching first name cannot claim another character's run")
+guid = "Player-1-ABC"
+fire("QUEST_LOG_UPDATE")
+assert(state.done.s150, "the same player keeps a repeatable receipt across quest log updates")
+QuestRelay:ResetProgress()
+fire("QUEST_LOG_UPDATE")
+assert(not state.done.s150, "reset clears the correct player's receipt when the realm is blank")
+UnitGUID, GetRealmName = oldGuid, oldRealm
 QuestRelay.RepeatableQuests = nil
 
 open(later)

@@ -136,7 +136,15 @@ it("revisits Timbermaw offers at Neutral and Friendly and finishes Exalted after
   expect(gate(0)).toBeGreaterThan(-1);
   for (const id of [8470, 8471, 92066])
     expect(steps.findIndex(s => s.kind === "accept" && s.questId === id)).toBeGreaterThan(gate(0));
-  expect(steps.some(s => s.questId === 92065)).toBe(false);
+  const pickup = (id: number) => steps.findIndex(s => s.kind === "accept" && s.questId === id);
+  const handIn = (id: number) => steps.findIndex(s => s.kind === "turnin" && s.questId === id);
+  expect(pickup(86752)).toBeGreaterThan(gate(0));
+  for (const id of [86777, 86792, 86796]) {
+    expect(handIn(id)).toBeGreaterThan(pickup(86752));
+    expect(pickup(86797)).toBeGreaterThan(handIn(id));
+  }
+  expect(handIn(86814)).toBeGreaterThan(pickup(86797));
+  expect(pickup(92065)).toBeGreaterThan(handIn(86814));
   expect(gate(3000)).toBeGreaterThan(gate(0));
   expect(steps.findIndex(s => s.kind === "accept" && s.questId === 6031)).toBeGreaterThan(gate(3000));
   expect(gate(21000)).toBeGreaterThan(gate(3000));

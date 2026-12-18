@@ -5,14 +5,24 @@ record. Geographical corrections use the named contact's Forever spawn.
 """
 import json
 
+# The Classic comparison marks these records removed. Forever still has
+# text or rewards for some of them, but neither database links a giver.
+# See docs/quest-hand-in-review.md for the evidence per quest.
+LEGACY_RECORDS = {
+    912: "The alpha version listed a rogue disguise as the reward.",
+    1174: "The Gnome Race Ticket exchange was marked unused in Classic.",
+    1283: "The historical quest title calls for NPC dialogue instead of a quest.",
+    7962: "This was a test quest for collecting LeCraft Rabbit Pelts.",
+}
+
 # These still need positive completion from the client. Distinguish them from
 # pickups and return visits whose only gameplay action is speaking to the NPC.
 UNRESOLVED = {
     3912: "Use the Videre Elixir at the Gadgetzan graveyard and reach Gaeriyan as a ghost.",
     92521: "Spy on the imp at the tower. The location that awards credit is unverified.",
     93122: "Investigate both centaur camps and maintain Gelkis standing. The required standing is unverified.",
-    94901: "Collect Gustjumper frogs. The required quantity and source are unverified.",
-    94902: "Collect grapes. The required quantity and source are unverified.",
+    94901: "The Forever record has placeholder text for collecting Gustjumper frogs. The quantity, source and quest giver are unverified.",
+    94902: "The Forever record has placeholder text for collecting grapes in the vineyard. The quantity, source and quest giver are unverified.",
     81570: "Provide a Moonsteel Broadsword. The Forever offer and hand-in are unverified.",
     92880: "Deliver Yorana's report. The supplied item is unverified.",
 }
@@ -57,6 +67,8 @@ def apply(quest, row, spawns, choose_entity, starter_items):
         quest["end"]["locations"] = [p for p in quest["end"]["locations"] if p["zone"] == zone]
     if qid in UNRESOLVED:
         quest.setdefault("unresolvedRequirements", []).append(UNRESOLVED[qid])
+    if qid in LEGACY_RECORDS and not quest["start"] and not quest["end"]:
+        quest["routeRestriction"] = LEGACY_RECORDS[qid] + " There is no verified quest giver in Forever."
     if qid == 5640:
         # The objective names Rohan in Stormwind. The Darnassus dwarf priest's
         # report and quest 5640's Questie end relation agree on the cathedral.
@@ -106,9 +118,13 @@ def apply(quest, row, spawns, choose_entity, starter_items):
     if qid in (93173, 94898):
         quest["routeRestriction"] = f"The Forever quest record labels this quest {('unused' if qid == 93173 else 'temporarily disabled')}."
     if qid == 92454:
-        # The voucher's three companion choices and zero XP agree across five
-        # Forever builds. No observed collector links the quest to an NPC ID.
+        # The recorded interactions with 251363 are for Harvesting Windstones
+        # (93552). A similar name alone does not identify the voucher recipient.
         quest.update(xp=0, rewardItems=[{"id": item, "count": 1, "choice": True} for item in (13584, 13583, 13582)])
+        if not quest["end"]:
+            quest.setdefault("unresolvedRequirements", []).append(
+                "This Collector's Edition gift requires the Thendal Grove voucher. "
+                "The hand-in location is unverified. Only Harvesting Windstones is confirmed for Dalia the Collector.")
     if qid in FOREVER_PARCELS:
         parcel = row["source_item_id"] or quest.get("sourceItem")
         if not parcel:

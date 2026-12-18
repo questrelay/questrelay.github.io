@@ -49,12 +49,29 @@ it("explains quest-log windows, one-time encounters and repeatable exchanges in 
   expect(lookup(5525, { questsDone: [5525] })).toBe("The starting quest history records a previous turn-in.");
 });
 
+it.each([
+  [912, /alpha.*disguise/i],
+  [1174, /race ticket.*unused/i],
+  [1283, /dialogue/i],
+  [7962, /test.*rabbit/i],
+] as const)("explains the historical record for #%i without inventing a quest giver", (id, evidence) => {
+  const guide = { character: emptyCharacter(1, 1, 60), preferences: defaultPreferences(60) };
+  const [match] = catalogQuestMatches(world, guide, "#" + id);
+  expect(match.reason).toMatch(evidence);
+  expect(match.reason).toMatch(/no verified.*Forever/i);
+  expect(match.quest).toMatchObject({ start: null, end: null, routeRestriction: match.reason });
+});
+
 it("shows the voucher's written destination and explains incomplete Zephras Isle objectives", () => {
   const guide = { character: emptyCharacter(1, 1, 12), preferences: defaultPreferences(20) };
   const find = (id: number) => catalogQuestMatches(world, guide, String(id))[0];
   expect(find(92454).turnIn).toMatch(/Thendal Grove Gift Voucher.*Dalia Windbreeze/);
-  expect(find(94901).reason).toMatch(/Gustjumper frogs.*quantity/);
-  expect(find(94902).reason).toMatch(/grapes.*quantity/);
+  expect(find(92454).reason).toMatch(/Collector's Edition.*Thendal Grove.*unverified/);
+  expect(find(92454).quest.end).toBeNull();
+  expect(find(94901).reason).toMatch(/placeholder.*Gustjumper frogs.*quantity/i);
+  expect(find(94902).reason).toMatch(/placeholder.*grapes.*quantity/i);
+  const held = { ...guide, character: { ...guide.character, questLog: [{ questId: 92454, title: "Welcome!" }] } };
+  expect(catalogQuestMatches(world, held, "Welcome!")[0].reason).toContain("Dalia the Collector");
 });
 
 it("keeps Tallow open after unrelated Hammerfall work for every eligible Horde class and closes it for the first hunt", async () => {

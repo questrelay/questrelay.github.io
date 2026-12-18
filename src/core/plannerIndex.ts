@@ -38,6 +38,10 @@ export class PlannerQuestIndex {
   readonly gateSpells = new Set<number>();
   readonly summonHelpers: Set<number>;
 
+  wasInOpeningLog(id: number): boolean {
+    return this.logObjectives.has(id);
+  }
+
   objectivesFor(quest: Quest): PlannedObjective[] {
     return this.logObjectives.get(quest.id) ?? quest.objectives;
   }
@@ -89,7 +93,7 @@ export class PlannerQuestIndex {
     }
     // A supplied pack is available at a fresh pickup. For a carried quest,
     // a complete bag snapshot can establish that the pack and contents are gone.
-    if (this.logObjectives.has(quest.id) && this.request.character.bagItems != null &&
+    if (this.wasInOpeningLog(quest.id) && this.request.character.bagItems != null &&
       remaining.some(o => o.bagContainer && !stock?.has(o.bagContainer))) return null;
     if (remaining.some(o => o.bagContainer || o.exchangeInput)) {
       const opened = new Set<number>();

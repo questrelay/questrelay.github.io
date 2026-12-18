@@ -47,6 +47,7 @@ import passenger_transit
 import reviewed_instance_doors
 import forever_dungeons
 import forever_hyjal
+import forever_azshara
 import forever_chain_quests
 import forever_reputation_quests
 import reviewed_regional_contacts
@@ -852,6 +853,7 @@ def main() -> None:
     finally:
         source.close()
     forever_chain_quests.include(con)
+    forever_azshara.include(con)
     subprocess.run(["node", str(HERE / "terrain.mjs"), str(db_path), str(out / "terrain.bin")], check=True)
     maps = load_maps(con, maps_dir)
     map_by_area = {m["area"]: m for m in maps if m["area"] and m["kind"] == 3}
@@ -1165,6 +1167,8 @@ def main() -> None:
     # https://www.wowhead.com/forever/npc=270451/executor-asharell
     item_sources[279415] = [{"type": "npc", "id": 270451, "chance": round(167 / 228, 6), "observedLoot": True}]
     apply_reviewed_loot(item_sources, items, item_names)
+    reviewed_class_actions.confirm_fire_totem_loot(item_sources)
+    forever_azshara.confirm_loot(item_sources)
     apply_runecloth_drops(item_sources, npcs)
     # Measured Forever drops.
     # https://wowfwiki.com/wiki/Al%27Aketh_Cultist%27s_Ear
@@ -1499,10 +1503,15 @@ def main() -> None:
                 approach = {**instance_entrances[1583], "area": 25, "source": "approach"}
                 ref.update(approach, locations=[approach], instruction="Enter Blackrock Mountain and use the Extra-Dimensional Ghost Revealer on the balcony outside Blackrock Spire.")
             if kind == "object" and eid == 180652:
-                # Questie 10089 is an island-local frame. VMaNGOS GUID 50475
-                # projects to 65.82, 129.70 on Tanaris, across fatigue water.
-                ref["instruction"] = ("Find the dirt on the southernmost island beyond Land's End Beach. "
-                                      "For the fatigue crossing, complete Love Song for Narain and return to Meridith the Mermaiden for her swim-speed song.")
+                # Questie area 10089 means the Azeroth world map (UiMap 947).
+                # Both its point and VMaNGOS GUID 50475 fall south of Tanaris.
+                ref["instruction"] = (
+                    "Find the southernmost island on the Azeroth world map (29.99, 89.15), beyond the Tanaris map. "
+                    "Before the fatigue crossing, find Meridith the Mermaiden underwater in Tanaris (59.43, 96.05). "
+                    "While Draconic for Dummies is active, you can take the optional Love Song for Narain, "
+                    "deliver her letter and return to her for the swim-speed buff. "
+                    "Swim south from the crashed gyrocopter on Land's End Beach to the second island, "
+                    "past the metal framework. Turn in Draconic for Dummies at the dirt and pick up rAnS0m there.")
             if kind == "npc" and ref["name"] == "Caretaker Alaric":
                 ref["instruction"] = "Enter the crypt in Stromgarde Keep."
             if not ref["locations"] and kind in ("npc", "object"):
@@ -1944,6 +1953,8 @@ def main() -> None:
         later = LATER_QUEST_LOCKS.get(qid)
         reviewed_interactions.apply(q, spawns)
         reviewed_class_actions.apply(q, r, items, npcs, spawns)
+        if qid == 1719:
+            reviewed_class_actions.affray(q, triggers[522], map_by_area[17]["bounds"])
         if qid == 78270:
             # Veenix exchanges a work order while C's solo job is active.
             # The shared description describes the parent quest, not a second horn.
@@ -2025,6 +2036,7 @@ def main() -> None:
         forever_reputation_quests.apply(q)
         if qid in hyjal:
             forever_hyjal.apply(q, hyjal[qid])
+        forever_azshara.apply(q, spawns)
         for variant in reviewed_pickpockets.quest_variants(q, quest_ids):
             forever_contact_handins.apply(variant, contact_handins)
             if variant.get("instantTurnIn") and (r["special_flags"] or 0) & 1:
@@ -2467,7 +2479,8 @@ def main() -> None:
     # ordinary quest route for acquiring the first set, including ZG's raid.
     # Reviewed outdoor sets can also be farmed after the first delivery.
     # Drop prerequisites are independent of the giver. See docs/reputation-methods.md.
-    outdoor_sets = {8466: (21377, "Deadwood furbolgs in Felwood"),
+    outdoor_sets = {86747: (235256, "Legashi satyrs in Azshara"),
+                    8466: (21377, "Deadwood furbolgs in Felwood"),
                     8467: (21377, "Deadwood furbolgs in Felwood"),
                     8469: (21383, "Winterfall furbolgs in Winterspring"),
                     93459: (258771, "Al'Aketh Stormchasers on Zephras Isle")}

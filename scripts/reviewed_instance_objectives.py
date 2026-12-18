@@ -16,8 +16,8 @@ DALARAN_RESIDENTS = {246016, 246017, 246020, 246600, 246664, 247001, 247003, 247
 # encounter source. A marketable material alone does not establish membership.
 OUTDOOR_DUNGEON_QUESTS = {
     719: {1740},  # Small Soran'ruk fragments in Blackfathom Deeps.
-    209: {1654, 1740},  # Jordan's hammer and the large Soran'ruk fragment.
-    1581: {1654},  # Whitestone Oak Lumber from Goblin Woodcarvers.
+    209: {1654, 1740, 95036},  # Jordan's hammer, the large Soran'ruk fragment and Trevan's ingot.
+    1581: {1654, 95036},  # Whitestone Oak Lumber from Goblin Woodcarvers.
     491: {1701, 1838, 79360, 96264},  # Roogug's vial and Charlga's note.
     796: {1951},  # Rituals of Power, in the Monastery library.
     1337: {1956},  # Obsidian Sentinel's power source.
@@ -62,6 +62,8 @@ STEPS = {
     # quest ID, objective index: instance area, directions
     (1654, 1): (1581, "Loot Whitestone Oak Lumber from a Goblin Woodcarver inside the Deadmines."),
     (1654, 3): (209, "Pick up Jordan's Smithing Hammer in the stables inside Shadowfang Keep."),
+    (95036, 2): (1581, "Keep Trevan's notes in your bags and loot Whitestone Oak Lumber from a Goblin Woodcarver in the Deadmines."),
+    (95036, 3): (209, "Take an Enchanted Silver Ingot from the table beside Archmage Arugal in Shadowfang Keep."),
     (1740, 1): (719, "Loot three Soran'ruk Fragments from Twilight Acolytes inside Blackfathom Deeps."),
     (1740, 2): (209, "Loot a Large Soran'ruk Fragment from a Shadowfang Darksoul inside Shadowfang Keep."),
     (1144, 1): (491, "Escort Willix from his cage to the Razorfen Kraul exit."),
