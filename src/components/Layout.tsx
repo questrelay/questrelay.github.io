@@ -4,11 +4,19 @@ import { NavItem } from "./NavItem";
 import { CharacterChip } from "./CharacterChip";
 import { SourceCodeLink } from "./SourceCodeLink";
 import { classInfo, raceInfo } from "../core/data";
-import { ChevronsLeft, ChevronsRight, Compass, LayoutDashboard, Map, PlusCircle, PlugZap, Settings, Star } from "lucide-react";
+import { characterPath, journeyPath, rosterSnapshot, snapshotKey } from "../core/characterRoster";
+import { ChevronsLeft, ChevronsRight, Compass, Map, PlusCircle, PlugZap, Settings, Star } from "lucide-react";
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { route, navigate, settings, setSettings, profile, dataset } = useApp();
+  const { route, navigate, settings, setSettings, profile: syncedProfile, roster, activeId, dataset, progressMap } = useApp();
   const page = route.page;
+  const selectedId = route.page === "guide" || route.page === "journey" ? route.id ?? activeId : null;
+  const entry = selectedId ? roster.find(row => row.guides.some(guide => guide.id === selectedId))
+    : roster.find(row => route.page === "character"
+      ? row.profile && snapshotKey(row.profile) === route.key
+      : row.profile === syncedProfile);
+  const selected = entry?.guides.find(guide => guide.id === selectedId);
+  const profile = entry && rosterSnapshot(entry);
   const sidebarAction = settings.compactSidebar ? "Expand sidebar" : "Collapse sidebar";
   const SidebarChevron = settings.compactSidebar ? ChevronsRight : ChevronsLeft;
   const cls = profile && dataset ? classInfo(dataset, profile.class) : undefined;
@@ -35,8 +43,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
 
           <nav className="nav" aria-label="Main navigation">
-            <NavItem icon={<Map size={18} />} label="My guides" active={page === "guides" || page === "guide"} onClick={() => navigate("guides")} />
-            <NavItem icon={<LayoutDashboard size={18} />} label="Dashboard" active={page === "dashboard"} onClick={() => navigate("dashboard")} />
+            <NavItem icon={<Map size={18} />} label="My guides" active={page === "guides" || page === "guide" || page === "journey" || page === "character"} onClick={() => navigate("guides")} />
             <NavItem icon={<PlusCircle size={18} />} label="New guide" active={page === "new"} onClick={() => navigate("new")} />
             <NavItem icon={<Star size={18} />} label="Reputation" active={page === "reputation"} onClick={() => navigate("reputation")} />
             <NavItem icon={<PlugZap size={18} />} label="Addon" active={page === "addon"} onClick={() => navigate("addon")} />
@@ -45,14 +52,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
           <div className="sidebar-spacer" />
 
-          {profile && (
+          {entry && profile && (
             <CharacterChip
               name={profile.name}
-              level={profile.level}
+              level={selected ? Math.max(profile.level, progressMap[selected.id]?.level ?? 0) : profile.level}
               race={race?.name ?? "Unknown"}
               className={cls?.name ?? "Adventurer"}
               color={cls?.color ?? "#e0b85c"}
-              onClick={() => navigate("settings")}
+              onClick={() => navigate(selected ? journeyPath(selected.id, "character") : characterPath(entry))}
             />
           )}
 

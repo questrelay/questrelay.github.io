@@ -42,7 +42,7 @@ export function SetupPage() {
   const finish = async (goNew: boolean) => {
     if (character.name.trim() && !await setProfile(character)) return;
     if (!await update({ onboardingDone: true, setupTargetLevel: targetLevel })) return;
-    navigate(goNew ? "new" : "dashboard");
+    navigate(goNew ? "new" : "guides");
   };
 
   const installAddon = async () => {
@@ -197,7 +197,7 @@ export function SetupPage() {
               </div>
               <div className="ready-actions">
                 <Button variant="primary" size="lg" onClick={() => finish(true)} icon={<Sparkles size={17} />}>Create my first guide</Button>
-                <Button variant="ghost" size="lg" onClick={() => finish(false)}>Go to dashboard</Button>
+                <Button variant="ghost" size="lg" onClick={() => finish(false)}>Go to My guides</Button>
               </div>
               <p className="muted small">Tip: you can paste your profile or import a character from the addon on the character step.</p>
             </div>

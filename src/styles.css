@@ -1223,12 +1223,12 @@ code {
   overflow-wrap: anywhere;
   --quality: var(--text);
 }
-.reward-item-card[data-quality="0"] { --quality: var(--muted); }
-.reward-item-card[data-quality="2"] { --quality: light-dark(#24702a, #73df67); }
-.reward-item-card[data-quality="3"] { --quality: light-dark(#235fab, #78b6ff); }
-.reward-item-card[data-quality="4"] { --quality: light-dark(#823da6, #d292ff); }
-.reward-item-card[data-quality="5"] { --quality: light-dark(#974c07, #ffa64d); }
-.reward-item-card:is([data-quality="6"], [data-quality="7"]) { --quality: var(--gold-strong); }
+:is(.reward-item-card, .equipment-slot)[data-quality="0"] { --quality: var(--muted); }
+:is(.reward-item-card, .equipment-slot)[data-quality="2"] { --quality: light-dark(#24702a, #73df67); }
+:is(.reward-item-card, .equipment-slot)[data-quality="3"] { --quality: light-dark(#235fab, #78b6ff); }
+:is(.reward-item-card, .equipment-slot)[data-quality="4"] { --quality: light-dark(#823da6, #d292ff); }
+:is(.reward-item-card, .equipment-slot)[data-quality="5"] { --quality: light-dark(#974c07, #ffa64d); }
+:is(.reward-item-card, .equipment-slot):is([data-quality="6"], [data-quality="7"]) { --quality: var(--gold-strong); }
 .reward-item-card > header { display: flex; align-items: center; gap: 9px; }
 .reward-item-card h3 { color: var(--quality); font: 650 15px/1.25 var(--font-body); }
 .reward-item-quality, .reward-item-count { color: var(--text-soft); font-size: 11px; }

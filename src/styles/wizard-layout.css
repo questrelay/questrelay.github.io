@@ -3,6 +3,18 @@
 .wizard-page { height: auto; min-height: 0; }
 .wizard-page > .profile-sync-card { margin-bottom: 8px; }
 .wizard-main, .wizard-aside, .setup-card, .generation > * { min-width: 0; }
+.wizard-main > .section-title:has(.wizard-character-source) { flex-wrap: wrap; align-items: center; }
+.wizard-character-source {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  flex: 1 1 30rem; min-width: 0; max-width: 36rem;
+}
+.wizard-character-source .select {
+  flex: 1 1 17rem; min-width: 0; max-width: 100%;
+  min-height: 52px; font-size: 14px; padding-block: 6px;
+}
+.wizard-character-source .select > span, .character-select-option > span { min-width: 0; }
+.character-select-option .roster-identity { font-size: 14px; padding-block: 2px; }
+.wizard-character-source .button { flex: none; }
 .wizard-review-body { display: grid; gap: 12px; }
 .wizard-review-body .field, .wizard-review-body .summary-line { margin: 0; }
 .wizard-review .review-grid {

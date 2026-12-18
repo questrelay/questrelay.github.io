@@ -755,6 +755,19 @@ export interface ClassTravelSnapshot {
   castMs: number;
 }
 
+export interface EquippedItem {
+  /** WoW inventory slot, 1 through 19. Two slots can hold the same item ID. */
+  slot: number;
+  id: number;
+  name?: string;
+  quality?: number;
+  icon?: number;
+  sellCopper?: number;
+  lines?: { text: string; right?: string; tone?: "effect" }[];
+}
+
+export type CharacterAttributes = Partial<Record<"health" | "armor" | "strength" | "agility" | "stamina" | "intellect" | "spirit", number>>;
+
 export interface CharacterProfile {
   /** Recent intervals between consecutive credited solo kills on the same outdoor step. */
   farmSamples?: { npcId: number; level: number; ms: number }[];
@@ -765,6 +778,9 @@ export interface CharacterProfile {
   equippedTrinkets?: number[];
   /** IDs in worn equipment slots, kept separate from carried stacks. */
   equippedGear?: number[];
+  /** Presentation only. Missing on older snapshots, empty when no items were worn. */
+  equipment?: EquippedItem[];
+  attributes?: CharacterAttributes;
   /** Free general-purpose slots across the backpack and equipped bags. */
   bagFreeSlots?: number;
   /** Known stack limits by carried item ID. */

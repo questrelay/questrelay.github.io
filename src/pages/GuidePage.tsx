@@ -1,6 +1,7 @@
 import { hasManualTraining } from "../core/trainingPreferences";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { profileForGuide, useApp } from "../state";
+import { journeyPath } from "../core/characterRoster";
 import { GuideMapCard } from "../components/MapView";
 import { GuideSteps } from "../components/GuideSteps";
 import { auctionStandingOutlook } from "../core/auctionStandings";
@@ -128,7 +129,7 @@ export function GuidePage({ id }: { id: string }) {
   };
   return (
     <div className={`page guide-page${tab === "steps" ? " guide-page-steps" : ""}`}>
-      <button className="back-link" onClick={() => navigate("guides")}><ArrowLeft size={16} /> All guides</button>
+      <button className="back-link" onClick={() => navigate(journeyPath(guide.id))}><ArrowLeft size={16} /> Back to journey</button>
       <PageHeader
         headingRef={heading}
         eyebrow={active ? "Active guide" : "Guide"}

@@ -1,5 +1,6 @@
 import { verifiedPassengerSnapshot } from "./passengerObservations";
 import { validFarmSamples } from "./farmPace";
+import { characterAttributes, equippedItems } from "./equipment";
 import { CLASS_TRAVEL_SPELLS, sanitizeClassTravel } from "./classTravel";
 import { savedBundleItems } from "./questBundleItems";
 import { DEFAULT_QUEST_PICKUPS } from "./questPickupSettings";
@@ -724,6 +725,8 @@ export function sanitizeProfile(profile: Partial<CharacterProfile>, dataset: Dat
       ? profile.equippedTrinkets.filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 2) : undefined,
     equippedGear: Array.isArray(profile.equippedGear)
       ? profile.equippedGear.filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 19) : undefined,
+    equipment: equippedItems(profile.equipment),
+    attributes: characterAttributes(profile.attributes),
     bagFreeSlots: profile.bagFreeSlots != null && Number.isSafeInteger(profile.bagFreeSlots) && profile.bagFreeSlots >= 0
       ? profile.bagFreeSlots : undefined,
     bagStackSizes: sanitizeItemCounts(profile.bagStackSizes),

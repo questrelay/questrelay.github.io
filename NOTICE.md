@@ -299,6 +299,19 @@ Then run `python scripts/reward-item-icons.py --tables PATH --game WOW_ROOT --ca
 with Pillow installed. The script packs the reward textures from that game
 installation and writes the matching item index. [Icon packing script](scripts/reward-item-icons.py)
 
+The equipment icons in `src/data/equipment-items.webp` are Blizzard Entertainment
+artwork from WoW Forever 1.60.1.71542. The addon records the texture ID reported
+by the client. To rebuild the local index and sprite sheet, download
+`community-listfile.csv` from [wowdev](https://github.com/wowdev/wow-listfile/releases)
+and run `python scripts/reward-item-icons.py --equipment-listfile PATH --game WOW_ROOT --casclib LIBRARY`.
+
+The fallback names in `src/data/equipment-item-names.json` use data from
+[Efficient Games](https://efficient.games), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Quest Relay retains only valid item IDs and their English base names.
+Run `python scripts/equipment-names.py PATH` on the
+[Forever 1.60.1.71346 item hotfixes](https://github.com/JIVESCORP/eg-link-output-wowf/blob/cc1a3c7a35079b9d1b5e4fdbbd742d7fbaad036a/data/wowf/1.60.1.71346/item_hotfixes.enUS.json)
+to regenerate the file.
+
 The reward stat cards include Blizzard's item data and English in-game effect
 descriptions as displayed by Wowhead for WoW Forever. Quest Relay bundles the
 item's own tooltip rows, including equipment stats, restrictions, and effects.

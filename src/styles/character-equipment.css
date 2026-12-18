@@ -1,0 +1,128 @@
+.character-equipment {
+  container: equipment / inline-size;
+}
+.character-equipment > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.equipment-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(176px, 28%, 320px) minmax(0, 1fr);
+  grid-template-areas: "left character right" "weapons weapons weapons";
+  gap: 8px 12px;
+}
+.equipment-left, .equipment-right, .equipment-weapons, .equipment-legacy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.equipment-left { grid-area: left; }
+.equipment-right { grid-area: right; }
+.equipment-weapons { grid-area: weapons; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.character-equipment > p { margin-bottom: 10px; }
+.equipment-legacy { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.equipment-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border-soft);
+  background: var(--panel-2);
+  border-radius: 7px;
+  padding: 4px 8px;
+  min-width: 0;
+  text-align: left;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.25;
+}
+.equipment-slot.empty { color: var(--muted); background: transparent; }
+.equipment-icon {
+  display: grid;
+  place-items: center;
+  box-sizing: content-box;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--quality, var(--border));
+  border-radius: 5px;
+  color: var(--quality, var(--muted));
+  background: var(--bg-soft);
+}
+.equipment-icon .quest-reward-item-icon { width: 100%; height: 100%; }
+.equipment-icon .quest-reward-item-icon + svg { display: none; }
+.equipment-slot > span:last-child { min-width: 0; }
+.equipment-slot small { display: block; font-size: 11px; color: var(--muted); }
+.equipment-slot strong {
+  display: block;
+  color: var(--quality, var(--text));
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.equipment-slot[aria-describedby], button.equipment-slot:hover, .equipment-slot:focus-visible {
+  border-color: var(--quality, var(--gold));
+  background: var(--panel-hover);
+  outline-offset: -2px;
+}
+.equipment-character {
+  grid-area: character;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 16px;
+  min-width: 0;
+  background: radial-gradient(ellipse at 50% 20%, color-mix(in srgb, var(--class-color) 15%, transparent), transparent 68%), var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.equipment-identity { min-width: 0; text-align: center; }
+.equipment-portrait {
+  position: relative;
+  width: fit-content;
+  margin: 0 auto 12px;
+}
+.equipment-portrait img { display: block; border-radius: 50%; border: 2px solid var(--class-color); background: var(--bg); }
+.equipment-portrait img + img { position: absolute; bottom: -2px; right: -6px; border-color: var(--gold); }
+.equipment-identity strong { display: block; font: 700 18px/1.3 var(--font-display); overflow-wrap: anywhere; }
+.equipment-identity span { font-size: 13px; color: var(--class-color); }
+.equipment-character dl { margin: 0; width: min(100%, 220px); font-size: 13px; }
+.equipment-character dl div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.equipment-character dt { text-transform: capitalize; color: var(--text-soft); }
+.equipment-character dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.equipment-character dl div + div { border-top: 1px solid var(--border-soft); }
+.equipment-tooltip {
+  width: min(316px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  z-index: 1000;
+  border-radius: 9px;
+  box-shadow: 0 10px 34px rgb(0 0 0 / 38%);
+}
+.equipment-tooltip .reward-item-card { border-color: color-mix(in srgb, var(--quality) 48%, var(--border)); }
+@container equipment (max-width: 630px) {
+  .equipment-sheet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "character character" "left right" "weapons weapons";
+    gap: 6px;
+  }
+  .equipment-character { flex-direction: row; justify-content: space-evenly; padding: 10px; }
+  .equipment-character dl { width: min(50%, 190px); }
+  .equipment-character dl div { padding: 2px 0; }
+  .equipment-slot { gap: 6px; padding: 5px; font-size: 12px; }
+  .equipment-icon { width: 28px; height: 28px; }
+}
+@container equipment (max-width: 480px) {
+  .equipment-weapons { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .equipment-identity strong { font-size: 15px; }
+  .equipment-identity span, .equipment-character dl { font-size: 11px; }
+  .equipment-portrait img:first-child { width: 60px; height: 60px; }
+}

@@ -101,7 +101,7 @@ for (const engine of [firefox, webkit]) {
       await page.getByRole("button", { name: "Download addon files" }).waitFor();
       await page.goto(new URL("#/setup", site).href);
       await firstGuide.waitFor();
-      assert.equal(new URL(page.url()).hash, "#/dashboard");
+      assert.equal(new URL(page.url()).hash, "#/");
       await page.goBack();
       await page.getByRole("heading", { name: "Addon", exact: true }).waitFor();
 
@@ -152,6 +152,7 @@ test("a returning browser opens its saved guide even with incomplete setup", asy
     await heading.waitFor();
     await page.goto("about:blank");
     await page.goto(new URL("#/setup", site).href);
+    await page.getByRole("region", { name: "Saved guides" }).getByRole("link", { name, exact: true }).click();
     const openGuide = page.getByRole("button", { name: "Open guide", exact: true });
     await openGuide.click();
     await heading.waitFor();

@@ -132,6 +132,85 @@ async function openWizard() {
   return { page, sync, name };
 }
 
+async function viewCharacter(page, name) {
+  await page.getByRole("navigation").getByRole("button", { name: "My guides" }).click();
+  await page.getByRole("region", { name: "Characters" }).getByRole("link", { name: new RegExp(name) }).click();
+}
+
+test("equipment follows the selected character, including empty slots, duplicate rings and legacy profiles", async t => {
+  const { page, sync } = await openWizard();
+  t.after(() => page.close());
+  const boots = "Revelosh's Boots of the Beast";
+  const ring = { id: 12001, name: "Test ring", quality: 2 };
+  const snapshot = { ...disk, equippedGear: [9387, ring.id, ring.id], attributes: { strength: 218, health: 5343 },
+    equipment: [{ id: 9387, slot: 8, name: boots, quality: 3, icon: 132589, sellCopper: 8087,
+      lines: [{ text: "Feet", right: "Plate" }, { text: "+6 Strength" }, { text: "Durability 65 / 65" }] },
+      { ...ring, slot: 11 }, { ...ring, slot: 12 }] };
+  await page.evaluate(profile => { window.diskResult = JSON.stringify(profile); }, snapshot);
+  await sync.click();
+  const panel = page.getByRole("region", { name: "Equipment" });
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("questrelay.v1.profile"))?.equipment?.length === 3);
+  assert.equal(await panel.count(), 0);
+  await viewCharacter(page, disk.name);
+  const feet = panel.getByRole("button", { name: /Feet.*Revelosh/ });
+  await feet.waitFor({ timeout: 5000 });
+  assert.equal(await feet.locator(".quest-reward-item-icon").count(), 1);
+  assert.equal(await panel.getByRole("button", { name: /Test ring/ }).count(), 2);
+  assert.match(await panel.innerText(), /218/);
+  assert.match(await panel.innerText(), /Empty/i);
+  const tip = page.getByRole("tooltip");
+  await feet.hover();
+  await tip.waitFor({ timeout: 2500 });
+  assert.match(await tip.innerText(), /Plate/);
+  assert.match(await tip.innerText(), /\+6 Strength/);
+  assert.match(await tip.innerText(), /65 \/ 65/);
+  await page.keyboard.press("Escape");
+  assert.equal(await tip.count(), 0);
+  await page.mouse.move(0, 0);
+  await feet.focus();
+  await tip.waitFor({ timeout: 2500 });
+  await page.setViewportSize({ width: 360, height: 750 });
+  await feet.click();
+  const bounds = await tip.boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 360 && bounds.y >= 0 && bounds.y + bounds.height <= 750);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole("navigation").getByRole("button", { name: "New guide" }).click();
+  await page.getByRole("button", { name: "Custom character", exact: true }).click();
+  assert.equal(await tip.count(), 0);
+  assert.equal(await feet.count(), 0);
+  await page.getByRole("button", { name: "Paste profile" }).click();
+  await page.getByLabel(/copy the profile string/i).fill(addonProfileExport({ ...pasted, equippedGear: [777777] }));
+  await page.getByRole("button", { name: "Import profile" }).click();
+  await page.getByRole("button", { name: "Import profile" }).waitFor({ state: "hidden" });
+  await viewCharacter(page, pasted.name);
+  await panel.getByText("Item 777777", { exact: true }).waitFor({ timeout: 5000 });
+  assert.doesNotMatch(await panel.innerText(), /Revelosh|Test ring/);
+  assert.match(await panel.innerText(), /sync|addon/i);
+});
+
+test("only a complete 19-item legacy profile has unambiguous slot positions", async t => {
+  const { page, sync } = await openWizard();
+  t.after(() => page.close());
+  const ids = Array.from({ length: 19 }, (_, i) => 900000 + i);
+  ids[3] = 38;
+  const update = async equippedGear => {
+    await page.evaluate(profile => { window.diskResult = JSON.stringify(profile); }, { ...disk, equippedGear });
+    await sync.click();
+    await page.waitForFunction(count => JSON.parse(localStorage.getItem("questrelay.v1.profile"))?.equippedGear?.length === count, equippedGear.length);
+    await viewCharacter(page, disk.name);
+  };
+  await update(ids);
+  const panel = page.getByRole("region", { name: "Equipment" });
+  await panel.getByRole("button", { name: /Shirt.*Recruit's Shirt/ }).waitFor({ timeout: 5000 });
+  assert.equal(await panel.getByRole("button", { name: /Tabard.*900018/ }).count(), 1);
+  assert.match(await panel.innerText(), /update the addon/i);
+  await page.getByRole("navigation").getByRole("button", { name: "New guide" }).click();
+  await update(ids.slice(1));
+  await panel.locator(".equipment-legacy").waitFor({ timeout: 5000 });
+  assert.equal(await panel.getByRole("button", { name: /Shirt.*Recruit/ }).count(), 0);
+  assert.equal(await panel.getByRole("button", { name: /Recruit's Shirt/ }).count(), 1);
+});
+
 test("synced alts without guides keep their own profile after a restart", async () => {
   const { page } = await openWizard();
   try {
@@ -146,9 +225,9 @@ test("synced alts without guides keep their own profile after a restart", async 
     await roster.waitFor({ timeout: 5000 });
     assert.match(await roster.innerText(), /Pastedmage/);
     await roster.getByText("Diskwarrior", { exact: true }).click();
-    await roster.getByText(/quests completed/i).filter({ visible: true }).waitFor();
+    await page.getByText(/quests completed/i).filter({ visible: true }).first().waitFor();
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("questrelay.v1.profile")).name), pasted.name);
-    await roster.getByRole("button", { name: "Create guide for Diskwarrior" }).click();
+    await page.getByRole("button", { name: "Create guide for Diskwarrior" }).click();
     const name = page.getByLabel("Character name", { exact: true });
     await name.waitFor();
     assert.equal(await name.inputValue(), disk.name);
@@ -232,8 +311,8 @@ const savedGuide = {
     levelCurve: [], xpBreakdown: { quests: 0 } },
 };
 
-for (const viaDashboard of [false, true]) {
-  test(`desktop setup keeps the chosen goal when creating a guide ${viaDashboard ? "after reopening the dashboard" : "immediately"}`, async t => {
+for (const viaLibrary of [false, true]) {
+  test(`desktop setup keeps the chosen goal when creating a guide ${viaLibrary ? "after reopening My guides" : "immediately"}`, async t => {
     const page = await browser.newPage();
     t.after(() => page.close());
     await page.addInitScript(character => {
@@ -246,16 +325,16 @@ for (const viaDashboard of [false, true]) {
     await target.getByRole("button", { name: "Decrease" }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByText(/level 58 to 59/).waitFor();
-    const create = page.getByRole("button", { name: "Create my first guide", exact: true });
-    if (viaDashboard) {
+    const create = page.getByRole("button", { name: viaLibrary ? "Create your first guide" : "Create my first guide", exact: true });
+    if (viaLibrary) {
       await page.getByRole("button", { name: "Finish setup" }).click();
-      await page.waitForURL("**/#/dashboard");
+      await page.waitForURL("**/#/guides");
       await page.reload();
     }
     await create.click();
     await page.getByRole("heading", { name: "Build your route" }).waitFor();
     assert.equal(await target.locator(".stepper-value").textContent(), "59");
-    if (viaDashboard) return;
+    if (viaLibrary) return;
     await page.getByRole("button", { name: "Generate", exact: true }).click();
     await page.getByLabel(/Route search workers/).selectOption("1");
     await page.getByRole("button", { name: "Generate guide", exact: true }).click();
@@ -288,7 +367,7 @@ test("desktop setup displays a save error and can finish after retrying", async 
   assert.ok(await finish.isVisible());
   await page.evaluate(() => { window.failSetupWrite = null; });
   await finish.click();
-  await page.waitForURL("**/#/dashboard");
+  await page.waitForURL("**/#/guides");
 });
 
 test("desktop setup keeps a manually chosen game folder when automatic detection finishes later", async t => {
@@ -329,12 +408,21 @@ test("My guides keeps each character's last known location when a name is reused
     await page.goto(server.resolvedUrls.local[0] + "#/guides");
     const card = name => page.getByRole("article").filter({ has: page.getByRole("link", { name }) });
     async function checkLocations() {
+      await page.getByRole("region", { name: "Saved guides" }).waitFor();
       await card("First journey").getByText("Last known location: Tanaris", { exact: true }).waitFor({ timeout: 4000 });
       await card("Second journey").getByText("Last known location: Thunder Bluff", { exact: true }).waitFor({ timeout: 4000 });
     }
     await checkLocations();
     await page.reload();
     await checkLocations();
+    for (const [name, zone] of [["First journey", "Tanaris"], ["Second journey", "Thunder Bluff"]]) {
+      await card(name).getByRole("link", { name }).click();
+      await page.getByRole("tabpanel", { name: "Journey" }).waitFor();
+      await page.getByRole("tab", { name: "Character" }).click();
+      await page.getByRole("tabpanel", { name: "Character" }).waitFor();
+      assert.ok((await page.locator("main").innerText()).includes("Last known location: " + zone));
+      await page.getByRole("main").getByRole("button", { name: "My guides" }).click();
+    }
   } finally { await page.close(); }
 });
 
@@ -370,6 +458,200 @@ test("regenerating a saved guide restores its search settings and saves changes 
     assert.equal(await duration.inputValue(), "20");
     assert.equal(await page.getByLabel(/Route search workers/).inputValue(), "1");
   } finally { await page.close(); }
+});
+
+async function checkCharacterIcons(row, race, cls) {
+  const icons = await row.locator("img").evaluateAll(images => Promise.all(images.map(async image => {
+    await image.decode();
+    const { width, height } = image.getBoundingClientRect();
+    return { file: image.currentSrc.split("/").pop(), visible: image.checkVisibility() && width >= 20 && height >= 20, alt: image.alt };
+  })));
+  assert.deepEqual(icons, [race, cls].map(name => ({ file: name + ".webp", visible: true, alt: "" })));
+}
+
+test("New guide switches between saved characters and a clean custom draft without following a different guide", async t => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  t.after(() => page.close());
+  const mage = { ...savedCharacter, ...pasted, realm: "East", zone: 12, zoneName: "Elwynn Forest", hearth: "Goldshire",
+    questsDone: [62, 83], questLog: [{ questId: 76, title: "The Jasperlode Mine" }], professions: [], xp: 174 };
+  const other = { ...mage, realm: "West", level: 28, questsDone: [], questLog: [], hearth: "Stormwind" };
+  const alt = { ...savedGuide, id: "mage", name: "Mage route", character: { ...mage, level: 22, updatedAt: "2025-10-01T12:00:00Z" },
+    preferences: { ...savedGuide.preferences, questBatchSize: 4, includeRareQuests: true } };
+  const solo = { ...savedGuide, id: "solo", character: { ...savedCharacter, name: "Solo", source: "manual", level: 23 } };
+  await page.addInitScript(values => {
+    for (const [k, v] of Object.entries(values)) localStorage.setItem("questrelay.v1." + k, JSON.stringify(v));
+  }, { guides: [savedGuide, alt, { ...alt, id: "second" }, solo], profile: savedCharacter, otherProfiles: [mage, other],
+    active: savedGuide.id, progress: { solo: { guideId: "solo", completed: [], currentStepId: null, level: 31, xp: 222,
+      source: "addon", updatedAt: "2026-01-05T15:00:00Z" } } });
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.getByRole("navigation").getByRole("button", { name: "New guide" }).click();
+  const picker = page.getByRole("combobox", { name: "Saved character", exact: true });
+  const custom = page.getByRole("button", { name: "Custom character", exact: true });
+  const name = page.getByLabel("Character name", { exact: true });
+  const batch = page.getByRole("combobox", { name: "Outdoor quest batch size" });
+  const levels = () => page.locator(".character-levels .stepper-value").allTextContents();
+  await name.waitFor();
+  const savedData = () => page.evaluate(() => ["profile", "otherProfiles", "active", "guides", "progress"]
+    .map(key => localStorage.getItem("questrelay.v1." + key)));
+  const before = await savedData();
+  assert.ok(await picker.isVisible());
+  await checkCharacterIcons(picker, "tauren", "warrior");
+  assert.match(await picker.innerText(), /Diskwarrior/);
+  const list = page.getByRole("listbox", { name: "Saved character" });
+  const choose = async pattern => {
+    await picker.click();
+    await list.getByRole("option", { name: pattern }).click();
+    await list.waitFor({ state: "hidden" });
+  };
+  await picker.click();
+  await list.waitFor();
+  assert.equal(await list.getByRole("option").count(), 4);
+  await checkCharacterIcons(list.getByRole("option", { name: /Diskwarrior/ }), "tauren", "warrior");
+  await checkCharacterIcons(list.getByRole("option", { name: /Pastedmage.*East/ }), "human", "mage");
+  await checkCharacterIcons(list.getByRole("option", { name: /Pastedmage.*West/ }), "human", "mage");
+  await checkCharacterIcons(list.getByRole("option", { name: /Solo/ }), "tauren", "warrior");
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "hidden" });
+  // Finish the initial entrance animation before measuring the character picker.
+  const controls = await picker.evaluateHandle(async picker => {
+    const page = picker.closest(".wizard-page");
+    await Promise.all(page.getAnimations().map(animation => animation.finished));
+    return { page, picker, field: page.querySelector("#character-name"), top: picker.getBoundingClientRect().top };
+  });
+  const checkStableForm = async () => {
+    const state = await controls.evaluate(({ page, picker, field, top }) => ({
+      page: page.isConnected, picker: picker.isConnected, field: field.isConnected,
+      moved: Math.abs(picker.getBoundingClientRect().top - top) > 1,
+    }));
+    assert.deepEqual(state, { page: true, picker: true, field: true, moved: false });
+  };
+  await picker.press("ArrowDown");
+  assert.equal(await name.inputValue(), "Pastedmage");
+  await checkStableForm();
+  await checkCharacterIcons(picker, "human", "mage");
+  assert.ok(await picker.evaluate(element => element === document.activeElement));
+  assert.deepEqual(await levels(), ["35", "55"]);
+  assert.equal(await batch.count(), 0);
+  assert.match(await page.locator(".profile-note").innerText(), /2 completed quests · 1 in log/);
+  assert.match(await page.locator(".profile-sync-card").innerText(), /level 35/);
+  await choose(/Pastedmage.*West/);
+  assert.deepEqual(await levels(), ["28", "60"]);
+  assert.match(await page.locator(".profile-note").innerText(), /Stormwind/);
+  assert.equal(await batch.count(), 0);
+  await choose(/Solo/);
+  assert.deepEqual(await levels(), ["31", "55"]);
+  await checkStableForm();
+  await choose(/Pastedmage.*East/);
+  await checkStableForm();
+  await page.setViewportSize({ width: 360, height: 780 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await custom.click();
+  assert.equal(await picker.locator("img").count(), 0);
+  assert.equal(await name.inputValue(), "");
+  assert.deepEqual(await levels(), ["1", "60"]);
+  assert.equal(await batch.count(), 0);
+  assert.equal(await page.locator(".profile-sync-card").count(), 0);
+  assert.doesNotMatch(await page.locator(".profile-note").innerText(), /Synced|Goldshire|Stormwind|Kargath/);
+  await name.fill("Scout");
+  await page.getByRole("button", { name: "Your journey" }).click();
+  assert.equal(await batch.inputValue(), "10");
+  assert.equal(await page.getByRole("switch", { name: /Include rare mob quests/ }).getAttribute("aria-checked"), "false");
+  await page.getByRole("button", { name: "Character", exact: true }).click();
+  assert.equal(await name.inputValue(), "Scout");
+  await choose(/Diskwarrior/);
+  await checkCharacterIcons(picker, "tauren", "warrior");
+  assert.equal(await name.inputValue(), "Diskwarrior");
+  assert.deepEqual(await savedData(), before);
+  await page.goto(server.resolvedUrls.local[0] + "#/regenerate/original");
+  await page.getByRole("button", { name: "Character", exact: true }).click();
+  assert.equal(await picker.count(), 0);
+  assert.equal(await custom.count(), 0);
+});
+
+test("the saved character picker and start level both use the newer guide snapshot", async t => {
+  const page = await openSavedWizard("new", { ...savedCharacter, level: 44, updatedAt: "2026-01-01T12:00:00Z" });
+  t.after(() => page.close());
+  const picker = page.getByRole("combobox", { name: "Saved character" });
+  assert.match(await picker.innerText(), /Level 47/);
+  assert.equal(await page.locator(".character-levels .stepper-value").first().textContent(), "47");
+  assert.match(await page.locator(".profile-sync-card").innerText(), /level 47/);
+});
+
+test("the guide generator saves a separate route for the chosen character and keeps the synced alt", async t => {
+  const alt = { ...savedCharacter, ...pasted, questsDone: [62], zone: 12, zoneName: "Elwynn Forest" };
+  const original = { ...savedGuide, generationSettings: { workers: 1, budgetMs: 10000 },
+    preferences: { ...savedGuide.preferences, questBatchSize: 6 } };
+  const page = await openSavedWizard("new", alt, original);
+  t.after(() => page.close());
+  const picker = page.getByRole("combobox", { name: "Saved character" });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const guideName = page.getByRole("textbox", { name: /Guide name/ });
+  await button("Generate").click();
+  await guideName.fill("Mage draft");
+  await button("Change start").click();
+  const start = page.getByRole("dialog", { name: "Choose a starting position" });
+  await start.getByLabel("X", { exact: true }).fill("43.5");
+  await start.getByLabel("Y", { exact: true }).fill("65.5");
+  await button("Use this start").click();
+  await button("Reset start").waitFor();
+  await button("Character").click();
+  await button("Paste profile or guide").click();
+  await page.locator(".inline-import").waitFor();
+  await picker.click();
+  await page.getByRole("option", { name: /Diskwarrior/ }).click();
+  assert.equal(await page.locator(".inline-import").count(), 0);
+  await button("Generate").click();
+  assert.equal(await guideName.inputValue(), "");
+  assert.equal(await button("Reset start").count(), 0);
+  assert.match(await page.locator(".route-start-description").innerText(), /Badlands/);
+  await page.getByRole("button", { name: "Generate guide", exact: true }).click();
+  await page.getByRole("button", { name: "Save guide", exact: true }).click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Regenerate", exact: true }).click();
+  await page.getByRole("button", { name: "Character", exact: true }).click();
+  assert.equal(await page.getByLabel("Character name", { exact: true }).inputValue(), savedCharacter.name);
+  assert.match(await page.locator(".profile-note").innerText(), /0 completed quests/);
+  await button("Your journey").click();
+  assert.equal(await page.getByRole("combobox", { name: "Outdoor quest batch size" }).inputValue(), "6");
+  await page.getByRole("navigation").getByRole("button", { name: "My guides" }).click();
+  await page.getByRole("link", { name: original.name, exact: true }).waitFor();
+  assert.equal(await page.locator(".guide-card").count(), 2);
+  const roster = page.getByRole("region", { name: "Characters" });
+  await checkCharacterIcons(roster.getByRole("link", { name: /Diskwarrior/ }), "tauren", "warrior");
+  await checkCharacterIcons(roster.getByRole("link", { name: new RegExp(alt.name) }), "human", "mage");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("questrelay.v1.profile")).name), alt.name);
+});
+
+test("a custom draft stays independent of background sync, even with the same name", async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const profile = { ...savedCharacter, race: 1, class: 1, questsDone: [62], bagItems: { 4458: 1 } };
+  await page.addInitScript(p => {
+    localStorage.setItem("questrelay.v1.profile", JSON.stringify(p));
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function(message, ...args) {
+      if (message.request?.character) window.requestSent = message.request;
+      return post.call(this, message, ...args);
+    };
+  }, profile);
+  await page.goto(server.resolvedUrls.local[0] + "#/new");
+  await page.getByLabel("Character name", { exact: true }).waitFor();
+  const custom = page.getByRole("button", { name: "Custom character", exact: true });
+  assert.ok(await custom.isVisible());
+  await custom.click();
+  await page.getByLabel("Character name", { exact: true }).fill(profile.name);
+  await page.evaluate(next => {
+    const key = "questrelay.v1.profile";
+    localStorage.setItem(key, JSON.stringify(next));
+    window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+  }, { ...profile, level: 51 });
+  await page.locator(".character-chip").getByText("51", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page.getByRole("button", { name: "Generate guide", exact: true }).click();
+  await page.waitForFunction(() => !!window.requestSent);
+  const { character } = await page.evaluate(() => window.requestSent);
+  assert.deepEqual([character.name, character.source, character.level], [profile.name, "manual", 1]);
+  assert.deepEqual([character.questsDone, character.questLog, character.professions], [[], [], []]);
+  assert.ok(!character.bagItems && !character.hearth && !character.realm);
 });
 
 test("a new guide starts with the synced alt when the active guide belongs to another character", async () => {

@@ -4,10 +4,9 @@ A simpler, visual World of Warcraft leveling planner for **WoW Forever**.
 
 [Generate your route online](https://questrelay.github.io/). Guides are calculated and saved in your browser. You can export a guide to keep a backup or use it with the in-game addon.
 
-Quest Relay turns the Forever quest world into a personal route: a character,
-the content you choose, a map, a list of concrete steps and a dashboard that
-shows how far you have come. A companion addon brings the same route into the
-game.
+Quest Relay plans a route around your character and the content you choose.
+Follow the route on a map, read each step and track your progress in **Journey**.
+A companion addon brings the same route into the game.
 
 This is an independent project. It reuses Factoruide's **quest data only** under
 GPL-3.0; the app, planner and addon are new. See [NOTICE.md](NOTICE.md).
@@ -17,8 +16,10 @@ GPL-3.0; the app, planner and addon are new. See [NOTICE.md](NOTICE.md).
 ## What is in this first version
 
 - **Desktop setup** — connect your WoW folder, install the addon and choose a character.
-- **A visual dashboard** — level and XP, guide progress, current step, next
-  steps, route map, XP mix and level curve.
+- **Journey** — level and XP, guide progress, current step and upcoming steps.
+  Open **Map** or **Insights** for the route, XP breakdown and level curve.
+- **Character** — equipped items with tooltips, stats, quest log, professions
+  and hearthstone from the latest addon sync.
 - **Guide generation** — character, professions, preferred/excluded zones,
   specific dungeons and reputation goals. It builds a greedy route first, then
   keeps trying variations and keeps the best one; **Save guide** takes what
@@ -49,11 +50,11 @@ GPL-3.0; the app, planner and addon are new. See [NOTICE.md](NOTICE.md).
 - **Desktop + web** — one React app; Tauri adds the WoW folder, addon install and
   automatic profile sync. The browser build works without either.
 
-![The web planner dashboard with the Create my first guide button and optional addon download](docs/welcome.png)
+![The web planner welcome screen with the Create my first guide button and optional addon download](docs/welcome.png)
 
 ![Route preferences with Honored selected as the Stormwind reputation goal](docs/preferences.png)
 
-![Alden’s dashboard showing progress toward level 10, the current quest turn-in and the next four steps](docs/dashboard.png)
+![Alden’s progress toward level 10, the current quest turn-in and the next four steps](docs/dashboard.png)
 
 ![The Addon connection tab with downloads, a button to copy the active guide, and in-game commands](docs/addon.png)
 
@@ -101,7 +102,7 @@ In either edition, use **Settings → Install / update addon** to update the in-
 
 While you follow a solo outdoor kill, collection or reputation step, the addon times consecutive kills of the listed enemies. The interval includes looting, moving between pulls and short recovery breaks. Six consecutive kills give five intervals, enough to start using your average for similar enemies. The planner keeps separate averages for enemies near your level and those six or more levels below you.
 
-To use these measurements on desktop, type `/reload` in WoW or log out, then sync the character. On the website, paste a fresh `/qr profile` export. Check **Solo farming** on the character page and regenerate the guide. Existing guides keep their original estimates.
+To use these measurements on desktop, type `/reload` in WoW or log out, then sync the character. On the website, paste a fresh `/qr profile` export. Check **Solo farming** in the **Character** step when creating or regenerating a guide. Existing guides keep their original estimates.
 
 ### Building the desktop app
 
@@ -121,16 +122,21 @@ On Windows the desktop app can find a World of Warcraft install containing
 `<client>/Interface/AddOns`, and read your profile from
 `WTF/Account/.../SavedVariables/QuestRelay_Guide.lua`.
 
-**My guides** opens first once you have a saved guide or character. Select a character
-to see their level, current step, map and progress. If they have several guides, the
-dashboard opens their active guide or the one with the most recent activity. Use the
-guide picker to switch between them. Viewing a character leaves the addon's selection
-alone. Choose **Follow this guide** to change it.
+### Finding your character and guide
+
+**My guides** opens first once you have a saved guide or character. Select a saved
+guide to open **Journey**, then choose **Character**, **Map** or **Insights**.
+Use **Open guide** for the full step list. Selecting a character with several
+guides opens their active guide or the one with the most recent activity.
+Use the guide picker to switch between them. Browsing leaves the addon's active
+guide unchanged. Choose **Follow this guide** to change it.
 
 The list comes from this device's guides and saved profiles. Sync each character in
 the desktop app or paste their `/qr profile` export on the website. Quest Relay keeps
-the latest profile for each character locally, including alts without guides. Expand
-an alt to see XP, completed quests and the last reported location or to start a guide.
+the latest profile for each character locally, including alts without guides.
+Select an alt without a guide to open **Character** directly and start a guide
+from there. Hover over or tap an equipped item for details. If an older profile is
+missing item details, update the addon and sync again.
 
 Profession cards show trained skill and any active bonus reported by WoW.
 The planner uses their sum for skinning, fishing and gathering nodes. For
@@ -471,7 +477,7 @@ The planner is deliberately transparent and small:
    to the surrounding zone so the route does not alternate between Stormwind
    and Elwynn every second quest.
 5. Compare promising quest batches using their shared objectives and actual travel.
-   Under **Quest pickups** on **Character** or **Your journey → Content**, you
+   Under **Your journey → Content → Quest pickups**, you
    can adjust two limits for each guide. Both default to 10.
    - **Outdoor quest batch size** (1–40) limits how many quests with overlapping
      objectives the planner groups into one trip. Larger batches can save travel.
@@ -582,7 +588,7 @@ The [quest-loot audit](docs/quest-loot-farms.md) documents corrected waypoints a
 src/
   core/          data loading, planner, guide format, storage, desktop bridge
   components/    UI primitives, map, step list, editors, charts
-  pages/         setup, dashboard, new guide, library, guide, addon, settings
+  pages/         setup, library, journey, character, new guide, guide, addon, settings
   state.tsx      app state, persistence, addon sync, toasts
   styles.css     design system and responsive layout
 addon/

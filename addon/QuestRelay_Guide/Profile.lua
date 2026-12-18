@@ -572,19 +572,118 @@ function QuestRelay:HearthCooldownSeconds()
   if known and publicMountValue(now) and type(now) == "number" then return math.max(0, math.ceil(start + duration - now)) end
 end
 
-local function equippedItems(first, last)
+-- Read native tooltip data without creating a GameTooltip or running other addons' hooks.
+local function equipmentText(value)
+  if not publicMountValue(value) or type(value) ~= "string" then return nil end
+  local text = value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+    :gsub("|H.-|h(.-)|h", "%1"):match("^%s*(.-)%s*$")
+  if text ~= "" then return text end
+end
+
+local function equipmentNumber(value)
+  if publicMountValue(value) and type(value) == "number" and value >= 0 and value < 2147483648 then
+    return math.floor(value)
+  end
+end
+
+local function readItemInfo(item)
+  local link = GetInventoryItemLink and GetInventoryItemLink("player", item.slot)
+  local info = C_Item and C_Item.GetItemInfo or GetItemInfo
+  if not info then return end
+  -- The link identifies the actual random suffix and enchant, unlike the base item ID.
+  local name, _, quality, _, level, _, subtype, _, _, icon, price = info(link or item.id)
+  item.name, item.quality = item.name or equipmentText(name), equipmentNumber(quality)
+  item.icon, item.sellCopper = equipmentNumber(icon), equipmentNumber(price)
+  if item.lines then return end
+
+  -- Clients without tooltip data can still report some details for the specific item link.
+  local lines = {}
+  local kind = equipmentText(subtype)
+  if kind then lines[1] = { text = kind } end
+  local stats = C_Item and C_Item.GetItemStats or GetItemStats
+  if stats and link then
+    local ok, values = pcall(stats, link)
+    if ok and type(values) == "table" then
+      local keys = {}
+      for key, value in pairs(values) do
+        if type(key) == "string" and equipmentText(_G[key]) and publicMountValue(value)
+          and type(value) == "number" and value ~= 0 then keys[#keys + 1] = key end
+      end
+      table.sort(keys)
+      for _, key in ipairs(keys) do
+        lines[#lines + 1] = { text = string.format("%+g %s", values[key], equipmentText(_G[key])) }
+      end
+    end
+  end
+  if GetInventoryItemDurability then
+    local ok, current, maximum = pcall(GetInventoryItemDurability, item.slot)
+    if ok and equipmentNumber(current) and equipmentNumber(maximum) and maximum > 0 then
+      lines[#lines + 1] = { text = string.format("Durability %d / %d", current, maximum) }
+    end
+  end
+  if equipmentNumber(level) and level > 0 then lines[#lines + 1] = { text = "Requires level " .. level } end
+  if #lines > 0 then item.lines = lines end
+end
+
+local function readItemTooltip(item)
+  if not (C_TooltipInfo and C_TooltipInfo.GetInventoryItem) then return end
+  local tooltip = C_TooltipInfo.GetInventoryItem("player", item.slot)
+  if not tooltip or not tooltip.lines or (tooltip.id and tooltip.id ~= item.id) then return end
+  local lines = {}
+  for index, line in ipairs(tooltip.lines) do
+    local text = equipmentText(line.leftText)
+    if index == 1 then
+      item.name = text or item.name
+    elseif text then
+      local color = line.leftColor
+      local green = color and color.g and color.r and color.g > color.r + 0.3
+      lines[#lines + 1] = { text = text, right = equipmentText(line.rightText), tone = green and "effect" or nil }
+      if #lines == 32 then break end
+    end
+  end
+  if #lines > 0 then item.lines = lines end
+end
+
+local function equippedItems(first, last, includeDetails)
   if not GetInventoryItemID then return nil end
-  local items = {}
+  local items, equipment = {}, includeDetails and {} or nil
   for slot = first, last do
     local ok, item = pcall(GetInventoryItemID, "player", slot)
-    if not ok then return nil end
-    if type(item) == "number" and item > 0 then items[#items + 1] = item end
+    if not ok or not publicMountValue(item) then return nil end
+    if type(item) == "number" and item > 0 then
+      items[#items + 1] = item
+      if equipment then
+        local row = { slot = slot, id = item }
+        -- Tooltip and item cache availability are independent. Never lose the slot or the planner IDs.
+        pcall(readItemTooltip, row)
+        pcall(readItemInfo, row)
+        equipment[#equipment + 1] = row
+      end
+    end
   end
-  return items
+  return items, equipment
 end
 
 function QuestRelay:EquippedTrinkets() return equippedItems(13, 14) end
-function QuestRelay:EquippedGear() return equippedItems(1, 19) end
+function QuestRelay:EquippedGear(includeDetails) return equippedItems(1, 19, includeDetails) end
+
+function QuestRelay:CharacterAttributes()
+  local attributes = {}
+  local function read(key, api, effective, ...)
+    if not api then return end
+    local ok, base, total = pcall(api, "player", ...)
+    if ok then
+      if effective then attributes[key] = equipmentNumber(total)
+      else attributes[key] = equipmentNumber(base) end
+    end
+  end
+  read("health", UnitHealthMax)
+  read("armor", UnitArmor, true)
+  for index, key in ipairs({"strength", "agility", "stamina", "intellect", "spirit"}) do
+    read(key, UnitStat, true, index)
+  end
+  if next(attributes) then return attributes end
+end
 
 -- The two advertising license applications use Forever currency 3402.
 function QuestRelay:MerchantsFavor()
@@ -841,6 +940,7 @@ function QuestRelay:BuildProfile()
   local okReputations, reputations = pcall(function() return self:Reputations() end)
   if not okReputations or type(reputations) ~= "table" then reputations = {} end
   local bagsOk, bagItems, bagFreeSlots, bagStackSizes, bagSplitStacks = pcall(self.BagItems, self)
+  local equippedGear, equipment = self:EquippedGear(true)
   local class = self:ClassID()
   local professions = self:Professions()
   local knownSpells, checkedSpells = self:KnownQuestSpells(class, professions)
@@ -883,7 +983,7 @@ function QuestRelay:BuildProfile()
     professions = professions,
     bagItems = bagsOk and bagItems or nil,
     equippedTrinkets = self:EquippedTrinkets(),
-    equippedGear = self:EquippedGear(),
+    equippedGear = equippedGear, equipment = equipment, attributes = self:CharacterAttributes(),
     bagFreeSlots = bagFreeSlots,
     bagStackSizes = bagStackSizes,
     bagSplitStacks = bagSplitStacks,
@@ -979,6 +1079,28 @@ function QuestRelay:ProfileJSON()
   appendCounts("bagItems", profile.bagItems)
   if profile.equippedTrinkets then parts[#parts + 1] = '"equippedTrinkets":[' .. table.concat(profile.equippedTrinkets, ",") .. "]," end
   if profile.equippedGear then parts[#parts + 1] = '"equippedGear":[' .. table.concat(profile.equippedGear, ",") .. "]," end
+  appendCounts("attributes", profile.attributes)
+  if profile.equipment then
+    local items = {}
+    for i, item in ipairs(profile.equipment) do
+      local fields = { '"slot":' .. item.slot, '"id":' .. item.id }
+      if item.name then fields[#fields + 1] = '"name":' .. jsonString(item.name) end
+      for _, key in ipairs({"quality", "icon", "sellCopper"}) do
+        if item[key] then fields[#fields + 1] = '"' .. key .. '":' .. item[key] end
+      end
+      if item.lines then
+        local lines = {}
+        for j, line in ipairs(item.lines) do
+          lines[j] = '{"text":' .. jsonString(line.text)
+            .. (line.right and ',"right":' .. jsonString(line.right) or "")
+            .. (line.tone and ',"tone":' .. jsonString(line.tone) or "") .. "}"
+        end
+        fields[#fields + 1] = '"lines":[' .. table.concat(lines, ",") .. "]"
+      end
+      items[i] = "{" .. table.concat(fields, ",") .. "}"
+    end
+    parts[#parts + 1] = '"equipment":[' .. table.concat(items, ",") .. "],"
+  end
   appendCounts("bagStackSizes", profile.bagStackSizes)
   appendCounts("bagSplitStacks", profile.bagSplitStacks)
   if type(profile.farmSamples) == "table" then

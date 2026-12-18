@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { CharacterContent } from "./CharacterPage";
+import { journeyPath, rosterSnapshot, type JourneySection } from "../core/characterRoster";
 import { auctionStandingOutlook } from "../core/auctionStandings";
 import { profileForGuide, useApp } from "../state";
 import { GuideMapCard } from "../components/MapView";
@@ -39,10 +41,9 @@ import {
 } from "lucide-react";
 import type { GuideStep } from "../core/types";
 
-export function DashboardPage({ guideId }: { guideId?: string }) {
+export function JourneyPage({ guideId, tab }: { guideId?: string; tab: JourneySection }) {
   const { dataset, guides, roster, activeGuide, progressMap, profile: syncedProfile, characterLocation, updateProgress,
     setActiveId, navigate, syncProfile, addon } = useApp();
-  const [tab, setTab] = useState<"journey" | "map" | "insights">("journey");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!guideId) return;
@@ -58,11 +59,12 @@ export function DashboardPage({ guideId }: { guideId?: string }) {
       action={<Button onClick={() => navigate("guides")}>My guides</Button>}>
       This guide is no longer in your library.
     </EmptyState></div>
-  ) : <EmptyDashboard />;
+  ) : <WelcomePage />;
 
   const entry = roster.find(row => row.guides.includes(guide));
   const profile = profileForGuide(guides, entry?.profile ?? null, guide);
-  const progress = displayedProgress(guide, progressMap[guide.id], profile);
+  const character = entry ? rosterSnapshot(entry) : guide.character;
+  const progress = displayedProgress(guide, progressMap[guide.id], character);
   const cls = classInfo(dataset, guide.character.class);
   const race = raceInfo(dataset, guide.character.race);
   const current = currentStep(guide, progress);
@@ -87,17 +89,19 @@ export function DashboardPage({ guideId }: { guideId?: string }) {
       <PageHeader
         headingRef={heading}
         eyebrow={[`${race?.name ?? "Adventurer"} ${cls?.name ?? ""}`, guide.character.realm ?? profile?.realm].filter(Boolean).join(" · ")}
-        title={guideId ? guide.character.name : `Welcome back, ${profile?.name ?? guide.character.name}`}
+        title={character.name}
         subtitle={
           <span>
-            <strong>{guide.name}</strong> · {guide.character.level}–{guide.summary.targetLevel} · {formatDuration(guide.summary.estimatedMinutes)} estimated · Last known location: {characterLocation(guide.character) ?? "Unknown"}
+            <strong>{guide.name}</strong>
+            {tab !== "character" && <> · {formatDuration(guide.summary.estimatedMinutes)} estimated</>}
+            {" · "}Last known location: {characterLocation(character) ?? "Unknown"}
           </span>
         }
         actions={
           <>
             {entry && entry.guides.length > 1 && (
               <select className="select dashboard-guide-picker" aria-label="Character guide" value={guide.id}
-                onChange={event => navigate(`dashboard/${encodeURIComponent(event.target.value)}`)}>
+                onChange={event => navigate(journeyPath(event.target.value, tab))}>
                 {entry.guides.map(g => <option key={g.id} value={g.id}>
                   {g.name}{g.id === activeGuide?.id ? " · Active" : ""}
                 </option>)}
@@ -105,15 +109,15 @@ export function DashboardPage({ guideId }: { guideId?: string }) {
             )}
             {profile?.source === "addon" && profile === syncedProfile && <Badge tone="green"><CheckCircle2 size={12} /> Synced · level {profile.level}</Badge>}
             <Button variant="secondary" onClick={() => navigate("guides")} icon={<Map size={16} />}>My guides</Button>
-            {guide.id !== activeGuide?.id
-              ? <Button variant="primary" onClick={() => setActiveId(guide.id)}>Follow this guide</Button>
-              : !guideId && <Button variant="primary" onClick={() => navigate("new")} icon={<PlusCircle size={16} />}>New guide</Button>}
+            {guide.id !== activeGuide?.id && <Button variant="primary" onClick={() => setActiveId(guide.id)}>Follow this guide</Button>}
           </>
         }
       />
 
-      <Tabs value={tab} onChange={setTab} label="Dashboard sections" idPrefix="dashboard" options={[
+      <Tabs value={tab} onChange={next => { if (next !== tab) navigate(journeyPath(guide.id, next)); }}
+        label="Character and journey" idPrefix="dashboard" options={[
         { value: "journey", label: "Journey", icon: <Route size={16} /> },
+        { value: "character", label: "Character", icon: <UserRound size={16} /> },
         { value: "map", label: "Map", icon: <Map size={16} /> },
         { value: "insights", label: "Insights", icon: <BarChart3 size={16} /> },
       ]} />
@@ -209,6 +213,7 @@ export function DashboardPage({ guideId }: { guideId?: string }) {
         </Card>
       </div>}
 
+      {tab === "character" && <CharacterContent character={character} level={level} xp={levelInfo.xp} />}
       {tab === "map" && <GuideMapCard steps={guide.steps} origin={guide.startPosition ?? guide.character} activeStepId={current?.id} profile={profile} fill />}
       {tab === "insights" && <div className="dashboard-insights">
         <Card className="dashboard-side">
@@ -276,7 +281,7 @@ export function DashboardPage({ guideId }: { guideId?: string }) {
   );
 }
 
-function EmptyDashboard() {
+export function WelcomePage() {
   const { dataset, navigate } = useApp();
   const desktop = isDesktop();
   return (

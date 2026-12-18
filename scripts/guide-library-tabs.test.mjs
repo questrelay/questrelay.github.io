@@ -169,7 +169,8 @@ for (const desktop of [false, true]) test(`${desktop ? "Desktop" : "Web"} starts
     const progress = { second: { guideId: "second", level: 47, xp: 542, source: "manual", updatedAt: "2026-02-01T00:00:00Z",
       completed: ["0"], currentStepId: "1" } };
     if (desktop) localStorage.setItem("questrelay.v1.otherProfiles", JSON.stringify([
-      { ...other.character, source: "addon", level: 48, xp: 178, updatedAt: "2026-03-01T00:00:00Z" },
+      { ...other.character, source: "addon", level: 48, xp: 178, updatedAt: "2026-03-01T00:00:00Z",
+        equipment: [{ id: 9387, slot: 8, name: "Mara's boots" }], attributes: { agility: 107 } },
     ]));
     for (const [key, value] of Object.entries({ guides, progress, active: original.id, profile: original.character, settings: { onboardingDone: true } })) {
       localStorage.setItem("questrelay.v1." + key, JSON.stringify(value));
@@ -179,6 +180,8 @@ for (const desktop of [false, true]) test(`${desktop ? "Desktop" : "Web"} starts
   const heading = page.getByRole("main").getByRole("heading", { level: 1 });
   assert.equal(await heading.textContent(), "My guides");
   const roster = page.getByRole("region", { name: "Characters" });
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  assert.equal(await nav.getByRole("button", { name: "Dashboard" }).count(), 0);
   assert.equal(await roster.getByRole("link").count(), 2);
   const mara = roster.getByRole("link", { name: /Mara.*Forever/ });
   assert.match(await mara.innerText(), desktop ? /Level 48/i : /Level 47/i);
@@ -188,6 +191,8 @@ for (const desktop of [false, true]) test(`${desktop ? "Desktop" : "Web"} starts
   await mara.press("Enter");
   const journey = page.getByRole("tabpanel", { name: "Journey" });
   await journey.getByRole("heading", { name: "Return to Booty Bay" }).waitFor();
+  assert.equal(new URL(page.url()).hash, "#/guides/second");
+  assert.equal(await nav.getByRole("button", { name: "My guides" }).getAttribute("aria-current"), "page");
   assert.match(await heading.innerText(), /Mara/);
   assert.ok((await heading.boundingBox()).y >= 0, "The selected character should be visible on arrival");
   assert.match(await journey.innerText(), /1 of 2 steps/);
@@ -196,10 +201,28 @@ for (const desktop of [false, true]) test(`${desktop ? "Desktop" : "Web"} starts
     await journey.getByRole("button", { name: "Open guide" }).click();
     await page.getByRole("heading", { name: "The long road" }).waitFor();
     assert.match(await page.getByRole("main").innerText(), /1 of 2 steps done · level 48/);
-    await page.goBack();
+    await page.getByRole("button", { name: "Back to journey" }).click({ timeout: 3500 });
   }
   await page.reload();
   await journey.getByRole("heading", { name: "Return to Booty Bay" }).waitFor();
+  const character = page.getByRole("tabpanel", { name: "Character" });
+  await page.getByRole("tab", { name: "Character", exact: true }).click();
+  await character.waitFor();
+  assert.equal(new URL(page.url()).hash, "#/guides/second/character");
+  await page.reload();
+  await character.waitFor();
+  assert.match(await heading.innerText(), /Mara/);
+  assert.equal(await page.locator(".character-chip").getByText("Mara", { exact: true }).count(), 1);
+  if (desktop) {
+    await character.getByRole("button", { name: /Feet.*Mara's boots/ }).waitFor();
+    assert.match(await character.innerText(), /107/);
+  } else {
+    assert.match(await character.innerText(), /No equipment/i);
+  }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.ok(await page.getByRole("tablist").evaluate(tabs => tabs.scrollWidth <= tabs.clientWidth), "Show all four tabs on phones");
+  await page.goBack();
+  await journey.waitFor();
   const picker = page.getByRole("combobox", { name: "Character guide" });
   assert.equal(await picker.locator("option").count(), 2);
   await picker.selectOption("older");
@@ -210,12 +233,16 @@ for (const desktop of [false, true]) test(`${desktop ? "Desktop" : "Web"} starts
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("questrelay.v1.profile")).name), "Warrior");
   await page.getByRole("button", { name: "Quest Relay home" }).click();
   await roster.waitFor();
-  await page.getByRole("navigation").getByRole("button", { name: "Dashboard" }).click();
+  await page.getByRole("region", { name: "Saved guides" }).getByRole("link", { name: guide.name, exact: true }).click();
   await journey.getByRole("heading", { name: "Visit Kargath" }).waitFor();
   assert.match(await heading.innerText(), /Warrior/);
+  assert.equal(new URL(page.url()).hash, "#/guides/shared");
+  await page.goto(server.resolvedUrls.local[0] + "#/dashboard/second");
+  await journey.getByRole("heading", { name: "Return to Booty Bay" }).waitFor();
+  assert.equal(new URL(page.url()).hash, "#/guides/second");
 });
 
-test("Quest pickups can be set independently on the first screen of new and regenerated guides", async t => {
+test("Quest pickups are editable only on Your journey for new and regenerated guides", async t => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   t.after(() => page.close());
   await page.addInitScript(saved => localStorage.setItem("questrelay.v1.guides", JSON.stringify([saved])),
@@ -226,6 +253,9 @@ test("Quest pickups can be set independently on the first screen of new and rege
   const description = () => reserve.evaluate(select => document.getElementById(select.getAttribute("aria-describedby")).innerText);
   const values = async () => [await batch.inputValue({ timeout: 10000 }), await reserve.inputValue()];
   await page.goto(url + "#/new");
+  await page.getByLabel("Character name", { exact: true }).waitFor();
+  assert.equal(await page.locator(".quest-pickups").count(), 0);
+  await page.getByRole("button", { name: "Your journey" }).click();
   assert.deepEqual(await values(), ["10", "10"]);
   assert.match(await description(), /30 of 40/);
   await page.setViewportSize({ width: 1024, height: 760 });
@@ -238,7 +268,6 @@ test("Quest pickups can be set independently on the first screen of new and rege
   await batch.selectOption("3");
   await reserve.selectOption("14");
   assert.match(await description(), /26 of 40/);
-  await page.getByRole("button", { name: "Your journey" }).click();
   assert.deepEqual(await values(), ["3", "14"]);
   await page.getByRole("button", { name: "Generate", exact: true }).click();
   const review = page.locator(".review-card").filter({ hasText: "Quest pickups" });
@@ -248,6 +277,8 @@ test("Quest pickups can be set independently on the first screen of new and rege
   await reserve.selectOption("40");
   assert.match(await description(), /disabled/i);
   await page.getByRole("button", { name: "Character", exact: true }).click();
+  assert.equal(await page.locator(".quest-pickups").count(), 0);
+  await page.getByRole("button", { name: "Your journey" }).click();
   assert.deepEqual(await values(), ["3", "40"]);
   await page.getByRole("button", { name: "Reset pickups" }).click();
   assert.deepEqual(await values(), ["10", "10"]);
@@ -917,7 +948,7 @@ test("an addon route opens at its saved step and keeps its generation options af
   assert.equal(saved.regenerated, null);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("questrelay.v1.profile")).name), "Explorer");
 
-  await page.getByRole("button", { name: "All guides" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "My guides" }).click();
   await open.click();
   await input.fill(["QR1~Earlier route~46~47~2", ...rows].join("\n"));
   await dialog.getByRole("button", { name: "Import guide" }).click();
@@ -1422,7 +1453,7 @@ test("a clone queued before Reset everything finishes cannot repopulate the clea
   await library.getByRole("button", { name: "Clone", exact: true }).click();
   await waitForQueued(2);
   await library.evaluate(() => window.releaseLibraryLock());
-  await settings.waitForURL("**/#/dashboard");
+  await settings.waitForURL("**/#/");
   await library.getByRole("heading", { name: "Guide not found" }).waitFor();
   const fresh = await library.context().newPage();
   await fresh.goto(server.resolvedUrls.local[0] + "#/guides");

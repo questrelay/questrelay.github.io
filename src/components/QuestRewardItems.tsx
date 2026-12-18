@@ -5,41 +5,45 @@ import rewardItemAtlas from "../data/reward-items.webp";
 import tooltips from "../data/reward-item-tooltips.json";
 import { RewardMoney } from "./RewardMoney";
 
-interface ItemTooltip {
+export interface ItemTooltip {
   name: string;
-  quality: number;
+  quality?: number;
   lines: { text: string; right?: string; tone?: string }[];
   sellCopper?: number;
   source?: string;
 }
 
-const details: Record<string, ItemTooltip | undefined> = tooltips;
+export const rewardDetails: Record<string, ItemTooltip | undefined> = tooltips;
 const qualities = ["Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact", "Heirloom"];
 
-function RewardItemIcon({ itemId }: { itemId: number }) {
+interface ItemTexture { atlas: string; columns: number; rows: number; tile: number }
+
+export function ItemIcon({ itemId, texture }: { itemId: number; texture?: ItemTexture }) {
   const tiles: Record<string, number | undefined> = rewardIcons.items;
-  const tile = tiles[itemId];
+  const tile = texture?.tile ?? tiles[itemId];
   if (tile == null) return null;
-  const { columns, rows } = rewardIcons;
+  const { columns, rows } = texture ?? rewardIcons;
   const x = (tile % columns) * 100 / Math.max(1, columns - 1);
   const y = Math.floor(tile / columns) * 100 / Math.max(1, rows - 1);
   return <span className="quest-reward-item-icon" aria-hidden="true" style={{
-    backgroundImage: `url("${rewardItemAtlas}")`,
+    backgroundImage: `url("${texture?.atlas ?? rewardItemAtlas}")`,
     backgroundSize: `${columns * 100}% ${rows * 100}%`,
     backgroundPosition: `${x}% ${y}%`,
   }} />;
 }
 
-function RewardItemCard({ id, name, count }: { id: number; name?: string; count: number }) {
+export function ItemCard({ id, name, count = 1, item = rewardDetails[id], texture, equipped }: {
+  id: number; name?: string; count?: number; item?: ItemTooltip;
+  texture?: ItemTexture; equipped?: boolean;
+}) {
   const titleId = useId();
-  const item = details[id];
   return (
     <article className="reward-item-card" data-quality={item?.quality} aria-labelledby={titleId}>
       <header>
-        <RewardItemIcon itemId={id} />
+        <ItemIcon itemId={id} texture={texture} />
         <div>
           <h3 id={titleId}>{item?.name ?? name ?? `Item ${id}`}</h3>
-          {item && <span className="reward-item-quality">{qualities[item.quality]}</span>}
+          {item && <span className="reward-item-quality">{[item.quality != null && qualities[item.quality], equipped && `Item ${id}`].filter(Boolean).join(" · ")}</span>}
         </div>
         {count > 1 && <span className="reward-item-count">×{count}</span>}
       </header>
@@ -53,7 +57,7 @@ function RewardItemCard({ id, name, count }: { id: number; name?: string; count:
           ))}
         </div>
         {item.sellCopper != null && item.sellCopper > 0 && (
-          <footer>Unit sell price <RewardMoney copper={item.sellCopper} /></footer>
+          <footer>{equipped ? "Sell price" : "Unit sell price"} <RewardMoney copper={item.sellCopper} /></footer>
         )}
       </>}
     </article>
@@ -69,7 +73,7 @@ export default function QuestRewardItems({ items, catalog }: { items: Quest["rew
       <div key={label} role="group" aria-label={label}>
         <span className="eyebrow">{label}</span>
         <div className="reward-item-grid">
-          {group.map(({ id, count }) => <RewardItemCard key={id} id={id} count={count} name={catalog[id]?.name} />)}
+          {group.map(({ id, count }) => <ItemCard key={id} id={id} count={count} name={catalog[id]?.name} />)}
         </div>
       </div>
     );

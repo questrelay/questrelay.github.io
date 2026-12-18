@@ -5,7 +5,8 @@ import { Layout } from "./components/Layout";
 import { Button } from "./components/ui";
 import { Toasts } from "./components/Toasts";
 import { SetupPage } from "./pages/SetupPage";
-import { DashboardPage } from "./pages/DashboardPage";
+import { JourneyPage, WelcomePage } from "./pages/JourneyPage";
+import { CharacterPage } from "./pages/CharacterPage";
 import { NewGuidePage } from "./pages/NewGuidePage";
 import { GuidesPage } from "./pages/GuidesPage";
 import { GuidePage } from "./pages/GuidePage";
@@ -46,7 +47,9 @@ function Shell() {
 
   return (
     <Layout>
-      {route.page === "dashboard" && <DashboardPage key={route.id} guideId={route.id} />}
+      {route.page === "welcome" && <WelcomePage />}
+      {route.page === "journey" && <JourneyPage key={route.id} guideId={route.id} tab={route.section} />}
+      {route.page === "character" && <CharacterPage key={route.key} profileKey={route.key} />}
       {route.page === "new" && <NewGuidePage key="new" />}
       {route.page === "regenerate" && <NewGuidePage key={route.id} regenerateId={route.id} />}
       {route.page === "guides" && <GuidesPage />}

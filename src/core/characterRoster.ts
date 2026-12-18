@@ -1,4 +1,5 @@
 import { characterLocationKey } from "./characterLocations";
+import { latestSnapshot } from "./guide";
 import type { CharacterProfile, Guide, GuideProgress } from "./types";
 
 export interface RosterEntry {
@@ -10,6 +11,27 @@ export interface RosterEntry {
 
 export function snapshotKey(c: CharacterProfile): string {
   return JSON.stringify([characterLocationKey(c.name, c.realm), c.race, c.class, c.playerGuid ?? ""]);
+}
+
+/** Guide order reflects which route is being played. Equipment belongs to the latest matching sync. */
+export function rosterSnapshot(entry: RosterEntry): CharacterProfile {
+  let newest: CharacterProfile | undefined;
+  for (const { character } of entry.guides) {
+    if (character.source === "addon") newest = newest ? latestSnapshot(newest, character) : character;
+  }
+  if (newest && entry.profile?.source === "addon") return latestSnapshot(newest, entry.profile);
+  return newest ?? entry.profile ?? entry.guides[0].character;
+}
+
+export type JourneySection = "journey" | "character" | "map" | "insights";
+
+export function journeyPath(id: string, section: JourneySection = "journey"): string {
+  return `guides/${encodeURIComponent(id)}${section === "journey" ? "" : "/" + section}`;
+}
+
+export function characterPath(entry: RosterEntry): string {
+  return entry.guides.length ? journeyPath(entry.guides[0].id, "character")
+    : `characters/${encodeURIComponent(snapshotKey(rosterSnapshot(entry)))}`;
 }
 
 /** Missing realms and game IDs in older guides can only be filled in when unambiguous. */

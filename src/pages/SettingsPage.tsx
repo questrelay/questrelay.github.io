@@ -100,7 +100,7 @@ export function SettingsPage() {
       notify("Could not clear local data.", "error");
       return;
     }
-    window.location.hash = desktop ? "#/setup" : "#/dashboard";
+    window.location.hash = desktop ? "#/setup" : "#/";
     window.location.reload();
   };
 

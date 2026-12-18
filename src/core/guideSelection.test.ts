@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { guideForProfile } from "../state";
 import { sameCharacterIdentity } from "./characterLocations";
 import { createProgress, emptyCharacter } from "./guide";
-import { characterRoster } from "./characterRoster";
+import { characterRoster, rosterSnapshot } from "./characterRoster";
 import type { Guide } from "./types";
 
 function player(realm?: string, name = "Mara") {
@@ -24,6 +24,17 @@ describe("character roster", () => {
     expect(roster.map(row => row.guides.map(g => g.id))).toEqual([["alt"], ["first", "second"]]);
     expect(characterRoster(library, [], "second", progress)[0].guides[0].id).toBe("second");
     expect(characterRoster([first, second], [], null, {})[0].guides[0].id).toBe("second");
+  });
+  it("shows the latest character gear even when the active guide is older, without mixing realms", () => {
+    const old = { ...first, character: { ...first.character, source: "addon" as const, equippedGear: [1], updatedAt: first.createdAt } };
+    const newer = { ...second, character: { ...old.character, equippedGear: [2], updatedAt: second.createdAt } };
+    const profile = { ...old.character, equippedGear: [3], updatedAt: "2026-02-03T00:00:00Z" };
+    const other = { ...profile, realm: "Classic", equippedGear: [4], updatedAt: "2026-02-04T00:00:00Z" };
+    const rows = characterRoster([old, newer], [other], old.id, progress);
+    expect(rows[0].guides[0].id).toBe(old.id);
+    expect(rosterSnapshot(rows[0]).equippedGear).toEqual([2]);
+    expect(rosterSnapshot(rows[1]).equippedGear).toEqual([4]);
+    expect(rosterSnapshot(characterRoster([old, newer], [profile, other], old.id, progress)[0]).equippedGear).toEqual([3]);
   });
   it("keeps a reused name, an unidentified guide and a different class separate", () => {
     const named = (id: string) => ({ ...first, id, character: { ...first.character, source: "addon" as const, playerGuid: id } });

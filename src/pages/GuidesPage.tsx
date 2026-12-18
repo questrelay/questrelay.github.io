@@ -6,6 +6,7 @@ import { GUIDE_FILE_SUFFIX } from "../core/addon";
 import { confirmAction } from "../core/desktop";
 import { AddonRouteImport } from "../components/AddonRouteImport";
 import { CharacterRoster } from "../components/CharacterRoster";
+import { journeyPath } from "../core/characterRoster";
 import { SavedRouteComparison } from "../components/SavedRouteComparison";
 import { Badge, Button, Card, EmptyState, PageHeader, ProgressBar, SearchInput } from "../components/ui";
 import { CheckCircle2, Copy, Download, Map as MapIcon, PlusCircle, RefreshCw, Search, Trash2, Upload } from "lucide-react";
@@ -47,7 +48,7 @@ export function GuidesPage() {
       <PageHeader
         eyebrow="Library"
         title="My guides"
-        subtitle="Choose a character to see their progress. The addon follows your active guide."
+        subtitle="Choose a character or guide to see journey progress and equipment. The addon follows your active guide."
         actions={
           <>
             {guides.length > 1 && <Button variant="secondary" aria-expanded={comparing}
@@ -116,7 +117,7 @@ export function GuidesPage() {
                     <span className="guide-orb" style={{ ["--class-color" as string]: cls?.color ?? "#e0b85c" }}>{guide.character.level}</span>
                     <div>
                       <div className="guide-title-row">
-                        <h3><a className="guide-title-link" href={`#/guide/${guide.id}`}>{guide.name}</a></h3>
+                        <h3><a className="guide-title-link" href={`#/${journeyPath(guide.id)}`}>{guide.name}</a></h3>
                         {active && <Badge tone="gold"><CheckCircle2 size={12} /> Active</Badge>}
                       </div>
                       <span className="muted small">{guide.character.name}{guide.character.realm && ` · ${guide.character.realm}`} · {race?.name} {cls?.name} · level {guide.character.level}–{guide.summary.targetLevel}</span>

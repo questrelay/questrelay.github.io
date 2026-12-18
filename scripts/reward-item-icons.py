@@ -45,9 +45,27 @@ def reward_files(tables, quests):
     return files
 
 
-def build(tables, game, library):
-    quests = json.loads((ROOT / "public/data/forever/quests.json").read_bytes())
-    files = reward_files(tables, quests)
+def equipment_files(listfile):
+    """The original inventory textures form a contiguous block in the Classic icon range."""
+    files = {}
+    with listfile.open(encoding="utf-8-sig") as stream:
+        for line in stream:
+            raw, _, path = line.strip().partition(";")
+            if raw.isdigit() and 132000 <= int(raw) < 136000 and path.casefold().startswith("interface/icons/inv_") and path.endswith(".blp"):
+                files[int(raw)] = int(raw)
+    if not files:
+        raise ValueError("No inventory icons in the community listfile")
+    return files
+
+
+def build(tables, game, library, equipment_listfile=None):
+    if equipment_listfile:
+        files = equipment_files(equipment_listfile)
+        name = "equipment"
+    else:
+        quests = json.loads((ROOT / "public/data/forever/quests.json").read_bytes())
+        files = reward_files(tables, quests)
+        name = "reward"
     tiles = {file_id: index for index, file_id in enumerate(sorted(set(files.values())))}
     rows = (len(tiles) + COLUMNS - 1) // COLUMNS
     atlas = Image.new("RGBA", (COLUMNS * TILE, rows * TILE))
@@ -63,18 +81,20 @@ def build(tables, game, library):
 
     directory = ROOT / "src/data"
     directory.mkdir(parents=True, exist_ok=True)
-    art = directory / "reward-items.webp"
+    art = directory / f"{name}-items.webp"
     atlas.save(art, quality=92, method=6)
     items = {item: tiles[file_id] for item, file_id in files.items()}
     data = {"columns": COLUMNS, "rows": rows, "tileSize": TILE, "items": items}
-    (directory / "reward-item-icons.json").write_bytes((json.dumps(data, separators=(",", ":")) + "\n").encode("utf-8"))
-    print(f"{len(items)} reward items, {len(tiles)} Forever client textures, {art.stat().st_size:,} bytes.")
+    (directory / f"{name}-item-icons.json").write_bytes((json.dumps(data, separators=(",", ":")) + "\n").encode("utf-8"))
+    print(f"{len(items)} {name} entries, {len(tiles)} Forever client textures, {art.stat().st_size:,} bytes.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tables", type=Path, required=True, help="Exported Forever DB2 and hotfix CSVs")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--tables", type=Path, help="Exported Forever DB2 and hotfix CSVs")
+    source.add_argument("--equipment-listfile", type=Path, help="wowdev community-listfile.csv for equipped item icon IDs")
     parser.add_argument("--game", type=Path, required=True, help="World of Warcraft installation root")
     parser.add_argument("--casclib", type=Path, required=True, help="ANSI CascLib shared library")
     args = parser.parse_args()
-    build(args.tables, args.game, args.casclib)
+    build(args.tables, args.game, args.casclib, args.equipment_listfile)

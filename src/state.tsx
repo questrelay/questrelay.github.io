@@ -6,7 +6,7 @@ import { applyProfile, createProgress, defaultSettings, latestSnapshot, makeId, 
 import { changeLibrary, readLibrary, withLibraryLock, type GuideLibrary } from "./core/libraryTransactions";
 import { questItemRequirements } from "./core/questItems";
 import { GUIDE_ADDON_VERSION, parseProfile } from "./core/addon";
-import { characterRoster, snapshotKey, type RosterEntry } from "./core/characterRoster";
+import { characterRoster, snapshotKey, type JourneySection, type RosterEntry } from "./core/characterRoster";
 import { characterLocationKey, compatibleCharacters, lastCharacterLocation, recordCharacterLocation, sameCharacterIdentity, type CharacterLocations } from "./core/characterLocations";
 
 import {
@@ -29,7 +29,9 @@ import type { AddonStatus, AppSettings, CharacterProfile, Dataset, Guide, GuideP
 
 export type Route =
   | { page: "setup" }
-  | { page: "dashboard"; id?: string }
+  | { page: "welcome" }
+  | { page: "journey"; id?: string; section: JourneySection }
+  | { page: "character"; key: string }
   | { page: "new" }
   | { page: "regenerate"; id: string }
   | { page: "guides" }
@@ -107,7 +109,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [addonBusy, setAddonBusy] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [requestedRoute, setRoute] = useState(() => parseRoute(canonicalRouteHash()));
-  const route: Route = requestedRoute ?? { page: roster.length ? "guides" : "dashboard" };
+  const route: Route = requestedRoute ?? { page: roster.length ? "guides" : "welcome" };
   const navigationGuard = useRef<(() => Promise<boolean>) | null>(null);
   const pendingNavigation = useRef<Promise<boolean> | null>(null);
   const navigationAttempt = useRef(0);
@@ -775,15 +777,18 @@ export function useActiveProgress(): number {
 }
 
 function canonicalRouteHash(hash = typeof window === "undefined" ? "" : window.location.hash): string {
-  // Browser bookmarks from the old welcome wizard now open the dashboard.
-  return !isDesktop() && /^#\/?setup\/?$/.test(hash) ? "#/dashboard" : hash;
+  if (!isDesktop() && /^#\/?setup\/?$/.test(hash)) return "#/";
+  // Keep old character bookmarks pointing to the same guide.
+  return hash.replace(/^#\/?dashboard\/(.+)/, "#/guides/$1");
 }
 
 function parseRoute(hash: string): Route | null {
   const path = hash.replace(/^#\/?/, "").replace(/\/$/, "");
   if (!path) return null;
-  if (path === "dashboard") return { page: "dashboard" };
-  if (path.startsWith("dashboard/")) return { page: "dashboard", id: decodeURIComponent(path.slice(10)) };
+  if (path === "dashboard") return { page: "journey", section: "journey" };
+  const selected = /^guides\/([^/]+)(?:\/(character|map|insights))?$/.exec(path);
+  if (selected) return { page: "journey", id: decodeURIComponent(selected[1]), section: (selected[2] ?? "journey") as JourneySection };
+  if (path.startsWith("characters/")) return { page: "character", key: decodeURIComponent(path.slice(11)) };
   if (path === "setup") return { page: "setup" };
   if (path === "new") return { page: "new" };
   if (path === "guides") return { page: "guides" };
@@ -792,7 +797,7 @@ function parseRoute(hash: string): Route | null {
   if (path === "reputation") return { page: "reputation" };
   if (path === "addon") return { page: "addon" };
   if (path === "settings") return { page: "settings" };
-  return { page: "dashboard" };
+  return null;
 }
 
 function safeName(name: string): string {

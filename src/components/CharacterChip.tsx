@@ -14,7 +14,7 @@ export function CharacterChip({
   onClick: () => void;
 }) {
   return (
-    <button className="character-chip" onClick={onClick} title="Character and settings">
+    <button className="character-chip" onClick={onClick} title="View character">
       <span className="character-avatar" style={{ borderColor: color, color }}>
         {level}
       </span>

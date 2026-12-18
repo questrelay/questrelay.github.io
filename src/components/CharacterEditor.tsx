@@ -17,6 +17,7 @@ export function CharacterEditor({
   onTargetChange,
   showTarget = true,
   compact = false,
+  draftRevision = 0,
   onGuideOpened,
   children,
 }: {
@@ -27,10 +28,13 @@ export function CharacterEditor({
   onTargetChange: (level: number) => void;
   showTarget?: boolean;
   compact?: boolean;
+  draftRevision?: number;
   onGuideOpened?: () => void;
 }) {
   const { dataset, syncProfile, notify, characterLocation } = useApp();
-  const [pasting, setPasting] = useState(false);
+  const [pasteDraft, setPasteDraft] = useState<number | null>(null);
+  const pasting = pasteDraft === draftRevision;
+  const closePaste = () => setPasteDraft(current => current === draftRevision ? null : current);
   const [syncing, setSyncing] = useState(false);
   if (!dataset) return null;
   const cls = classInfo(dataset, character.class);
@@ -82,7 +86,7 @@ export function CharacterEditor({
           <span className="muted small">{race?.faction ?? "Forever"} · level {character.level} to {targetLevel}</span>
         </div>
         <div className="character-editor-actions">
-          <Button size="sm" variant="ghost" icon={<Download size={15} />} aria-expanded={pasting} onClick={() => setPasting((v) => !v)}>
+          <Button size="sm" variant="ghost" icon={<Download size={15} />} aria-expanded={pasting} onClick={() => setPasteDraft(pasting ? null : draftRevision)}>
             Paste profile or guide
           </Button>
           {isDesktop() && <Button size="sm" variant="secondary" icon={<RefreshCw size={15} />} onClick={importAddon} disabled={syncing}>
@@ -96,8 +100,8 @@ export function CharacterEditor({
 
       {pasting && (
         <div className="inline-import">
-          <AddonPaste id="character-profile-paste" onCancel={() => setPasting(false)} onGuideOpened={onGuideOpened}
-            onProfile={profile => { onChange({ ...profile }); setPasting(false); }} />
+          <AddonPaste id="character-profile-paste" onCancel={closePaste} onGuideOpened={onGuideOpened}
+            onProfile={profile => { onChange({ ...profile }); closePaste(); }} />
         </div>
       )}
 

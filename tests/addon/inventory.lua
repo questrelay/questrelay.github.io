@@ -59,6 +59,58 @@ GetInventoryItemID = function(unit, slot)
 end
 profile.equippedGear = QuestRelay:EquippedGear()
 assert(#profile.equippedGear == 1 and profile.equippedGear[1] == 16735)
+do
+  local boots = "Revelosh's Boots of the Beast"
+  GetInventoryItemID = function(_, slot)
+    if slot == 8 then return 9387 end
+    if slot == 11 or slot == 12 then return 12001 end
+  end
+  GetInventoryItemLink = function(_, slot) if slot == 8 then return "item:9387:0:0:0:0:0:123" end end
+  C_Item = { GetItemInfo = function(link)
+    if link == 12001 then error("item is uncached") end
+    assert(link == "item:9387:0:0:0:0:0:123")
+    return boots, link, 3, 45, 40, "Armor", "Plate", 1, "INVTYPE_FEET", 132589, 8087
+  end }
+  C_TooltipInfo = { GetInventoryItem = function(unit, slot)
+    assert(unit == "player" and slot == 8)
+    return {lines = {
+      {leftText = "|cff0070dd" .. boots .. "|r"},
+      {leftText = "Feet", rightText = "Plate"},
+      {leftText = "|cff00ff00+6 Strength|r"},
+      {leftText = 'Enchanted "Surefooted"'},
+      {leftText = "Durability 65 / 65"},
+    }}
+  end }
+  UnitStat = function(_, index) return 10, index * 100 end
+  UnitHealthMax = function() return 5343 end
+  UnitArmor = function() return 400, 520 end
+  local _, unnecessary = QuestRelay:EquippedGear()
+  assert(not unnecessary, "quest checks should only read IDs")
+  local ids, equipment = QuestRelay:EquippedGear(true)
+  assert(#ids == 3 and ids[3] == 12001 and equipment, "preserve the planner's compact inventory plus worn slots")
+  assert(#equipment == 3 and equipment[1].slot == 8 and equipment[1].id == 9387)
+  assert(equipment[2].slot == 11 and equipment[3].slot == 12 and equipment[3].id == 12001)
+  local item = equipment[1]
+  assert(item.name == boots and item.quality == 3 and item.icon == 132589 and item.sellCopper == 8087)
+  assert(item.lines[1].right == "Plate" and item.lines[2].text == "+6 Strength" and #item.lines == 4)
+  profile.equipment, profile.attributes = equipment, QuestRelay:CharacterAttributes()
+  assert(profile.attributes.health == 5343 and profile.attributes.strength == 100 and profile.attributes.armor == 520)
+  C_TooltipInfo, UnitStat, UnitHealthMax, UnitArmor = nil, nil, nil, nil
+  GetItemStats = function(link)
+    assert(link == "item:9387:0:0:0:0:0:123")
+    return { ITEM_MOD_STRENGTH_SHORT = 6 }
+  end
+  ITEM_MOD_STRENGTH_SHORT = "Strength"
+  GetInventoryItemDurability = function(slot) if slot == 8 then return 53, 65 end end
+  local _, fallback = QuestRelay:EquippedGear(true)
+  assert(fallback[1].name == boots and fallback[1].lines[1].text == "Plate")
+  assert(fallback[1].lines[2].text == "+6 Strength" and fallback[1].lines[3].text == "Durability 53 / 65")
+  GetItemStats, GetInventoryItemDurability, ITEM_MOD_STRENGTH_SHORT = nil, nil, nil
+  GetInventoryItemLink, C_Item = nil, nil
+  GetInventoryItemID = function() return nil end
+  local empty, slots = QuestRelay:EquippedGear(true)
+  assert(#empty == 0 and #slots == 0)
+end
 GetInventoryItemID = nil
 UnitRace = function() return "Skyborne", "Skyborne" end
 UnitFactionGroup = function() return "Horde" end
@@ -69,6 +121,9 @@ UnitRace = function() return "localized", "Skyborne", 96 end
 assert(QuestRelay:RaceID() == 96, "prefer the numeric client race ID")
 function QuestRelay:BuildProfile() return profile end
 assert(QuestRelay:ProfileJSON():find('"equippedGear":[16735]', 1, true))
+assert(QuestRelay:ProfileJSON():find('"equipment":[{', 1, true))
+assert(QuestRelay:ProfileJSON():find('"text":"Enchanted \\"Surefooted\\""', 1, true))
+assert(QuestRelay:ProfileJSON():find('"health":5343', 1, true))
 assert(QuestRelay:ProfileJSON():find('"equippedTrinkets":[19812]', 1, true))
 assert(QuestRelay:MerchantsFavor() == nil)
 C_CurrencyInfo = { GetCurrencyInfo = function(id) assert(id == 3402); return { quantity = 1200 } end }
