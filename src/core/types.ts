@@ -671,6 +671,8 @@ export interface Dataset {
   terrain?: Pick<import("./terrain").TerrainRouter, "distance" | "path"> &
     Partial<Pick<import("./terrain").TerrainRouter, "groundMountBonus" | "rideableYards" | "departureTravelBuild" | "replayPath">>;
   groundMountBonus?: number;
+  /** Request-specific combat rule. The shared catalog retains every loot source. */
+  avoidRareSpawns?: boolean;
   meta: DatasetMeta;
   zones: Zone[];
   quests: Quest[];
@@ -835,6 +837,8 @@ export interface PlanPreferences {
   mandatoryDungeons: number[];
   reputationGoals: ReputationGoal[];
   includeClassQuests: boolean;
+  /** Allow quests to rely on finding a rare or rare elite spawn. Older guides default to off. */
+  includeRareQuests?: boolean;
   /** Assume a group is available for outdoor combat. Older guides default to solo. */
   allowGroupQuests?: boolean;
 }

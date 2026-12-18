@@ -450,3 +450,32 @@ log[1783] = {{text="Narm Faulk: 1/1",type="event",finished=true}}
 holdings[6866] = 0
 assert(QuestRelay:QuestCreditCoversStep(narm, nil, {}, narm), "spent reagents cannot undo the recorded resurrection")
 print("Localized collections, unavailable objectives and consumed reagents passed")
+
+-- Existing clipboard guides have the placement ID and index but no name.
+do
+  local vial = {id="vial", quest=98095, questName="Valuable Vantages", kind="explore"}
+  function QuestRelay:CurrentStep() return vial end
+  function QuestRelay:Steps() return {vial} end
+  C_QuestLog.GetInfo = function() return {title=vial.questName, questID=98095} end
+  C_QuestLog.ReadyForTurnIn = function() return false end
+  for index, direction in ipairs({"Western", "Northern", "Southern"}) do
+    local name = direction .. " vial placed"
+    vial.title = "Place the " .. direction:lower() .. " Apothecary Vial"
+    for _, named in ipairs({false, true}) do
+      state = {done={}}
+      vial.objectives = {{quest=98095, index=index, name=named and name or nil}}
+      local target = {text=name .. ": 0/1", type="event", finished=false}
+      local other = {text=(index == 2 and "Southern" or "Northern") .. " vial placed: 1/1", finished=true}
+      log[98095] = {other}
+      QuestRelay:CheckCurrentObjectives()
+      assert(not state.done.vial, "a missing vial row cannot borrow a different peak's credit")
+      log[98095] = {other, target}
+      local selected = QuestRelay:StepObjectives(vial)
+      assert(#selected == 1 and selected[1].objective.label == name, "match a reordered vial by its log text")
+      target.finished, target.text = true, name .. ": 1/1"
+      log[98095][3] = {text="Another placement", finished=false}
+      QuestRelay:CheckCurrentObjectives()
+      assert(state.done.vial, "advance this vial without waiting for the quest hand-in")
+    end
+  end
+end

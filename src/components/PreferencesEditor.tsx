@@ -123,6 +123,12 @@ export function PreferencesEditor({ value, onChange, character }: { value: PlanP
               hint="Spells, forms, pets and other unlocks that matter while leveling."
             />
             <Toggle
+              checked={value.includeRareQuests === true}
+              onChange={(includeRareQuests) => onChange({ ...value, includeRareQuests })}
+              label="Include rare mob quests"
+              hint="Rare mobs and rare elites like the Silithid Harvester can take a long time to respawn. Leave this off to skip the wait. The planner can still use other sources or items in your bags."
+            />
+            <Toggle
               checked={value.allowGroupQuests === true}
               onChange={(allowGroupQuests) => onChange({ ...value, allowGroupQuests })}
               label="Group for outdoor quests"
@@ -226,7 +232,7 @@ export function PreferencesEditor({ value, onChange, character }: { value: PlanP
       )}
 
       <div className="preference-footer">
-        <Button variant="ghost" size="sm" onClick={() => onChange({ ...value, ...DEFAULT_QUEST_PICKUPS, preferredZones: [], excludedZones: [], dungeons: [], mandatoryDungeons: [], reputationGoals: [], professions: [], routineClassTraining: false, professionTargets: [] })}>
+        <Button variant="ghost" size="sm" onClick={() => onChange({ ...value, ...DEFAULT_QUEST_PICKUPS, preferredZones: [], excludedZones: [], dungeons: [], mandatoryDungeons: [], reputationGoals: [], professions: [], routineClassTraining: false, professionTargets: [], includeRareQuests: false })}>
           Reset choices
         </Button>
         <span className="muted small">You can change these at any time and generate a new version.</span>

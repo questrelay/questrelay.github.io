@@ -1,9 +1,9 @@
 import { grayMobLevel, raceInfo, raceMaskIncludes, zoneDistance } from "./data";
-import { ENGINEERING_SUMMONS } from "./foreverData";
+import { canShopForQuestItem, ENGINEERING_SUMMONS } from "./foreverData";
 import { CLASSIC_RANK_START } from "./reputationSources";
 import { canGather } from "./professions";
 import { sharedCampAt } from "./lootTiming";
-import type { CharacterProfile, Dataset, Dungeon, ItemRecord, ItemSource, Location, ProfessionState, Quest, QuestObjective, ReputationState } from "./types";
+import type { CharacterProfile, Dataset, Dungeon, ItemRecord, ItemSource, Location, NpcRecord, ProfessionState, Quest, QuestObjective, ReputationState } from "./types";
 
 type LootCharacter = Pick<CharacterProfile, "class" | "knownSpells" | "checkedSpells" | "merchantsFavor">;
 
@@ -58,6 +58,7 @@ export function dungeonContainsArea(dungeon: Dungeon, area?: number | null): boo
 /** Only a documented encounter, source, or action can earn unpinned dungeon credit. */
 export function canDoUnmappedInstanceObjective(dataset: Dataset, dungeon: Dungeon, objective: QuestObjective, level: number,
   questLevel: number, race: number, reputations?: readonly ReputationState[], professions?: readonly ProfessionState[], character?: LootCharacter): boolean {
+  if (dataset.avoidRareSpawns && requiredRareSpawn(dataset, objective)) return false;
   if (objective.instanceArea != null) return dungeonContainsArea(dungeon, objective.instanceArea) &&
     level >= (objectiveFightLevel(dataset, objective, null, "dungeon", questLevel) ?? 0);
   const target = objective.target;
@@ -118,6 +119,29 @@ export function isKillObjective(objective: QuestObjective): boolean {
   return objective.type === "creature" || (objective.type === "killcredit" && objective.target != null && COMBAT_CREDITS.has(objective.target));
 }
 
+/** Rare elite (2) and rare (4) are spawn classifications, independent of drop chance. */
+function rareSpawn(npc: NpcRecord | undefined) {
+  return npc?.rank === 2 || npc?.rank === 4 ? npc : undefined;
+}
+
+/** Only report a required rare when there is no alternative source or scripted summon. */
+export function requiredRareSpawn(dataset: Dataset, objective: QuestObjective) {
+  const id = objective.target;
+  if (id == null || objective.summonQuest || objective.summonReagents?.length) return;
+  if (isKillObjective(objective)) {
+    const rare = rareSpawn(dataset.npcs[id]);
+    return rare && !objective.locations.some(p => p.source === "fight") ? rare : undefined;
+  }
+  if (objective.type !== "item" || objective.itemAction || objective.supplierQuest || canShopForQuestItem(dataset, id, false)) return;
+  const sources = dataset.items[id]?.sources ?? [];
+  const rareSource = (type?: string, id?: number) =>
+    id != null && (type === "npc" || type === "pickpocket") ? rareSpawn(dataset.npcs[id]) : undefined;
+  if (objective.locations.some(p => p.source && !rareSource(p.source, p.sourceId)) ||
+      sources.some(s => !rareSource(s.type, s.id))) return;
+  return rareSource(sources[0]?.type, sources[0]?.id) ??
+    rareSource(objective.locations[0]?.source, objective.locations[0]?.sourceId);
+}
+
 export function objectiveFightLevel(dataset: Dataset, objective: QuestObjective, point: Location | null,
   mode: CombatMode, questLevel: number): number | undefined {
   // A reported group encounter uses the same solo buffer as an elite.
@@ -135,6 +159,7 @@ export function objectiveFightLevel(dataset: Dataset, objective: QuestObjective,
  * otherwise feasible objective with no known coordinates. */
 export function eligibleCombatLocations(dataset: Dataset, objective: QuestObjective, playerLevel: number, mode: CombatMode,
   questLevel: number, scope?: DungeonCombatScope, excludedZones: readonly number[] = []): Location[] | null {
+  if (dataset.avoidRareSpawns && isKillObjective(objective) && requiredRareSpawn(dataset, objective)) return null;
   const fight = isKillObjective(objective) || objective.eventCombatLevel != null;
   if (!fight && !excludedZones.length && !dataset.dungeons?.length) return objective.locations;
   if (!objective.locations.length) return playerLevel >= (objectiveFightLevel(dataset, objective, null, mode, questLevel) ?? 0) ? objective.locations : null;
@@ -172,7 +197,8 @@ export function canLootNpc(dataset: Dataset, id: number | null | undefined, leve
   race: number, reputations?: readonly ReputationState[], scriptedEncounter = false): boolean {
   if (id != null && ENGINEERING_SUMMONS.has(id)) return false;
   const npc = id == null ? undefined : dataset.npcs[id];
-  if (!scriptedEncounter && (npc?.requiresSummon || npc?.eventControlledRespawn)) return false;
+  if (!scriptedEncounter && (npc?.requiresSummon || npc?.eventControlledRespawn ||
+      (dataset.avoidRareSpawns && rareSpawn(npc)))) return false;
   const peace = npc?.forcedPeace ?? (!scriptedEncounter && npc?.ambientPeace);
   if (peace && raceMaskIncludes(peace[1], race)) {
     if (!peace[0]) return false;

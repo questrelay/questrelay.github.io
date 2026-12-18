@@ -46,6 +46,10 @@ it("keeps the western vial on the Alterac summit and assigns distinct quest log 
   const steps = await guideFor(98095, 2, 26);
   const placements = steps.filter(step => step.objectiveIndex).map(step => [step.objectiveIndex, step.zone, step.x, step.y]);
   expect(placements.sort()).toEqual([[1, 36, 38.6, 94.1], [2, 267, 71.6, 30], [3, 267, 74.2, 73.5]]);
+  for (const step of steps.filter(s => s.objectiveIndex)) {
+    const label = ["Western vial placed", "Northern vial placed", "Southern vial placed"][step.objectiveIndex! - 1];
+    expect(step.objectiveRefs).toEqual([{ questId: 98095, index: step.objectiveIndex, name: label }]);
+  }
   expect(steps.at(-1)?.kind).toBe("turnin");
 });
 

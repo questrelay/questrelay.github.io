@@ -1,6 +1,7 @@
 import { hasClass, hasRace, isClassQuest, zoneName } from "./data";
 import { formatStandingPoints } from "./guide";
-import { carriedQuestId, completedQuestHistory, questsNamed } from "./questInventory";
+import { carriedQuestId, completedQuestHistory, missingQuestItems, openingBagItems, questsNamed } from "./questInventory";
+import { questStarterObjective, requiredRareSpawn } from "./combat";
 import { questOfferRelations } from "./questOfferRelations";
 import { passesRepGate, startingReputation } from "./reputationSources";
 import type { Dataset, EntityRef, Guide, Quest } from "./types";
@@ -43,6 +44,7 @@ export function catalogQuestMatches(data: Dataset, guide: Pick<Guide, "character
   const held = new Set((player.questLog ?? []).map(entry => carriedQuestId(data, entry, player)));
   const relations = questOfferRelations(data);
   const standings = startingReputation(data, player);
+  const stock = openingBagItems(player, data);
   const name = (key: number) => `${data.questById.get(key)?.name ?? "Quest"} (#${key})`;
   function status(q: Quest): string {
     if (held.has(q.id)) return ["Already in the quest log at the start of this guide.", q.liveTurnIn,
@@ -93,6 +95,13 @@ export function catalogQuestMatches(data: Dataset, guide: Pick<Guide, "character
     }
     if (q.routeRestriction) return q.routeRestriction;
     if (q.unresolvedRequirements?.length) return q.unresolvedRequirements.join(" ");
+    if (!prefs.includeRareQuests) {
+      const starter = !q.starterEncounter && questStarterObjective(q, stock, player);
+      const rare = (starter && starter.target && !stock.has(starter.target) &&
+        !q.alternateStarterItems?.some(id => stock.has(id)) && requiredRareSpawn(data, starter)) ||
+        missingQuestItems(q.objectives, stock).map(o => requiredRareSpawn(data, o)).find(Boolean);
+      if (rare) return `Rare mob quests are off. Enable them under Content to plan for ${rare.name}.`;
+    }
     if (done.has(q.id)) return repeat?.schedule === "daily"
       ? "This exchange resets daily. The starting quest history records an earlier turn-in."
       : "This exchange is repeatable. The starting quest history records an earlier turn-in.";

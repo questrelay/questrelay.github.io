@@ -1567,3 +1567,75 @@ do
   eventFrame:RunScript("OnEvent", "BAG_UPDATE_DELAYED")
   assert(state.done[step.id], "the last feather advances the mixed step when all three objectives are covered")
 end
+
+-- Each of these quests shows the entire stack in the Blizzard log. Each hand-in spends its own share.
+do
+  local item, name = 8392, "Blasted Boar Lung"
+  local lungs = 3
+  step = {id="lungs", kind="collect", quest=2583, questName="A Boar's Vitality", title="Collect Blasted Boar Lung ×5",
+    objectives={{quest=2583,index=1,name=name}, {quest=2581,index=2,name=name}}}
+  quests = {{questID=2583,title=step.questName,isComplete=true}, {questID=2581,title="Snickerfang Jowls",isComplete=true}}
+  local function complete(amount) return {{text=name,type="item",numRequired=amount,numFulfilled=amount,finished=true}} end
+  live = {[2583]=complete(3), [2581]=complete(2)}
+  state = {done={}}
+  local stock = {}
+  function QuestRelay:BagItemCount(id)
+    if id == item then return lungs end
+    return stock[id] or 20
+  end
+  local function update(count)
+    lungs = count
+    eventFrame:RunScript("OnEvent", "BAG_UPDATE_DELAYED")
+  end
+  update(3)
+  assert(not state.done.lungs, "three lungs cannot cover both deliveries, even when the primary quest reports ready")
+  assert(visible("3/5") and find(QuestRelay.Compass, "3/5"), "both trackers show the physical stack against the combined cost")
+  update(nil)
+  assert(not state.done.lungs, "individually complete log rows cannot prove a shared stack when bags are unreadable")
+  update(5)
+  assert(state.done.lungs, "all five lungs complete the step")
+
+  state = {done={}}
+  step.objectives[3] = {quest=2585,index=3,name=name}
+  quests[3], live[2585] = {questID=2585,title="The Decisive Striker"}, complete(1)
+  update(5)
+  assert(not state.done.lungs and visible("5/6"), "a third hand-in costs another lung")
+  update(6)
+  assert(state.done.lungs)
+
+  state = {done={}}
+  update(3)
+  QuestRelay:CompleteQuestSteps(2583)
+  assert(not state.done.lungs, "an early hand-in cannot lend its just-spent stack to the other quests")
+  quests[1] = {isHeader=true}
+  update(2)
+  assert(not state.done.lungs and visible("2/3"), "only outstanding deliveries count after a hand-in")
+  update(3)
+  assert(state.done.lungs)
+
+  -- The Helboar stop also includes two unrelated drops. Existing guides can
+  -- refer to the older sphere quest, which has the same named log objective.
+  quests[1] = {questID=2583,title="A Boar's Vitality"}
+  step.quest, step.questName = 3501, "Everything Counts In Large Amounts"
+  step.title = "Collect Imperfect Draenethyst Fragment ×1 and Flawless Draenethyst Sphere ×1 and Blasted Boar Lung ×6"
+  quests[4] = {questID=3501,title=step.questName,isComplete=true}
+  live[3501] = {{text="Imperfect Draenethyst Fragment: 1/1",type="item",finished=true}}
+  table.insert(step.objectives, 1, {quest=3501,index=1,name="Imperfect Draenethyst Fragment"})
+  table.insert(step.objectives, 2, {quest=2521,index=1,name="Flawless Draenethyst Sphere"})
+  for _, id in ipairs({2521, 93685}) do
+    state = {done={}}
+    step.objectives[2].quest = id
+    quests[5] = {questID=id,title="To Serve Kum'isha"}
+    local sphere = {text="Flawless Draenethyst Sphere",type="item",numRequired=1,numFulfilled=1,finished=true}
+    live[id] = {sphere}
+    stock[8244] = 1
+    update(3)
+    assert(not state.done.lungs and visible("3/6"), "the primary fragment does not pay for the three lung deliveries")
+    stock[8244], sphere.finished, sphere.numFulfilled = 0, false, 0
+    update(6)
+    assert(not state.done.lungs, "the whole stack still cannot substitute for the sphere")
+    stock[8244], sphere.finished, sphere.numFulfilled = 1, true, 1
+    update(6)
+    assert(state.done.lungs, "advance after all five objectives have credit")
+  end
+end

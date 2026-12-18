@@ -202,6 +202,27 @@ test("Quest pickups can be set independently on the first screen of new and rege
   assert.deepEqual(await values(), ["10", "10"]);
 });
 
+test("Rare mob quests default to off and can be reviewed, regenerated and reset", async t => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  t.after(() => page.close());
+  await page.addInitScript(saved => localStorage.setItem("questrelay.v1.guides", JSON.stringify([saved])),
+    { ...guide, preferences: { ...guide.preferences, includeRareQuests: true } });
+  const url = server.resolvedUrls.local[0];
+  const toggle = page.getByRole("switch", { name: /Include rare mob quests/ });
+  await page.goto(url + "#/new");
+  await page.getByRole("button", { name: "Your journey" }).click();
+  assert.equal(await toggle.isChecked(), false);
+  await toggle.click();
+  assert.equal(await toggle.isChecked(), true);
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page.getByText("Rare mob quests included", { exact: true }).waitFor();
+  await page.goto(url + "#/regenerate/shared");
+  await page.reload();
+  assert.equal(await toggle.isChecked(), true);
+  await page.getByRole("button", { name: "Reset choices" }).click();
+  assert.equal(await toggle.isChecked(), false);
+});
+
 test("Starting position changes the regenerated route, survives reopening and stays separate from the addon profile", async t => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   t.after(() => page.close());

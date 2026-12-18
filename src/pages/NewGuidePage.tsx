@@ -329,6 +329,7 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
                 <div><span>Dungeons</span><strong>{preferences.dungeons.length ? `${preferences.dungeons.length} selected${mandatoryDungeonCount ? ` · ${mandatoryDungeonCount} required` : ""}` : "None"}</strong></div>
                 <div><span>Reputation goals</span><strong>{preferences.reputationGoals.length ? `${preferences.reputationGoals.length} selected` : "None"}</strong></div>
                 <div><span>Class quests</span><strong>{preferences.includeClassQuests ? "Included" : "Excluded"}</strong></div>
+                <div><span>Rare mob quests</span><strong>{preferences.includeRareQuests ? "Included" : "Excluded"}</strong></div>
                 {trainingChoices.length > 0 && <div><span>Training</span><strong>{trainingChoices.join(", ")}</strong></div>}
                 <div><span>Outdoor combat</span><strong>{preferences.allowGroupQuests ? "Group" : "Solo"}</strong></div>
                 <div><span>Profession quests</span><strong>{preferences.professions.length ? preferences.professions.map((id) => professionName(dataset, id)).join(", ") : "None"}</strong></div>
@@ -437,9 +438,9 @@ export function NewGuidePage({ regenerateId }: { regenerateId?: string } = {}) {
                   <span>Quests awarding these factions are favoured</span>
                 </div>
                 <div className="review-card">
-                  <span className="eyebrow">Class quests</span>
-                  <strong>{preferences.includeClassQuests ? "Included" : "Excluded"}</strong>
-                  <span>Spells, forms, pets and other unlocks</span>
+                  <span className="eyebrow">Quest choices</span>
+                  <strong>Class quests {preferences.includeClassQuests ? "included" : "excluded"}</strong>
+                  <span>Rare mob quests {preferences.includeRareQuests ? "included" : "excluded"}</span>
                 </div>
                 <div className="review-card">
                   <span className="eyebrow">World</span>

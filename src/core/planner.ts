@@ -467,7 +467,7 @@ export function createRoutePlanner(dataset: Dataset, request: PlanRequest) {
   }
   // Fill known gaps for item-started quests and faction-specific turn-ins before
   // anything reads the quest table.
-  dataset = applyPlanningOverrides(dataset, character, request.preferences.excludedZones);
+  dataset = applyPlanningOverrides(dataset, character, request.preferences.excludedZones, request.preferences.includeRareQuests);
   const index = new PlannerQuestIndex(dataset, request);
   const menu = character === request.character ? verifiedTaxiMenu(dataset, character) : undefined;
   // Only the original departure point supplies an arrival on the observed clock.
@@ -6189,7 +6189,7 @@ function addQuestBatch(state: PlannerState, seed: Quest): void {
       questId: primary.quest.id,
       questName: primary.quest.name,
       objectiveIndex: primary.objective.i,
-      objectiveRefs: stop.objectives.map(({ quest, objective }) => ({ questId: quest.id, index: objective.i, name: objective.name ?? undefined }))
+      objectiveRefs: stop.objectives.map(({ quest, objective }) => ({ questId: quest.id, index: objective.i, name: objective.name ?? objective.text ?? undefined }))
         .sort((a, b) => Number(b.questId === primary.quest.id) - Number(a.questId === primary.quest.id)),
       group,
     });
@@ -6573,7 +6573,7 @@ function addOutdoorObjectives(state: PlannerState, quest: Quest, objectives: Pla
       ...(purchase?.kind === "vendor" && location.sourceId != null && shoppingItem
         ? { vendorPurchase: { npcId: location.sourceId, itemId: shoppingItem.id, bagTarget: shoppingItem.bagTarget } } : {}),
       ...(purchase?.copper != null ? { vendorCopper: purchase.copper, vendorStanding: purchase.standing } : {}),
-      objectiveRefs: (objective.containerContents ?? [objective]).map(o => ({ questId: quest.id, index: o.i, name: objective.componentOf ?? o.name ?? undefined })),
+      objectiveRefs: (objective.containerContents ?? [objective]).map(o => ({ questId: quest.id, index: o.i, name: objective.componentOf ?? o.name ?? o.text ?? undefined })),
       optional: isProfessionQuest(quest),
     });
     if (quest.jaedenarDisguise && objective.type === "use" && objective.target === SHADOWY_POTION)

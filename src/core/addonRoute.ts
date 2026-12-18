@@ -36,6 +36,7 @@ function validPlannerOptions(guide: Guide): boolean {
     typeof result.reached === "boolean" && (result.sources === undefined || Array.isArray(result.sources) && result.sources.every(isRecord)));
   return validIdLists && validGoals && validResults && whole(preferences.targetLevel, 1, 60) &&
     (preferences.includeClassQuests === undefined || typeof preferences.includeClassQuests === "boolean") &&
+    (preferences.includeRareQuests === undefined || typeof preferences.includeRareQuests === "boolean") &&
     (preferences.allowGroupQuests === undefined || typeof preferences.allowGroupQuests === "boolean") &&
     summary.zones.every(zone => whole(zone.id) && typeof zone.name === "string") &&
     summary.levelCurve.every(point => whole(point.level, 1, 60) && Number.isFinite(point.minutes) && Number.isFinite(point.xp));

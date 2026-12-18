@@ -59,8 +59,11 @@ function correctQuestStarter(dataset: Dataset, quest: Quest, character: Characte
  * quest becomes "go to the drop source, loot, then turn in" instead of a
  * fabricated zone-center marker.
  */
-export function applyPlanningOverrides(dataset: Dataset, character: CharacterProfile, excludedZones: readonly number[] = []): Dataset {
+export function applyPlanningOverrides(dataset: Dataset, character: CharacterProfile, excludedZones: readonly number[] = [],
+  includeRareQuests = false): Dataset {
   dataset = applyCommonQuestOverrides(dataset);
+  const avoidRareSpawns = !includeRareQuests;
+  if (dataset.avoidRareSpawns !== avoidRareSpawns) dataset = { ...dataset, avoidRareSpawns };
   const druidFlights = character.class === 11 || undefined;
   if (druidFlights !== dataset.druidFlights) dataset = { ...dataset, druidFlights };
   const groundMountBonus = characterMountBonus(dataset, character) || undefined;

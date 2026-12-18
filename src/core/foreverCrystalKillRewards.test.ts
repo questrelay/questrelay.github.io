@@ -24,7 +24,9 @@ async function collect(quest: Quest, npc: number, carried: number | null = 0, gr
     questLog: quests.map(q => ({ questId: q.id, title: q.name, objectives: q.objectives.map(o => ({
       text: (o.name ?? "") + " 0/" + o.amount, done: false })) })), questsDone: quest.preAny,
     bagItems: carried == null ? undefined : { [item.target!]: carried }, reputations: [{ id: 21, name: "Booty Bay", value: 3200, min: 3000, max: 9000, standing: 5 }] };
-  const preferences = { ...defaultPreferences(level + 1), allowGroupQuests: group, reputationGoals: [{ factionId: 21, target: "friendly" as const }] };
+  // These tests pin a particular source, including the rare Verifonix.
+  const preferences = { ...defaultPreferences(level + 1), includeRareQuests: true,
+    allowGroupQuests: group, reputationGoals: [{ factionId: 21, target: "friendly" as const }] };
   return planRoute(data, { character, preferences }, { background: true });
 }
 

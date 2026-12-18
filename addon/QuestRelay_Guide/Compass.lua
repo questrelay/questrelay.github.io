@@ -436,6 +436,7 @@ local function prepareCompassRows(self, focused, other, multiple, headlineCount)
   end
   local used = 0
   local function prepare(entry)
+    if entry.duplicateItem then return end
     used = used + 1
     local row = self.CompassRows[used]
     if not row then
@@ -444,7 +445,7 @@ local function prepareCompassRows(self, focused, other, multiple, headlineCount)
     end
     local objective = entry.objective
     local label = objective.label ~= "" and objective.label or objective.text
-    if multiple then label = entry.quest.name .. " · " .. label end
+    if multiple and not entry.sharedItem then label = entry.quest.name .. " · " .. label end
     if objective.done then row.count:SetTextColor(0.65, 0.92, 0.69) else row.count:SetTextColor(0.91, 0.80, 0.57) end
     if columns then
       row.killed = row.killed or compassText(body, 12, 0.79, 0.83, 0.89, "RIGHT")

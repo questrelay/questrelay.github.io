@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.105"
+QuestRelay.VERSION = "0.0.106"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -1384,7 +1384,9 @@ function QuestRelay:QuestCreditCoversStep(step, questId, state, current)
     end
   end
   if not next(pending) then return true end
-  for _, row in ipairs(self:StepObjectives(step)) do
+  -- QUEST_TURNED_IN can precede the bag update. Keep the just-spent share
+  -- reserved during this check, then use the remaining costs on the next update.
+  for _, row in ipairs(self:StepObjectives(step, state, questId)) do
     local id = row.quest.id
     if pending[id] and row.objective.done then
       pending[id] = pending[id] - 1
@@ -2113,15 +2115,21 @@ function QuestRelay:LiveObjectiveMarkerTarget(questID, objective)
   return match
 end
 
+local function objectiveIdentity(ref)
+  local entries = QuestRelay.ObjectiveIdentities and QuestRelay.ObjectiveIdentities[ref.quest]
+  local identity = entries and entries[ref.index]
+  if identity and (not ref.name or ref.name == "" or words(ref.name) == words(identity.name)
+      or words(ref.name) == words(identity.text)) then return identity end
+end
+
 local function selectedObjectives(refs, questID, objectives)
   local selected = {}
   local useTitle = refs == nil
-  local identities = QuestRelay.ObjectiveIdentities and QuestRelay.ObjectiveIdentities[questID]
   for _, ref in ipairs(refs or {}) do
     if ref.quest == questID then
-      local identity = identities and identities[ref.index]
+      local identity = objectiveIdentity(ref)
       local source = QuestRelay:ObjectiveMarkerTarget(ref)
-      if identity and (not ref.name or ref.name == "" or words(ref.name) == words(identity.name) or words(ref.name) == words(identity.text)) then
+      if identity then
         local found
         for _, objective in ipairs(objectives) do
           local compatible = not source or not source.kill or not objective.kind or objective.kind == "monster"
@@ -2286,9 +2294,59 @@ function QuestRelay:DungeonRunProgress(step, includeRaids)
   return progress
 end
 
+-- A hidden log row still reserves its share but cannot itself earn credit.
+local function applySharedCost(self, item, claims, delivered, freshTurnIn)
+  local cost, rows, active = {item=item, amount=0}, {}, 0
+  for _, claim in ipairs(claims) do
+    if claim.quest == freshTurnIn or not (delivered and delivered[claim.quest]) then
+      active = active + 1
+      local row = claim.row
+      cost.amount = cost.amount + (row and row.objective.need or claim.identity.amount)
+      cost.worn = cost.worn or claim.identity.worn
+      if row then rows[#rows + 1] = row end
+    end
+  end
+  if active < 2 then return end
+  local count = carriedMaterialCount(self, cost)
+  -- Retain each reference for completion and blue markers, display one count.
+  for i, row in ipairs(rows) do
+    local objective = row.objective
+    objective.have, objective.need = count and math.min(count, cost.amount), cost.amount
+    objective.done = count ~= nil and count >= cost.amount
+    row.sharedItem, row.duplicateItem = true, i > 1
+  end
+end
+
+-- The log presents the same stack to each quest. Group only the item IDs
+-- referenced by this stop. Separate drops can share a name.
+local function sharedItemProgress(self, step, focused, state, freshTurnIn)
+  if step.shoppingItem or #(step.objectives or {}) < 2 or #focused == 0 then return end
+  local groups, live = {}, {}
+  for _, row in ipairs(focused) do
+    if row.ref then live[row.ref] = row end
+  end
+  for _, ref in ipairs(step.objectives) do
+    local identity = objectiveIdentity(ref)
+    if identity and identity.item then
+      local group = groups[identity.item] or {seen={}}
+      if not group.seen[ref.quest] then
+        group.seen[ref.quest] = true
+        group[#group + 1] = {quest=ref.quest, row=live[ref], identity=identity}
+      end
+      groups[identity.item] = group
+    end
+  end
+  for item, claims in pairs(groups) do
+    if #claims > 1 then
+      state = state or self:State()
+      applySharedCost(self, item, claims, state and state.turnedIn, freshTurnIn)
+    end
+  end
+end
+
 -- Keep objectives this instruction advances separate from the rest of the
 -- quest. Each row retains its quest so shared stops can distinguish counts.
-function QuestRelay:StepObjectives(step)
+function QuestRelay:StepObjectives(step, state, freshTurnIn)
   local focused, other = {}, {}
   if not step then return focused, other, {} end
   local have, target = self:DeliveryProgress(step)
@@ -2364,6 +2422,7 @@ function QuestRelay:StepObjectives(step)
     local list = row.focused and focused or other
     list[#list + 1] = row
   end
+  sharedItemProgress(self, step, focused, state, freshTurnIn)
   return focused, other, quests
 end
 

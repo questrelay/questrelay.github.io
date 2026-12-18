@@ -63,11 +63,13 @@ try {
     if (quest) {
       prefs.dungeons = prefs.mandatoryDungeons = catalog.dungeons.filter(d => !d.wingIds && d.quests.length).map(d => d.id);
       prefs.allowGroupQuests = true;
+      // The isolated catalog probes every optional source. Mixed routes exercise the default.
+      prefs.includeRareQuests = true;
     }
     if (excludedZones) prefs.excludedZones = excludedZones;
     else if (probe === "excluded" || excludedZone) prefs.excludedZones = [excludedZone ??
       applyPlanningOverrides(catalog, character).questById.get(quest.id).zone];
-    const world = applyPlanningOverrides(catalog, character, prefs.excludedZones);
+    const world = applyPlanningOverrides(catalog, character, prefs.excludedZones, prefs.includeRareQuests);
     const request = { character, preferences: prefs };
     const index = new PlannerQuestIndex(world, request);
     const row = quest && (outcomes.get(quest.id) ?? { id: quest.id, name: quest.name, probes: {}, diagnostic: {} });

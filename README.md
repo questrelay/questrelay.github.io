@@ -453,6 +453,11 @@ The planner is deliberately transparent and small:
 1. Read the Forever quests from the extracted dataset.
 2. Keep quests that fit the character's race/class, level, prerequisites,
    zone/dungeon choices and class/profession choices.
+   **Your journey → Content → Include rare mob quests** is off by default.
+   The planner skips hunts for rare and rare elite spawns and uses other
+   sources when possible. For example, it can still send you to Jorn Skyseer
+   if you already have the Harvester's Head. Turn this on if you're willing
+   to wait for rare spawns. Regenerate an existing guide to apply the change.
 3. Score each quest by **XP per estimated minute**: travel, fights, loot,
    turn-in, plus bonuses for chains and class quests.
 4. Work through one region at a time, then move to the next. City quests belong

@@ -151,6 +151,7 @@ export function defaultPreferences(targetLevel = 60): PlanPreferences {
     mandatoryDungeons: [],
     reputationGoals: [],
     includeClassQuests: true,
+    includeRareQuests: false,
     allowGroupQuests: false,
   };
 }

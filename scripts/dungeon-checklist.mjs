@@ -168,6 +168,12 @@ try {
     const costs = questMaterialCosts(quest, repeats.get(quest.id));
     const worn = new Set(wornQuestMaterials(quest, new Map(), new Set(costs.keys())));
     for (const objective of quest.objectives) {
+      // Older imports give text-only events a catalog index but no label.
+      // Recover the log line so that a different peak, well or pylon cannot count.
+      if (!objective.name && objective.text && quest.objectives.length > 1) {
+        (identities[quest.id] ??= {})[objective.i] = { text: objective.text };
+        continue;
+      }
       const shared = quest.objectives.some(o => o.i !== objective.i && o.name === objective.name);
       if (!objective.name || (!shared && objective.type !== "item")) continue;
       const row = { name: objective.name, text: objective.text };

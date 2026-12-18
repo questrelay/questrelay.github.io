@@ -696,9 +696,10 @@ local function layoutCard(self, data, width)
     end
   end
   local function objectiveRow(entry)
+    if entry.duplicateItem then return end
     local objective = entry.objective
     local label = objective.label or objective.text
-    if data.multipleQuests then label = entry.quest.name .. " · " .. label end
+    if data.multipleQuests and not entry.sharedItem then label = entry.quest.name .. " · " .. label end
     if objective.farmKillsLeft ~= nil then
       row(label, tostring(objective.farmKillsLeft), tostring(objective.have))
     else
