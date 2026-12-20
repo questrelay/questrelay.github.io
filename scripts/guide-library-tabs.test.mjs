@@ -158,6 +158,40 @@ const guide = {
     xpBreakdown: { quests: 0, mobs: 0, dungeons: 0, exploration: 0 } },
 };
 
+test("a synced surname follows the right character across old guides, search and the wizard", async t => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  t.after(() => page.close());
+  const name = "Longfirstname Stonewalker";
+  await page.addInitScript(({ original, name }) => {
+    if (localStorage.getItem("questrelay.v1.guides")) return;
+    const old = { ...original.character, source: "addon", name: "Longfirstname", realm: "", playerGuid: "Player-1-AA" };
+    const other = { ...old, playerGuid: "Player-1-BB" };
+    const guides = [{ ...original, character: old }, { ...original, id: "alt", name: "Other guide", character: other }];
+    for (const [key, value] of Object.entries({ guides, active: original.id, profile: { ...old, name },
+      otherProfiles: [{ ...other, name: "Longfirstname Wildhorn" }] })) {
+      localStorage.setItem("questrelay.v1." + key, JSON.stringify(value));
+    }
+  }, { original: guide, name });
+  await page.goto(server.resolvedUrls.local[0] + "#/guides");
+  const roster = page.getByRole("region", { name: "Characters" });
+  await roster.waitFor();
+  assert.equal(await roster.getByRole("link").count(), 2);
+  assert.equal(await page.locator(".character-meta strong").textContent(), name);
+  assert.ok(await page.locator(".character-meta strong").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.getByPlaceholder(/Search guides or characters/).fill("Stonewalker");
+  assert.equal(await page.locator(".guide-card").count(), 1);
+  assert.match(await page.locator(".guide-card").innerText(), /Shared guide[\s\S]*Longfirstname Stonewalker/);
+  await roster.getByText("Longfirstname Wildhorn", { exact: true }).click();
+  assert.equal(await page.locator("main h1").textContent(), "Longfirstname Wildhorn");
+  await page.reload();
+  assert.equal(await page.locator("main h1").textContent(), "Longfirstname Wildhorn");
+  await page.getByRole("navigation").getByRole("button", { name: "New guide" }).click();
+  assert.equal(await page.getByLabel("Character name", { exact: true }).inputValue(), name);
+  await page.getByRole("combobox", { name: "Saved character" }).click();
+  await page.getByRole("option", { name: /Longfirstname Wildhorn/ }).click();
+  assert.equal(await page.getByLabel("Character name", { exact: true }).inputValue(), "Longfirstname Wildhorn");
+});
+
 for (const desktop of [false, true]) test(`${desktop ? "Desktop" : "Web"} starts with characters and opens the chosen journey without changing the active guide`, async t => {
   const page = await browser.newPage({ viewport: desktop ? { width: 1280, height: 720 } : { width: 390, height: 844 } });
   t.after(() => page.close());
@@ -242,6 +276,16 @@ for (const desktop of [false, true]) test(`${desktop ? "Desktop" : "Web"} starts
   assert.equal(new URL(page.url()).hash, "#/guides/second");
 });
 
+// The page and tab entrances translate their contents. Measure navigation from a settled layout.
+async function waitForWizardLayout(page) {
+  await page.locator(".wizard-page").evaluate(async wizard => {
+    await document.fonts.ready;
+    await Promise.all(wizard.getAnimations({ subtree: true })
+      .filter(animation => ["page-in", "tab-in"].includes(animation.animationName))
+      .map(animation => animation.finished));
+  });
+}
+
 for (const regenerate of [false, true]) test(`${regenerate ? "Regenerate" : "New guide"} walks through all journey tabs in both directions`, async t => {
   const page = await browser.newPage({ viewport: { width: regenerate ? 390 : 1366, height: 768 } });
   t.after(() => page.close());
@@ -264,6 +308,7 @@ for (const regenerate of [false, true]) test(`${regenerate ? "Regenerate" : "New
   };
   if (!regenerate) await next.click();
   await page.getByRole("tablist", { name: "Guide preferences" }).waitFor();
+  await waitForWizardLayout(page);
   const batch = page.getByRole("combobox", { name: "Outdoor quest batch size" });
   await checkTab("Content", !regenerate);
   await batch.selectOption("6");
@@ -518,6 +563,8 @@ test("Zones stay under the pointer when the first choice adds a count on a compa
   await page.getByRole("tab", { name: /^Zones/ }).click();
   const panel = page.locator("#prefs-panel-zones");
   const tanaris = panel.locator('.zone-atlas [data-zone-id="440"]');
+  await tanaris.waitFor();
+  await waitForWizardLayout(page);
   await tanaris.hover();
   const before = await tanaris.boundingBox();
   await tanaris.click();

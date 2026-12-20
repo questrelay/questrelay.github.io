@@ -20,6 +20,7 @@
 .dashboard-insights { display: grid; gap: 12px; }
 .dashboard-page .dashboard-guide-picker { width: auto; max-width: min(100%, 240px); }
 .dashboard-page .page-actions { min-width: 0; }
+.dashboard-page .page-actions .button.primary { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .library-body { min-width: 0; padding: 3px; }
 .character-roster { margin-bottom: 24px; }
 .roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(278px, 100%), 1fr)); gap: 12px; margin-top: 10px; }

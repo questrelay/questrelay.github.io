@@ -134,6 +134,10 @@ guide unchanged. Choose **Follow this guide** to change it.
 The list comes from this device's guides and saved profiles. Sync each character in
 the desktop app or paste their `/qr profile` export on the website. Quest Relay keeps
 the latest profile for each character locally, including alts without guides.
+Forever profiles include the character's first and last name. If a name is
+missing its surname, update the addon and sync that character again. Older guides
+with the same game ID pick up the full name without losing progress.
+
 Select an alt without a guide to open **Character** directly and start a guide
 from there. Hover over or tap an equipped item for details. If an older profile is
 missing item details, update the addon and sync again.

@@ -6,7 +6,8 @@ import { applyProfile, createProgress, defaultSettings, latestSnapshot, makeId, 
 import { changeLibrary, readLibrary, withLibraryLock, type GuideLibrary } from "./core/libraryTransactions";
 import { questItemRequirements } from "./core/questItems";
 import { GUIDE_ADDON_VERSION, parseProfile } from "./core/addon";
-import { characterRoster, snapshotKey, type JourneySection, type RosterEntry } from "./core/characterRoster";
+import { characterRoster, resolveCharacterNames, snapshotKey, type JourneySection, type RosterEntry } from "./core/characterRoster";
+import { addsSurname, isPlayerGuid, sameCharacterName } from "./core/characterName";
 import { characterLocationKey, compatibleCharacters, lastCharacterLocation, recordCharacterLocation, sameCharacterIdentity, type CharacterLocations } from "./core/characterLocations";
 
 import {
@@ -93,11 +94,13 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettingsState] = useState<AppSettings>(() => loadSettings(defaultSettings()));
   const [libraryEpoch, setLibraryEpoch] = useState(loadLibraryEpoch);
-  const [guides, setGuidesState] = useState<Guide[]>(() => loadGuides());
+  const [savedGuides, setGuidesState] = useState<Guide[]>(() => loadGuides());
   const [activeId, setActiveIdState] = useState<string | null>(() => loadActiveGuideId());
   const [progressMap, setProgressMapState] = useState<Record<string, GuideProgress>>(() => loadProgressMap());
-  const [profile, setProfileState] = useState<CharacterProfile | null>(() => loadProfile());
-  const [otherProfiles, setOtherProfiles] = useState(loadOtherProfiles);
+  const [savedProfile, setProfileState] = useState<CharacterProfile | null>(() => loadProfile());
+  const [savedOthers, setOtherProfiles] = useState(loadOtherProfiles);
+  const { guides, profile, otherProfiles } = useMemo(() => resolveCharacterNames(savedGuides, savedProfile, savedOthers),
+    [savedGuides, savedProfile, savedOthers]);
   const roster = useMemo(() => characterRoster(guides, profile ? [profile, ...otherProfiles] : otherProfiles, activeId, progressMap),
     [guides, profile, otherProfiles, activeId, progressMap]);
   const [savedCharacterLocations, setCharacterLocationsState] = useState(loadCharacterLocations);
@@ -412,10 +415,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
           const usedReport = character === report;
           const selectedStored = character === stored;
-          if (dataset) {
-            for (const evidence of [guide?.character, canShareStored ? stored : null, report]) {
-              if (evidence) character = retainBreadcrumbHistory(dataset, character, evidence);
-            }
+          for (const evidence of [guide?.character, canShareStored ? stored : null, report]) {
+            if (!evidence) continue;
+            if (dataset) character = retainBreadcrumbHistory(dataset, character, evidence);
+            // A newer export made with an older addon must not erase a known surname.
+            if (addsSurname(character, evidence)) character = { ...character, name: evidence.name };
           }
           const duplicate = JSON.stringify(current) === JSON.stringify(character);
           const alreadyApplied = (duplicate || selectedStored) && previous?.profileCapturedAt !== undefined;
@@ -483,7 +487,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [settings.wowDir]);
 
   const writeLibrary = useCallback(async (allowEmpty = false) => {
-    const current = await withLibraryLock(readLibrary);
+    const current = await withLibraryLock(() => {
+      const library = readLibrary();
+      const { guides } = resolveCharacterNames(library.guides, loadProfile(), loadOtherProfiles());
+      return { ...library, guides };
+    });
     if (!allowEmpty && !current.guides.length) return null;
     return writeAddon(current.guides, current.active, current.progress, settings.wowDir || undefined,
       dataset ? questItemRequirements(dataset) : undefined, dataset);
@@ -805,7 +813,7 @@ function safeName(name: string): string {
 }
 
 export function sameCharacter(a: CharacterProfile, b: CharacterProfile): boolean {
-  if (a.name.trim().toLowerCase() !== b.name.trim().toLowerCase() || !compatibleCharacters(a, b)) return false;
+  if (!sameCharacterName(a, b) || !compatibleCharacters(a, b)) return false;
   const realmA = (a.realm ?? "").trim().toLowerCase();
   const realmB = (b.realm ?? "").trim().toLowerCase();
   return !realmA || !realmB || realmA === realmB;
@@ -834,11 +842,13 @@ export function guideForProfile(guides: Guide[], profile: CharacterProfile, acti
   const profileKey = characterLocationKey(profile.name, profile.realm);
   if (!profileKey) return undefined;
 
+  if (isPlayerGuid(profile.playerGuid)) {
+    const confirmed = guides.filter(g => g.character.playerGuid === profile.playerGuid && sameCharacterIdentity(g.character, profile));
+    if (confirmed.length) return confirmed.find(g => g.id === activeId) ?? confirmed[0];
+  }
   const namesakes = guides.filter(guide => characterLocationKey(guide.character?.name) === nameKey);
   if (profileKey !== nameKey) {
     const exact = namesakes.filter(guide => sameCharacterIdentity(guide.character, profile));
-    const confirmed = exact.filter(g => profile.playerGuid && g.character.playerGuid === profile.playerGuid);
-    if (confirmed.length) return confirmed.find(g => g.id === activeId) ?? confirmed[0];
     if (knownPlayerGuids(namesakes, profile).size > 1) return undefined;
     if (exact.length) return exact.find(guide => guide.id === activeId) ?? exact[0];
   }

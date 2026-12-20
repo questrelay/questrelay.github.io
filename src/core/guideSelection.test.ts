@@ -60,6 +60,18 @@ describe("matching a synced profile to a guide", () => {
   const forever = guide("forever", "Forever");
   const other = guide("other", "Classic", "Oda");
 
+  it("recognizes a surname upgrade only for the same player ID, even without a realm", () => {
+    const old = { ...legacy, character: { ...legacy.character, playerGuid: "Player-1-AA", source: "addon" as const } };
+    const alt = { ...old, id: "alt", character: { ...old.character, playerGuid: "Player-1-BB" } };
+    const full = { ...old.character, name: "Mara Stonehoof" };
+    expect(sameCharacterIdentity(old.character, full)).toBe(true);
+    expect(guideForProfile([alt, old], full, alt.id)).toBe(old);
+    expect(guideForProfile([old], { ...full, playerGuid: undefined }, old.id)).toBeUndefined();
+    expect(guideForProfile([old], { ...full, playerGuid: alt.character.playerGuid }, old.id)).toBeUndefined();
+    expect(guideForProfile([old], { ...full, name: "Mary Stonehoof" }, old.id)).toBeUndefined();
+    expect(sameCharacterIdentity(old.character, { ...full, class: 8 })).toBe(false);
+  });
+
   it("keeps an inactive character's original guide selected until the player activates its edited copy", () => {
     for (const original of [forever, legacy]) {
       const copy = {...original, id:"new", editedCopy:true as const, editedFromId:original.id};

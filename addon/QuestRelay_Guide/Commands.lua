@@ -668,7 +668,7 @@ function QuestRelay:PrintGuideList()
   for _, entry in ipairs(choices) do
     if self:GuideMatchesPlayer(entry.guide) then
       if not listed then self:Print("Guides:"); listed = true end
-      local character = entry.guide.character and entry.guide.character.name
+      local character = self:GuideOwnerName(entry.guide)
       local marker = entry.guide == active and "|cffe3bc64* |r" or "  "
       self:Print(marker .. entry.label .. (character and entry.name == entry.label and (" |cff9aa4b2(" .. character .. ")|r") or ""))
     end

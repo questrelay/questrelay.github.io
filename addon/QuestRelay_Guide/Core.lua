@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.107"
+QuestRelay.VERSION = "0.0.108"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -197,6 +197,30 @@ function QuestRelay:GuideKeys()
   return keys
 end
 
+local function usesSurnames()
+  if RegionalUniqueNamesEnabled then return RegionalUniqueNamesEnabled() end
+  local interface = GetBuildInfo and select(4, GetBuildInfo())
+  return type(interface) == "number" and interface >= 16000 and interface < 17000
+end
+
+-- Forever puts the surname in UnitName's second return. Classic uses it for a realm.
+function QuestRelay:PlayerFullName()
+  if not UnitName then return end
+  local first, last = UnitName("player")
+  if issecretvalue and issecretvalue(first) then return end
+  if type(first) ~= "string" or first == "" then return end
+  if first:find("%s") or not usesSurnames() or (issecretvalue and issecretvalue(last)) then return first end
+  if (not last or last == "") and UnitFullName then
+    local name, surname = UnitFullName("player")
+    if not (issecretvalue and (issecretvalue(name) or issecretvalue(surname))) and name == first then last = surname end
+  end
+  if type(last) ~= "string" or last == "" then return first end
+  local realm = GetRealmName and GetRealmName() or ""
+  if last:gsub("[%s-]", ""):lower() == realm:gsub("[%s-]", ""):lower() then return first end
+  return first .. " " .. last
+end
+
+-- Keep the original key for legacy imports, counters and saved progress.
 function QuestRelay:CharacterKey()
   local name = UnitName and UnitName("player")
   if not name or name == "" then return nil end
@@ -288,7 +312,10 @@ local function guideOwnership(guide, playerKey, nameKey)
   local guid = validPlayerGuid(owner and owner.playerGuid) or snapshotGuid(guide)
   if guid then return guid:lower() == playerKey:lower() end
   if not owner or not owner.name or owner.name == "" then return nil end
-  if not matchesStoredName(guide, nameKey) then return false end
+  if not matchesStoredName(guide, nameKey) then
+    local full = QuestRelay:PlayerFullName()
+    if not full or not matchesStoredName(guide, full .. "-" .. (GetRealmName and GetRealmName() or "")) then return false end
+  end
   if owner.realm and owner.realm ~= "" then return true end
 end
 
@@ -304,10 +331,23 @@ local function adoptImport(previous, library, guide)
   end
 end
 
-function QuestRelay:GuideCharacterKey(guide)
+function QuestRelay:GuideOwnerName(guide)
   local character = guide and guide.character
   if not character or not character.name or character.name == "" then return nil end
-  return character.name .. "-" .. (character.realm or "")
+  local guid = validPlayerGuid(character.playerGuid) or snapshotGuid(guide)
+  local player = self:PlayerGuid()
+  if guid and player and guid:lower() == player:lower() then
+    local name = self:PlayerFullName()
+    if name and name:find(" ", 1, true) then return name end
+  end
+  return character.name
+end
+
+function QuestRelay:GuideCharacterKey(guide)
+  local name = self:GuideOwnerName(guide)
+  if not name then return nil end
+  local realm = guide.character.realm
+  return realm and realm ~= "" and (name .. "-" .. realm) or name
 end
 
 function QuestRelay:GuideMatchesPlayer(guide)

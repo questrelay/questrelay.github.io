@@ -42,6 +42,17 @@ describe("saved character locations", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it("upgrades a first-name-only snapshot without duplicating the character or removing a namesake", () => {
+    const first = { ...emptyCharacter(), name: "Mara", playerGuid: "Player-1-AA", source: "addon" as const };
+    const second = { ...first, playerGuid: "Player-1-BB" };
+    saveProfile(first);
+    saveProfile(second);
+    saveProfile({ ...first, name: "Mara Stonehoof" });
+    expect(loadOtherProfiles()).toEqual([second]);
+    saveProfile({ ...second, name: "Mara Wildhorn" });
+    expect(loadOtherProfiles().map(p => p.name)).toEqual(["Mara Stonehoof"]);
+  });
+
   it("retains one addon snapshot per alt through switches, backups, restore and reset", () => {
     const first = { ...emptyCharacter(), name: "Mara", realm: "Forever", source: "addon" as const };
     const second = { ...first, realm: "Classic" };

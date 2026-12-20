@@ -68,7 +68,7 @@ function QuestRelay:GuideExportProgress(guide)
     if guide.quests then summary[#summary + 1] = '"questCount":' .. guide.quests end
     if #summary > 0 then fields[#fields + 1] = '"summary":{' .. table.concat(summary, ",") .. '}' end
   end
-  local name = UnitName and UnitName("player")
+  local name = self:PlayerFullName()
   local race = UnitRace and self:RaceID()
   local class = UnitClass and self:ClassID()
   local level = UnitLevel and UnitLevel("player")
@@ -950,7 +950,7 @@ function QuestRelay:BuildProfile()
   local travelOk, classTravel
   if x and y then travelOk, classTravel = pcall(classTravelSnapshot, class, level) end
   local profile = {
-    name = UnitName("player") or "Character",
+    name = self:PlayerFullName() or "Character",
     realm = GetRealmName and GetRealmName() or nil,
     playerGuid = UnitGUID and UnitGUID("player") or nil,
     race = self:RaceID(),

@@ -159,6 +159,19 @@ it("rejects a partial or altered stream in a compact guide", () => {
   }
 });
 
+it("fills an old route's missing surname from /qr export only for its confirmed owner", () => {
+  const original = route();
+  original.character.playerGuid = "Player-1-AA";
+  const data = encodeGuideText(original, true);
+  const identity = { ...original.character, name: "Rider Stonehoof", level: 44 };
+  const restored = readAddonRoute(withProgress(data, { completed: ["s1"], identity }));
+  expect(restored.guide.character.name).toBe("Rider Stonehoof");
+  expect(restored.progress).toMatchObject({ level: 44, completed: ["s1"] });
+  const other = readAddonRoute(withProgress(data, { completed: [], identity: { ...identity, playerGuid: "Player-1-BB" } }));
+  expect(other.guide.character.name).toBe("Rider");
+  expect(other.progress?.playedBy?.name).toBe("Rider Stonehoof");
+});
+
 it("keeps the guide character's XP separate when another character plays the exported route", () => {
   const original = route(), identity = { name: "Lira", realm: "Lights Forge", race: 4, class: 3, level: 53, xp: 4333 };
   const imported = readAddonRoute(withProgress(encodeGuideText(original,true), {completed:["s1"],currentStepId:"s2",identity}));

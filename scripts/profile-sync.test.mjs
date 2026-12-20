@@ -137,6 +137,33 @@ async function viewCharacter(page, name) {
   await page.getByRole("region", { name: "Characters" }).getByRole("link", { name: new RegExp(name) }).click();
 }
 
+test("a pasted surname survives a later first-name-only sync and fits the character page on phones", async t => {
+  const { page, sync, name } = await openWizard();
+  t.after(() => page.close());
+  const full = { ...disk, name: "Windtraveler Stonewalker", playerGuid: "Player-1-CC", realm: "",
+    updatedAt: "2026-12-01T10:00:00Z" };
+  await page.getByRole("button", { name: "Paste profile" }).click();
+  const paste = page.getByLabel(/copy the profile string/i);
+  await paste.fill(addonProfileExport(full));
+  await page.getByRole("button", { name: "Import profile" }).click();
+  await paste.waitFor({ state: "hidden" });
+  assert.equal(await name.inputValue(), full.name);
+  await page.evaluate(report => { window.diskResult = JSON.stringify(report); },
+    { ...full, name: "Windtraveler", level: 50, updatedAt: "2026-12-02T10:00:00Z" });
+  await sync.click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("questrelay.v1.profile")).level === 50);
+  await page.reload();
+  assert.equal(await name.inputValue(), full.name);
+  await viewCharacter(page, full.name);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.getByRole("button", { name: "Create guide for " + full.name }).waitFor();
+  assert.equal(await page.locator("main h1").textContent(), full.name);
+  assert.ok(await page.evaluate(async () => {
+    await document.fonts.ready;
+    return document.documentElement.scrollWidth <= innerWidth;
+  }), "The full name and create button must fit without horizontal scrolling");
+});
+
 test("equipment follows the selected character, including empty slots, duplicate rings and legacy profiles", async t => {
   const { page, sync } = await openWizard();
   t.after(() => page.close());

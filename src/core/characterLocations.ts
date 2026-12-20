@@ -1,4 +1,5 @@
 import { dungeonForArea, profileZoneName } from "./data";
+import { legacyName, sameCharacterName } from "./characterName";
 import type { CharacterProfile, Dataset } from "./types";
 
 export interface CharacterLocation {
@@ -11,14 +12,21 @@ export interface CharacterLocation {
 
 export type CharacterLocations = Record<string, CharacterLocation | CharacterLocation[]>;
 
+function realmKey(realm?: string): string | undefined {
+  if (realm == null) return "";
+  return typeof realm === "string" ? realm.trim().toLowerCase() : undefined;
+}
+
 export function characterLocationKey(name: string, realm?: string): string | undefined {
-  if (typeof name !== "string" || !name.trim() || (realm != null && typeof realm !== "string")) return undefined;
-  return JSON.stringify([name.trim().toLowerCase(), (realm ?? "").trim().toLowerCase()]);
+  const server = realmKey(realm);
+  if (typeof name !== "string" || !name.trim() || server === undefined) return undefined;
+  return JSON.stringify([name.trim().toLowerCase(), server]);
 }
 
 export function sameCharacterIdentity(a: CharacterProfile, b: CharacterProfile): boolean {
-  const key = characterLocationKey(a?.name, a?.realm);
-  return key !== undefined && key === characterLocationKey(b?.name, b?.realm) && compatibleCharacters(a, b);
+  const realm = realmKey(a?.realm);
+  return realm !== undefined && realm === realmKey(b?.realm) &&
+    !!a?.name?.trim() && !!b?.name?.trim() && sameCharacterName(a, b) && compatibleCharacters(a, b);
 }
 
 export function compatibleCharacters(a: CharacterProfile, b: CharacterProfile): boolean {
@@ -76,6 +84,11 @@ export function lastCharacterLocation(
   // Legacy backups only recorded name and realm. Use them while the known identities agree.
   if (guids.size <= 1 && history.every(entry => entry.race == null || matchesClass(entry))) {
     candidates = [...candidates, ...history.filter(entry => entry.race == null)];
+  }
+  const oldKey = characterLocationKey(legacyName(character), character.realm);
+  if (oldKey && oldKey !== key) {
+    candidates = [...candidates, ...locationHistory(locations, oldKey)
+      .filter(entry => matchesClass(entry) && entry.playerGuid === character.playerGuid)];
   }
   let best: CharacterLocation | undefined;
   for (const entry of candidates) {

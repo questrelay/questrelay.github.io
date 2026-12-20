@@ -1,4 +1,5 @@
-import { createProgress, defaultPreferences, emptyCharacter, isPlayerGuid, makeId, STANDINGS } from "./guide";
+import { createProgress, defaultPreferences, emptyCharacter, makeId, STANDINGS } from "./guide";
+import { addsSurname, isPlayerGuid } from "./characterName";
 import { isRecord, readGuideFile } from "./guideFile";
 import type { Guide, GuideProgress, GuideStep, GuideSummary, ZoneSummary } from "./types";
 
@@ -53,6 +54,9 @@ function recordPlayer(guide: Guide, progress: GuideProgress, player: unknown): v
   const name = player.name.trim();
   const realm = typeof player.realm === "string" ? player.realm.trim() : undefined;
   const planned = guide.character;
+  if (isPlayerGuid(player.playerGuid) && addsSurname(planned, { name, playerGuid: player.playerGuid })) {
+    guide.character = { ...planned, name };
+  }
   const different = isPlayerGuid(planned.playerGuid) && isPlayerGuid(player.playerGuid)
     ? planned.playerGuid.toLowerCase() !== player.playerGuid.toLowerCase()
     : name.toLowerCase() !== planned.name.trim().toLowerCase() ||

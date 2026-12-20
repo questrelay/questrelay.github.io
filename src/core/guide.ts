@@ -27,6 +27,7 @@ import { availableDungeons, dungeonSelection, factionAvailable, characterDepartu
 import { CLASSIC_RANK_START } from "./reputationSources";
 import { importedQuestTimer } from "./questTimers";
 import { sameCharacterIdentity } from "./characterLocations";
+import { isPlayerGuid } from "./characterName";
 import { normalizeFlightKnowledge } from "./flightRoutes";
 import { limitProfessionPreferences, normalizeProfessions } from "./professions";
 import { carriedQuestId, completedQuestHistory, matchedLogObjective, missingTurnInMaterials, openingBagItems, questLogReady, questMaterialCosts, questObjectiveCount, questObjectiveProgress, questsNamed } from "./questInventory";
@@ -683,10 +684,6 @@ function sanitizeItemCounts(values?: Record<number, number>): Record<number, num
   if (!values || typeof values !== "object" || Array.isArray(values)) return undefined;
   return Object.fromEntries(Object.entries(values).filter(([id, count]) =>
     /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) && Number.isSafeInteger(count) && count > 0));
-}
-
-export function isPlayerGuid(value: unknown): value is string {
-  return typeof value === "string" && /^Player-\d+-[0-9a-f]+$/i.test(value);
 }
 
 export function sanitizeProfile(profile: Partial<CharacterProfile>, dataset: Dataset): CharacterProfile {

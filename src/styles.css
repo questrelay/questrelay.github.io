@@ -204,7 +204,7 @@ code {
   border: 2px solid var(--gold); background: color-mix(in srgb, var(--panel-3) 80%, transparent);
 }
 .character-meta { display: flex; flex-direction: column; line-height: 1.2; overflow: hidden; }
-.character-meta strong { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.character-meta strong { font-size: 13.5px; overflow-wrap: anywhere; }
 .character-meta span { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .sidebar-footer { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px; }

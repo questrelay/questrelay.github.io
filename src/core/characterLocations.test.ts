@@ -87,6 +87,8 @@ describe("last reported character locations", () => {
     const sightings = [replacement, first, moved].reduce((known, profile) => recordCharacterLocation(known, profile, dataset), {});
     expect(lastCharacterLocation(sightings, first, dataset)).toBe("Tanaris");
     expect(lastCharacterLocation(sightings, replacement, dataset)).toBe("Moonglade");
+    expect(lastCharacterLocation(sightings, { ...first, name: "Mara Stonehoof" }, dataset)).toBe("Tanaris");
+    expect(lastCharacterLocation(sightings, character({ name: "Mara Stonehoof" }), dataset)).toBeUndefined();
     expect(lastCharacterLocation(sightings, character(), dataset)).toBeUndefined();
     expect(lastCharacterLocation(sightings, character({ zoneName: "The Barrens" }), dataset)).toBe("The Barrens");
   });

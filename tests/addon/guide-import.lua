@@ -126,12 +126,20 @@ do
   assert(QuestRelay:GetGuide()==nil, "a same-name Forever alt must not follow the warrior or an unassigned old import")
   local firstMessage=#messages+1
   QuestRelay:PrintGuideList()
-  for i=firstMessage,#messages do assert(not messages[i]:find("Newby-",1,true), "/qr list must hide the other character's desktop guide") end
+  for i=firstMessage,#messages do assert(not messages[i]:find("Newby",1,true), "/qr list must hide the other character's desktop guide") end
   QuestRelay:UseGuide("Warrior")
   assert(not QuestRelay:GetGuide(), "another character's named desktop guide cannot be selected")
   guid=warrior
   assert(QuestRelay:GetGuide()==disk and QuestRelay:CurrentStep().id=="s2" and QuestRelay:IsDone("s1"),
     "recover the original guide's owner and exact saved progress")
+  local shortName = UnitName
+  function RegionalUniqueNamesEnabled() return true end
+  function UnitName() return player, "Tarrior" end
+  firstMessage = #messages + 1
+  QuestRelay:PrintGuideList()
+  assert(table.concat(messages, "\n", firstMessage):find("Warrior [Newby Tarrior]",1,true),
+    "display the full name on the matching older guide")
+  UnitName, RegionalUniqueNamesEnabled = shortName, nil
   guid=nil
   assert(not QuestRelay:GetGuide(), "wait for a stable identity during login")
   guid=alt

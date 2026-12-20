@@ -3,7 +3,8 @@ import { version as appVersion } from "../../package.json";
 import { deflateSync, Inflate, inflateSync, strToU8 } from "fflate";
 import type { CharacterProfile, Dataset, Guide, GuideProgress, GuideStep, QuestLogEntry } from "./types";
 import { STEP_KINDS } from "./types";
-import { isPlayerGuid, makeId, sanitizeProfile, stepTravelDetail } from "./guide";
+import { makeId, sanitizeProfile, stepTravelDetail } from "./guide";
+import { isPlayerGuid } from "./characterName";
 import { decodeBundleItems } from "./questBundleItems";
 import { checkedWalkPath } from "./addonWalks";
 import { checkedFarmInfo } from "./addonFarms";
@@ -651,7 +652,7 @@ export const DATA_ADDON_TOC = `## Interface: 11508, 11509, 16001, 20505, 20506
 Guides.lua
 `;
 
-export const GUIDE_ADDON_VERSION = "0.0.107";
+export const GUIDE_ADDON_VERSION = "0.0.108";
 
 /** TOC files are safer with the Windows line endings the game writes itself. */
 export function crlf(text: string): string {

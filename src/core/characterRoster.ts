@@ -1,4 +1,5 @@
 import { characterLocationKey } from "./characterLocations";
+import { isPlayerGuid, legacyName } from "./characterName";
 import { latestSnapshot } from "./guide";
 import type { CharacterProfile, Guide, GuideProgress } from "./types";
 
@@ -10,7 +11,29 @@ export interface RosterEntry {
 }
 
 export function snapshotKey(c: CharacterProfile): string {
-  return JSON.stringify([characterLocationKey(c.name, c.realm), c.race, c.class, c.playerGuid ?? ""]);
+  return JSON.stringify([characterLocationKey(legacyName(c), c.realm), c.race, c.class, c.playerGuid ?? ""]);
+}
+
+/** Fill in old labels without replacing the character's gear, level or quest history. */
+export function resolveCharacterNames(guides: Guide[], profile: CharacterProfile | null, otherProfiles: CharacterProfile[]) {
+  const names = new Map<string, string>();
+  for (const c of [...guides.map(g => g.character), ...otherProfiles, profile]) {
+    if (c && isPlayerGuid(c.playerGuid) && /\s/.test(c.name.trim())) names.set(snapshotKey(c), c.name.trim());
+  }
+  if (!names.size) return { guides, profile, otherProfiles };
+  function resolve(c: CharacterProfile) {
+    if (!isPlayerGuid(c.playerGuid) || /\s/.test(c.name.trim())) return c;
+    const name = names.get(snapshotKey(c));
+    return name ? { ...c, name } : c;
+  }
+  return {
+    guides: guides.map(guide => {
+      const character = resolve(guide.character);
+      return character === guide.character ? guide : { ...guide, character };
+    }),
+    profile: profile && resolve(profile),
+    otherProfiles: otherProfiles.map(resolve),
+  };
 }
 
 /** Guide order reflects which route is being played. Equipment belongs to the latest matching sync. */
