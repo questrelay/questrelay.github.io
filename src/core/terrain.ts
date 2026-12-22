@@ -44,6 +44,16 @@ const pierDoor = [
   { zone: 148, x: 37.26776, y: 44.44221, z: 7.47583 },
 ] as const;
 
+// The four XY-only spawns in Camp Grev'rek's large tent sit over buried
+// terrain and under a roof. The floor continuous with the entrance is at 187.
+// Only infer it for these pins so nearby points still require a known floor.
+export const campTentPins = [
+  { zone: 215, x: 33.41, y: 22.58 }, // Muln Earthfury
+  { zone: 215, x: 33.50, y: 22.61 }, // Nuara Tremorhoof
+  { zone: 215, x: 33.39, y: 22.51 }, // Alaana Stormwalker
+  { zone: 215, x: 33.42, y: 22.13 }, // Hana Lighthoof
+] as const;
+
 /** Travel costs in equivalent walking yards, including slower swimming. A
  * measured component disconnection is Infinity. Missing coverage, an ambiguous
  * floor or an unmapped connection leaves the caller to estimate the journey. */
@@ -153,7 +163,11 @@ export class TerrainRouter {
     if (cached && cached.zone === zone && cached.x === x && cached.y === y && cached.z === z) return cached;
     const world = terrainWorldPoint(this.zones.get(zone), point);
     if (!world) return;
-    const endpoint = { zone, x, y, z, world, floor: this.snap(world, z) };
+    let floor = this.snap(world, z);
+    if (!floor && z == null && zone === 215 && campTentPins.some(p => p.x === x && p.y === y)) {
+      floor = this.snap(world, 187);
+    }
+    const endpoint = { zone, x, y, z, world, floor };
     this.endpoints.set(point, endpoint);
     return endpoint;
   }

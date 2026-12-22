@@ -244,4 +244,58 @@ assert(QuestRelay:DisplayStepDetail(bind) == "Bind at the inn in Orgrimmar, then
 current = nil
 QuestRelay:RefreshWorldWalk(canvas, 77, 800, 400, 1)
 assert(#linesIn(canvas) == 0, "Finished guide left a stale trail")
+
+-- Use real Kalimdor bounds with a fresh walk cache for a guide made before
+-- the Camp Grev'rek tent floor was known. There is no lift card on either leg.
+dofile("addon/QuestRelay_Guide/Walking.lua")
+dofile("addon/QuestRelay_Guide/RejoinTerrain.lua")
+maps[1414] = {1,17066.5996,12799.9004,36799.8105,24533.2002}
+maps[1456] = {1,516.6666,-849.99994,1043.74994,695.83331}
+maps[1412] = {1,2479.167,266.666,6154.167,4102.082}
+function QuestRelay:MapForZone(_, zone) return zone == 1638 and 1456 or 1412 end
+local nara = {id="s49",kind="turnin",zone=1638,x=75.65,y=31.61}
+local muln = {id="s50",kind="turnin",zone=215,x=33.41,y=22.58,quest=97198,npc=259118}
+local taxi = {id="s51",kind="fly",zone=215,x=39.8,y=35.69,flightTo=40}
+steps, current = {nara, muln, taxi}, muln
+local altitude
+function UnitPosition() return 0,0,altitude,1 end
+local function here(map, x, y, z)
+  playerMap, playerX, playerY, altitude = map, x/100, y/100, z
+  QuestRelay:RefreshMinimapWalk()
+  local _, points, _, status = QuestRelay:ActiveWalk(current)
+  return points, status
+end
+local down = here(1456,70.8,32.3,159)
+assert(down and #linesIn(Minimap) > 0, "missing Elder Rise trail on the minimap")
+QuestRelay:RefreshWorldWalk(canvas, 1456, 800, 400, 1)
+assert(#linesIn(canvas) > 0, "missing recovery trail on the city map")
+local riding, status = here(1456,54.22,26.91,140)
+assert(not riding and status == "Take lift down", "stop at the upper landing")
+local outside = here(1456,54.22,26.91,69)
+assert(outside and outside ~= down, "begin the camp walk when the lift reaches the plain")
+assert(here(1412,39.7,16.9,0) == outside and #linesIn(Minimap) > 0, "follow the ramp")
+current = taxi
+local up = here(1412,33.41,22.58,187)
+assert(up and #linesIn(Minimap) > 0, "return from the tent to the lift")
+riding, status = here(1456,52.22,25.59,69)
+assert(not riding and status == "Take lift up")
+local city = here(1456,52.22,25.59,140)
+assert(city and city ~= up, "switch to the flight master walk")
+assert(here(1412,39.8,35.69,177) == city)
+assert(not muln.walkPath and not taxi.walkPath and #steps == 3, "leave saved steps intact")
+current = muln
+assert(here(1412,39.7,16.9,0) == outside, "reload on the camp trail without a height reading")
+QuestRelay.walkNavigation = nil
+assert(here(1456,70.8,32.3,0) == down)
+assert(not here(1456,52.22,25.59,0), "a lift pin alone cannot prove the player changed floors")
+assert(here(1456,52.2,21.5,0) == outside, "stepping off onto the exit walk should resume the trail")
+current = taxi
+assert(not here(1456,54.22,26.91,0))
+assert(here(1456,51.57,30.6,0) == city, "detect the upper exit without a height reading")
+steps = {nara,{id="elsewhere",kind="turnin",zone=215,x=33.40,y=22.58}}
+current = steps[2]
+assert(not here(1456,70.8,32.3,159), "do not invent trails for nearby coordinates")
+steps = {nara,{id="custom",kind="turnin",zone=215,x=muln.x,y=muln.y,walkPath="1414:50000,50000;60000,60000"}}
+current = steps[2]
+assert(not here(1456,70.8,32.3,159), "do not replace a supplied walk")
 print("Walking overlays follow terrain, clipping, zoom, heading and active guide changes")

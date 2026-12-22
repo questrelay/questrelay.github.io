@@ -93,6 +93,8 @@ end
 local messages = #printed
 function GetQuestID() return 200 end
 QuestRelay.BestUpgrade = gearBestUpgrade
+function QuestRelay:ItemUpgrade() return nil, nil, nil, true end
+assert(not complete({2042, 2043}), "wait for the worn item before considering vendor prices")
 function QuestRelay:ItemUpgrade(link) return link:find("item:2042:") and 5 or -1 end
 unusable = { [1] = true }
 assert(complete({ 2042, 2043 }) == 2, "an upgrade the character can't use is not taken; vendor value decides instead")

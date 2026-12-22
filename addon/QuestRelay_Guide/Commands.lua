@@ -1153,7 +1153,7 @@ function QuestRelay:PrintHelp()
   self:Print("|cffe3bc64/qr upgrade|r prefer gear upgrades over vendor value")
   self:Print("|cffe3bc64/qr spec|r cycle the gear profile for this class")
   self:Print("|cffe3bc64/qr gear|r print the score of the item under the mouse")
-  self:Print("|cffe3bc64/qr weights|r import or choose Pawn gear weights")
+  self:Print("|cffe3bc64/qr weights|r view gear weights for each spec")
   self:Print("|cffe3bc64/qr rep|r print the reputation the addon can read")
   self:Print("|cffe3bc64/qr debug|r print what the compass reads (position, bearing)")
   self:Print("|cffe3bc64/qr minimap|r reset the minimap button position")
@@ -1258,33 +1258,25 @@ SlashCmdList["QUESTRELAY"] = function(message)
       QuestRelay:RefreshRewardMarks()
       QuestRelay:Print("Gear spec: " .. nextSpec.label)
     end
-  elseif command == "weights" or command == "pawn" then
-    local sub, args = rest:match("^(%S*)%s*(.-)$")
-    local lower = (sub or ""):lower()
-    if lower == "" or lower == "show" or lower == "import" then
-      QuestRelay:ShowWeights()
-    elseif lower == "builtin" or lower == "clear" or lower == "reset" then
-      QuestRelay:ClearWeightScale()
-    elseif lower == "list" then
-      QuestRelay:PrintWeightScales()
-    elseif lower == "use" then
-      QuestRelay:UseWeightScale(args)
-    elseif rest:find("[Pp]awn:") or rest:sub(1, 1) == "(" then
-      QuestRelay:ImportPawnScale(rest)
-    else
-      QuestRelay:UseWeightScale(rest)
-    end
+  elseif command == "weights" then
+    if rest:lower() == "list" then QuestRelay:PrintWeightScales()
+    else QuestRelay:ShowWeights() end
   elseif command == "gear" then
-    local _, link = GameTooltip and GameTooltip:GetItem()
+    local link
+    if GameTooltip and GameTooltip.GetItem then link = select(2, GameTooltip:GetItem()) end
     if not link then
       QuestRelay:Print("Hover an item first.")
       return
     end
-    local name, _, _, itemLevel, _, _, _, _, equipLoc = GetItemInfo(link)
-    local score = QuestRelay.ItemScore and QuestRelay:ItemScore(link)
-    local gain, share = QuestRelay.ItemUpgrade and QuestRelay:ItemUpgrade(link)
+    local read = C_Item and C_Item.GetItemInfo or GetItemInfo
+    local name, _, _, itemLevel, _, _, _, _, equipLoc = read(link)
+    local gain, share, _, pending, slot, score = QuestRelay:ItemUpgrade(link)
+    if not gain then
+      QuestRelay:Print(pending and "Waiting for item data." or "No available equipment slot for this item.")
+      return
+    end
     QuestRelay:Print(string.format("%s: %s, ilvl %s, score %s, gain %s (%s)",
-      tostring(name), tostring(equipLoc), tostring(itemLevel), tostring(score), tostring(gain),
+      tostring(name), tostring(slot or equipLoc), tostring(itemLevel), tostring(score), tostring(gain),
       share and string.format("%.0f%%", share * 100) or "no share"))
   elseif command == "rep" or command == "reputation" then
     local reputations = QuestRelay:Reputations()

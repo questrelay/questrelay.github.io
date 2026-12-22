@@ -658,14 +658,22 @@ test("The Darkmoon Faire awards five tickets as currency", async t => {
   assert.equal(await rewards.getByRole("button", { name: /ticket/i }).count(), 0);
 });
 
-test("Cap of the Scarlet Savant identifies the Classic reference when Forever stats are unverified", async t => {
-  const page = await browser.newPage();
-  t.after(() => page.close());
-  const rewards = await openHandInRewards(page, 5063);
-  const cap = rewards.getByRole("article", { name: "Cap of the Scarlet Savant", exact: true });
-  await cap.getByText(/Classic reference.*Forever stats unverified/i).waitFor();
-  assert.match(await cap.innerText(), /\d+ Armor/i);
-});
+for (const [questId, name, effect] of [
+  [5063, "Cap of the Scarlet Savant", /critical strike by 2\.0%/i],
+  [5067, "Leggings of Arcana", /magical spells and effects by up to 27/i],
+  [5068, "Breastplate of Bloodthirst", /chance to hit by 1\.0%/i],
+]) {
+  test(`Forever reward stats for ${name}`, async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    const rewards = await openHandInRewards(page, questId);
+    const item = rewards.getByRole("article", { name, exact: true });
+    await item.waitFor();
+    const text = await item.innerText();
+    assert.doesNotMatch(text, /Classic reference/i);
+    assert.match(text, effect);
+  });
+}
 
 test("a long set item's bonuses scroll with the rewards popup on a small screen", async t => {
   const page = await browser.newPage({ viewport: { width: 390, height: 520 }, reducedMotion: "reduce" });

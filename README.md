@@ -358,8 +358,100 @@ Rings show **Ring top** and **Ring bot**, and trinkets show **Trinket top** and
 **Trinket bot**. Each row compares the item with the equipment in that position
 on your character sheet. An unused position shows **Empty slot**.
 Enable **Show stat changes on item tooltips** in the Gear
-settings to see the individual stat gains and losses under each row. To import a
-Pawn scale, open **Tools → Settings → Gear weights** or type `/qr weights`.
+settings to see the individual stat gains and losses under each row.
+Open **Tools → Settings → Gear weights** or type `/qr weights` to inspect
+each spec. Previewing another spec leaves your quest reward choice alone.
+Change the active spec on **Gear**. Use `/qr weights list` to print its
+weights in chat.
+
+Quest Relay reads stats from the actual item link first. On Forever, an offline
+catalog fills in missing stats for matching fixed items, including Defense,
+stat penalties, bonus block value, regeneration, weapon DPS and speed.
+The [gear audit](NOTICE.md#cross-checking-player-seen-equipment) checks these
+values against items seen by ForeverDB players. Random rolls, bonus variants and items
+with a different item level use the game's data. When Defense, weapon DPS
+or speed is still unknown, Quest Relay can read the English tooltip.
+Gear comparisons and reward choices use the same values. They account for
+supported set bonuses gained or lost when swapping gear. **Item score change**
+compares a replacement with the gear it would displace for each spec. A +50%
+score can mean a much smaller change in total DPS, healing or survivability.
+Compare items within a spec. Different specs use different units. The addon
+checks known unique-equipped limits and waits for missing weapon information
+before choosing a quest reward.
+
+On Forever, **Gear weights** shows where each spec's numbers come from.
+All 27 specs use tables built ahead of time. These include defensive and
+healing stats, with zero points for item level and unlisted stats.
+The [published WoWSims presets](https://github.com/wowsims/forever/tree/e877441dff80326cc98ac5c3095e1773d5a86f3c/ui/specs)
+cover 17 specs. For example, +4 Defense gives Protection Warriors 1.28 points under
+Pre-BiS Balanced. Arms and Fury give it zero.
+
+| Class | WoWSims Forever presets |
+| --- | --- |
+| Warrior | Pre-BiS Arms, Pre-BiS Fury, Pre-BiS Balanced for Protection |
+| Hunter | Turret for Beast Mastery, Marksmanship and Survival |
+| Rogue | Assassination, Combat Sinister, Subtlety |
+| Priest | Discipline and Holy single-target healing, Shadow |
+| Paladin | Unsealed Wrath for Retribution |
+| Shaman | Elemental Default, Enhancement Pre-Raid BiS |
+| Druid | Balance Pre-Raid BiS, Feral Cat |
+
+**Simulated with WoWSims** marks nine more specs. Quest Relay uses damage
+output for the three Mage and three Warlock specs, healing output for Holy
+Paladin and Restoration Shaman, and equal weights for threat and damage
+taken for Protection Paladin. That tank score favors mitigation and can
+undervalue extra health. The results reflect fixed builds and encounters.
+Your current rotation, talents and gear can change what works best.
+
+**Estimated** marks Restoration Druid. Its Forever simulator is unfinished,
+so Quest Relay estimates burst and sustained healing from Healing Touch
+and Rejuvenation. The [gear data notes](NOTICE.md#calculating-missing-weights)
+describe the assumptions and how to reproduce the results.
+
+On Forever, built-in gear comparisons and reward choices assume **a boss
+three levels above you**. The addon reads your hit and expertise for each
+tooltip or reward list. It accounts for the rating you lose in a swap,
+including set bonuses and both weapons when equipping a two-hander. The
+optional hit warning shows your current percentage and the boss cap.
+Stat changes still show the full rating printed on the gear.
+
+With trained weapon skill, the [WoWSims attack tables](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/target.go#L558-L605)
+give an 8% hit cap for melee specials and ranged attacks, 17% for spells
+and 6.5% expertise to prevent dodges. Fury uses 4.14 points per hit rating up
+to 8% and 1.69 from 8% to 27% while dual wielding. These values come from
+[pre-raid Fury tests](NOTICE.md#warrior-gear-checks) with two weapons. Equipping
+a two-hander or shield removes the second range and keeps the same talents.
+Other dual wielders get one-third of the melee weight above 8% for auto attacks.
+Rogues, Enhancement Shamans, and Retribution and Protection Paladins
+[split hit between melee and spells](NOTICE.md#builds-using-both-melee-and-spells).
+Extra hit can still help spells after melee specials stop missing.
+Protection gets half credit for expertise between 6.5% and 14% against a
+boss that can parry. Other melee specs assume attacks from behind on bosses.
+If the game can't supply a rating, its normal weight still applies.
+
+Under **Settings → Gear**, choose an **Enemy type** or **Environment** to include matching bonuses.
+**Incoming magic** values one resistance using your maximum health and direct
+hits from that boss. These three options leave situational
+bonuses out by default. Click to cycle forward, right-click to go back or
+middle-click to reset.
+
+A `~` beside a comparison means a temporary effect contributes to the score.
+**Estimate on-use and triggered effects** is on by default for built-in
+scales. It assumes you use cooldowns whenever ready. Weapon estimates use
+recorded rates or swing speed. Bonus swings use the main hand's base damage.
+On Forever, only builds with an independent damage weight score direct
+damage from trinkets. The tooltip flags missing estimates. Timed marks assume
+you keep attacking the same target. Percentage-based effects generally assume one
+eligible event every two seconds. For example, **Force of Will** uses
+[combat log measurements](https://github.com/wowsims/forever/pull/1114)
+and averages about 7.9 damage prevented per five seconds at that pace.
+Protection Paladin uses the measured value of reducing damage taken.
+Other builds use a positive health regeneration weight where available.
+
+These scores compare gear for leveling. Your actual results depend on fight
+length, abilities, hit rates and cooldown timing. A tooltip warning flags
+known special effects the calculation skips. Some effects, including stacks,
+summons and ability-specific set bonuses, still need individual evaluation.
 
 The gold outer ring marks your current world-map pin. When a guide has a terrain
 path, the compass points to the next turn and shows the distance to it. The

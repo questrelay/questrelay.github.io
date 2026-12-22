@@ -32,7 +32,7 @@ function detailsFor(item: EquippedItem, catalog: Dataset["items"]): ItemTooltip 
   const info: ItemTooltip = { name, quality: item.quality ?? reward?.quality, sellCopper: item.sellCopper, lines: [] };
   if (item.lines?.length) return { ...info, lines: item.lines };
   if (reward && (!item.name || item.name === reward.name)) {
-    return { ...info, source: reward.source, lines: [{ text: "Quest reward reference", tone: "muted" }, ...reward.lines],
+    return { ...info, lines: [{ text: "Quest reward reference", tone: "muted" }, ...reward.lines],
       sellCopper: item.sellCopper ?? reward.sellCopper };
   }
   if (record?.itemLevel) info.lines.push({ text: `Item level ${record.itemLevel}` });

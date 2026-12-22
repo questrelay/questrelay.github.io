@@ -248,14 +248,8 @@ local function atLiftExit(self, step, landing, lift)
   local distance2 = math.min((north-an)^2 + (west-aw)^2, (north-bn)^2 + (west-bw)^2)
   if distance2 > 75^2 then self.liftBoarding = nil; return false end
   self.liftBoarding = distance2 <= 13^2 and step or nil
-  -- Some clients expose only a zero placeholder for height.
-  if UnitPosition then
-    local ok, _, _, z, instance = pcall(UnitPosition, "player")
-    if ok and not (issecretvalue and (issecretvalue(z) or issecretvalue(instance)))
-        and instance == world and type(z) == "number" and z ~= 0 then
-      return math.abs(z-lift[8]) <= 10
-    end
-  end
+  local landed = self:AtLiftHeight(world, lift[8])
+  if landed ~= nil then return landed end
   if self.liftBoarding then return false end
   -- Follow the recorded onward trail, including paths that turn sideways
   -- after stepping off. This also works when reloading beyond the lift.
@@ -1070,7 +1064,8 @@ function QuestRelay:AutoQuestComplete()
   if kind == "unknown" then return end
   -- Prefer a real upgrade for the class, then fall back to the most valuable item.
   if self.BestUpgrade and QuestRelayDB.settings.autoUpgrade == true then
-    local upgrade = self:BestUpgrade(choices, self:ActiveSpec())
+    local upgrade, pending = self:BestUpgrade(choices, self:ActiveSpec())
+    if pending then return end
     if upgrade then
       GetQuestReward(upgrade)
       return

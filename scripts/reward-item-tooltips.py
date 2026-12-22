@@ -24,9 +24,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CRAFTED_PRODUCT = re.compile(r'<span class="q\d+">\s*<a href="/forever/item=[^"]+">[^<]+</a></span>\s*<!--ndstart-->')
 COINS = {"gold": 10000, "silver": 100, "copper": 1}
 HIDDEN = {"whtt-droppedby", "whtt-dropchance", "whtt-sellprice"}
-# The Forever quests still name these epics, but their item tooltips are missing.
-# Keep the edition on each reference so the app can label its provenance.
-CLASSIC_REFERENCES = {12752, 12756, 12757}
 
 
 class StatLines(HTMLParser):
@@ -120,19 +117,13 @@ def main():
     cli.add_argument("--cache", type=Path, default=ROOT / "work.local/reward-tooltip-sources")
     args = cli.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
-    reference_cache = args.cache / "classic"
-    reference_cache.mkdir(exist_ok=True)
     download = run_path(str(Path(__file__).with_name("check-wowhead.py")))["download"]
     quests = json.loads((ROOT / "public/data/forever/quests.json").read_bytes())
     items = sorted({item["id"] for quest in quests for item in quest["rewardItems"]})
 
     def fetch(item):
         try:
-            key = ("item", item)
-            raw = download(key, args.cache)
-            if raw.get("error") == "HTTP 404" and item in CLASSIC_REFERENCES:
-                reference = download(key, reference_cache, api="https://nether.wowhead.com/classic/tooltip/")
-                return {**item_tooltip(reference), "source": "classic"}
+            raw = download(("item", item), args.cache)
             if "error" in raw:
                 raise ValueError(raw["error"])
             return item_tooltip(raw)

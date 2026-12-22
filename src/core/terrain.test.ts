@@ -76,6 +76,28 @@ describe("Forever walking terrain", () => {
     }
   });
 
+  it.each([
+    [33.41, 22.58], [33.50, 22.61], [33.39, 22.51], [33.42, 22.13],
+  ])("reaches the Camp Grev'rek tent at %s, %s from the plain via the northern trail", (x, y) => {
+    const tent = point(215, x, y);
+    const elderRise = { ...point(1638, 75.65, 31.61), z: 159 };
+    const flightMaster = { ...point(215, 39.8, 35.69), z: 176.95 };
+    const base = { ...point(1638, 52.22, 25.59), z: 69 };
+    expect(router().distance(elderRise, tent)).toBe(Infinity);
+    expect(router().distance(tent, flightMaster)).toBe(Infinity);
+    for (const [from, to] of [[base, tent], [tent, base]]) {
+      const path = router().path(from, to)!;
+      expect(path).toBeDefined();
+      expect(Math.min(...path.map(p => yards(p, point(215, 39.7, 16.9))))).toBeLessThan(30);
+    }
+  });
+
+  it("does not snap a known lower floor or an unrelated ambiguous point into the tent", () => {
+    const base = { ...point(1638, 52.22, 25.59), z: 69 };
+    expect(router().path(base, { ...point(215, 33.41, 22.58), z: 180 })).toBeUndefined();
+    expect(router().path(base, point(215, 33.40, 22.58))).toBeUndefined();
+  });
+
   it("leaves the isolated representative of 148 Un'Goro crystal spawns unverified", () => {
     const start = point(490, 33.1, 60.8);
     const crystal = { ...point(490, 58.9, 50.7), source: "object", count: 148 };

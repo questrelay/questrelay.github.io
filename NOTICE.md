@@ -3,6 +3,203 @@
 Quest Relay is an independent project. Its application code is original and
 released under the MIT license (see `LICENSE`).
 
+## Addon gear comparisons
+
+Run `python scripts/gear-data.py` to rebuild `GearData.lua` or add `--check` to
+verify it. The generator checks the downloads against pinned hashes. Normal
+addon packaging and the game itself use the checked-in catalog offline.
+
+Quest Relay converts fixed equipment from the WoWSims Forever
+[item database](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/assets/database/db.json)
+and [additional items](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/assets/database/leftover_db.json)
+using the [stat definitions](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/proto/common.proto).
+The [MIT license](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/LICENSE)
+is reproduced in the addon's `Data-NOTICE.txt`.
+
+The generator also reads the pinned [spell records](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/spelldata/spells_auto_gen.go),
+[set registrations](https://github.com/wowsims/forever/tree/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/common/forever)
+and [weapon proc measurements](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/tools/database/overrides/weapon_procs.go).
+It extracts numeric bonuses and estimates average effects without executing
+upstream code. [The preset importer](scripts/gear_presets.py) checks the
+pinned [Forever presets](https://github.com/wowsims/forever/tree/e877441dff80326cc98ac5c3095e1773d5a86f3c/ui/specs)
+and copies numeric stat and weapon weights into the catalog. The addon
+adjusts hit and expertise against boss caps without running combat simulations.
+For shields, the generator separates intrinsic block value from bonus block
+value so the addon can reconcile a client reading of either the bonus or total.
+
+Where the ID and item level agree, Quest Relay takes numeric readings from
+[Efficient Games](https://efficient.games) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The generator maps the client keys in [build 71427](https://github.com/JIVESCORP/eg-link-output-wowf/blob/b0d2b4e293834cf6113b69d29aa71dfd959bb6da/data/wowf/1.60.1.71427/tooltip_scan.enUS.json)
+and [build 71542](https://github.com/JIVESCORP/eg-link-output-wowf/blob/b0d2b4e293834cf6113b69d29aa71dfd959bb6da/data/wowf/1.60.1.71542/stat_scan.enUS.json)
+to the addon's supported stats. It fills gaps such as Dungeon Set 2 from
+the existing [Forever reward cards](src/data/reward-item-tooltips.json).
+The comparison code checks the live item before using these defaults and
+skips the catalog for random enchantments. It adds conditional bonuses only
+for the enemy and environment selected in the character's gear settings.
+
+### Warrior gear checks
+
+The pinned WoWSims revision above was tested using `RunRaidSim` with a
+Tauren, a single boss, a 180-second encounter with 5 seconds of variation
+and the Warrior test suites. Arms used the pre-raid Arms set, rotation
+and talents. Fury used pre-raid Fury. Protection used its default tank
+suite and the same healing model as the Protection Paladin test below.
+Each trial kept enchants, buffs, talents and other slots fixed.
+
+The helmet tests used 4,096 iterations for each seed (1425 and 6501) per
+build and item. The 12 IDs were 280076, 12640, 12587, 12620, 13113, 13359,
+16731, 18421, 18479, 18718, 20551 and 22407. For Horns of Varrox to
+Lionheart Helm, mean Arms DPS went from 966.34 to 1,013.68, Fury DPS from
+935.21 to 974.66, Protection threat per second from 1,843.59 to 1,906.31
+and Protection damage taken per second from 358.70 to 346.43. These are
+example builds. Percentages in the addon compare the items' scores.
+
+With Horns equipped, Fury had 7% hit including the Devilsaur two-piece
+bonus. Separate 8,192-iteration runs measured the DPS gain per point of hit
+rating divided by the gain per point of attack power (AP). The following
+entries are DPS for the indicated amounts added to the same character.
+
+| Seed | Baseline | +10 hit | +30 hit | +50 hit | +50 AP | +30 hit and 50 AP | +50 hit and 50 AP |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1157 | 934.910 | 948.443 | 960.110 | 971.008 | 950.988 | 976.584 | 987.644 |
+| 6581 | 935.203 | 948.303 | 959.895 | 970.408 | 951.285 | 976.363 | 987.046 |
+
+From 7% to 8%, dividing the first 10 rating's gain by the gain from 50 AP
+and multiplying by five gives 4.21 and 4.07. From 8% to 12%, the next 40
+rating versus the mean benefit of 50 AP at 10% and 12% hit gives 1.70 and
+1.67 after scaling by 50/40. The addon uses
+4.14 up to 8% and keeps the published 1.69 for subsequent dual-wield hit.
+Values outside the measured range are extrapolations. The helmet check helped
+identify the problem, so it is a regression check on the calibration build.
+Using the pre-raid inventory and the two-piece set bonus, the installed
+addon's `ItemUpgrade` matched the mean DPS ordering of all 66 Arms pairs
+and 65 of 66 Fury pairs, including one tie per build. For Fury it favored
+Grand Crusader's Helm (18718) over Darkrune Helm (20551). Darkrune averaged
+0.32 more DPS and the winner changed between seeds.
+
+### Builds using both melee and spells
+
+For six builds, the addon splits the existing hit weight between melee
+and spells so that each component can stop at its own cap. The spell
+portion also values temporary spell-only hit, including the loss of
+useful uptime on an equipped Eye of the Beast when another slot gains hit.
+
+These tests used the same pinned engine, target and duration as the Warrior
+tests, with 4,096 iterations for each of seeds 337 and 1549. Each row uses
+four trials per seed. Set physical and spell hit to 3% each (B), then raise
+only physical (M), only spell (S), or both (C) to 7%, using 40 shared rating
+for the last trial. Verify both percentages in `ComputeStats`. Estimate the
+spell fraction as `((S - B) + (C - M)) / (2 * (C - B))` and average the two seeds.
+The two differences give equal weight to adding spell hit first and last.
+
+| Build | Seed 337 | Seed 1549 | Spell share used |
+| --- | ---: | ---: | ---: |
+| Enhancement, Orc Windfury | 34.523% | 34.476% | 34.5% |
+| Retribution, Unsealed Wrath | 12.860% | 12.893% | 12.9% |
+| Protection Paladin, default tank | 28.209% | 28.410% | 28.3% |
+| Combat, Sinister Strike | 13.130% | 13.215% | 13.2% |
+| Assassination, Mutilate | 16.243% | 16.138% | 16.2% |
+| Subtlety, Hemorrhage | 8.204% | 8.183% | 8.2% |
+
+Rogues use the Human pre-raid sets and default rotation. The output is
+DPS except for Protection Paladin. That build combines threat and damage
+taken in each trial as `TPS / 0.398145721 - DTPS / 0.025900097`, using
+mean reference slopes from the two tank weight runs. For example, the
+first seed gained 146.82, 57.37 and 205.24 combined points for M, S and C
+relative to B. Use this experiment only to estimate the share. Its combined
+gain was about 5.12 points per hit rating at 3–7% hit. The addon keeps the
+original shared rating weight of 4.3812. Other gear or a different balance of threat
+and mitigation can change that split.
+
+### Calculating missing weights
+
+The [optional runner](scripts/gear-sim.py) uses the
+[WoWSims Forever stat weight engine](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/statweight.go)
+for nine specs without preset weights. It runs Go tests in a trusted checkout
+of revision `e877441dff80326cc98ac5c3095e1773d5a86f3c` with the Go protos
+already generated in `sim/core/proto`. A Go overlay provides the extra test
+files without editing the checkout. Run
+`python scripts/gear-sim.py PATH_TO_FOREVER --check` to verify
+[the saved results](scripts/gear-simulated.json). To update them, omit
+`--check` and then run `python scripts/gear-data.py`. The conversion follows
+the [WoWSims UI](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/ui/features/stat-weights/model/ep_math.ts)
+and divides signed slopes by the reference slope before combining metrics.
+One point of damage prevented per five seconds contributes −0.2 damage
+taken per second, independent of the simulated weight of health regeneration.
+
+Each build uses a three-minute encounter with five seconds of variation.
+The runner requests 8,192 iterations per seed, averages the normalized
+weights for seeds 109 and 863 and rounds to four decimal places.
+
+- Mage uses the pre-raid Arcane, Deep Fire and Frost test builds.
+  Warlock uses SM/Ruin, Demonology Shadow Brand and Destruction.
+  Damage is normalized to spell damage. The inverse of the measured DPS
+  gain per spell damage values direct damage from trinkets.
+- Holy Paladin uses the raid healing test. Restoration Shaman uses Chain
+  Heal with the pre-raid healer Priest gear, minus the wand, because the
+  fixture supplies no Shaman equipment. Healing is normalized to healing power.
+- Protection Paladin uses the default tank build and WoWSims'
+  [default tank priorities](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/ui/sim/player/player.ts#L626-L650).
+  Threat normalized to Strength and damage taken normalized to Armor
+  contribute equally. This does not measure the risk of dying to a burst.
+
+The [Restoration Druid test](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/druid/restoration/restoration_test.go)
+is disabled upstream. Quest Relay instead estimates the marginal healing
+gain per stat for one rank 11 Healing Touch and a full rank 11 Rejuvenation
+on rotating targets. The model uses Forever spell records 25297 and 25299,
+the level 60 rating conversions and full Reflection (50% Spirit regeneration
+while casting). It assumes 400 bonus healing, 10% direct heal crit chance,
+6,000 mana, 250 Spirit, 50 mana per five seconds and no overhealing. It
+weights relative burst throughput and mana-limited healing over 180 seconds
+equally. It omits other talents, mana consumables and spell downranking.
+
+### Cross-checking player-seen equipment
+
+Data from [ForeverDB.net](https://foreverdb.net) serves as a cross-check.
+The [player-seen filter](https://foreverdb.net/items?src=seen) joins
+[items](https://foreverdb.net/data/items.json) to [sources](https://foreverdb.net/data/sources-short.json)
+by ID. The fourth source field must equal 1. The December 21, 2026 snapshot
+contained 9,718 IDs, including 6,103 in the armor and weapon classes.
+Of those, 4,624 had catalog entries, 1,410 had variable enchantments and
+69 had no comparable fixed stat. Of the catalog entries, 4,604 matched the
+base fields, five matched client corrections and 15 differed. The differences
+include conditional effects recorded in spell data and weapon damage ranges.
+
+The audit compares the base fields and any client corrections separately.
+It also checks the wider catalog for missing penalties and bonus block.
+The [numeric supplement](scripts/gear-reviewed.json) contains only stats
+independently read from matching Wowhead Forever tooltips, including
+[Half-Eaten Boots](https://foreverdb.net/item/273646-half-eaten-boots)
+with 143 armor and a 100 armor penalty. For Dungeon Set 2, the exact 1% crit,
+1% hit and 2% hit lines match 14, 10 and 20 rating respectively. Fractional
+percentages and attack-specific effects are excluded from this conversion.
+
+To repeat the comparison, use a fresh directory for each snapshot. The
+audit caches Wowhead responses under `wh/`. For an offline run, reuse the
+cache and pass `--source` to both Python scripts with a directory containing
+the files named in `SOURCES` in [gear-data.py](scripts/gear-data.py).
+
+```powershell
+$cache = Join-Path $env:TEMP 'QuestRelay-Gear-Audit'
+New-Item -ItemType Directory -Force -Path $cache
+curl.exe -fsSL --compressed https://foreverdb.net/data/items.json -o (Join-Path $cache 'items.json')
+curl.exe -fsSL --compressed https://foreverdb.net/data/sources-short.json -o (Join-Path $cache 'sources-short.json')
+python scripts/audit-gear.py --cache $cache --report (Join-Path $cache 'report.json')
+python scripts/gear-data.py --check
+```
+
+Use `--write` on the audit to refresh the supplement, review its diff, then
+regenerate the catalog. The game and regular builds never query ForeverDB.
+
+### Defense verification
+
+For the December 21, 2026 snapshot, Wowhead Forever confirmed the item level
+and bonus for 340 of 341 items with Defense. The [Fallen World Girdle entry](https://www.wowhead.com/forever/item=278926/fallen-world-girdle)
+showed armor alone. Both [ForeverDB](https://foreverdb.net/item/278926-fallen-world-girdle)
+and [ForeverChanges](https://foreverchanges.pro/item/278926/fallen-world-girdle)
+list the +9 Defense on that belt.
+
 ## Quest data and maps
 
 The Forever dungeon catalog uses Blizzard’s published instance list and client
@@ -320,9 +517,8 @@ The item cards work offline. Regenerate them from the current quest catalog with
 responses locally for repeat builds.
 [Forever item data for Silent Hunter](https://nether.wowhead.com/forever/tooltip/item/9520) · [Stat card generator](scripts/reward-item-tooltips.py)
 
-Three epics named in Forever quests lack a published Forever item tooltip.
-Forever build 71139 includes their item IDs and icons but no corresponding
-ItemSparse rows after applying the available hotfixes.
-Their cards identify the Classic Era reference, whose armor, base attributes
-and vendor prices agree with the Factoruide catalog. The Forever server's
-exact item stats remain unverified. [Cap of the Scarlet Savant](https://nether.wowhead.com/classic/tooltip/item/12752) · [Leggings of Arcana](https://nether.wowhead.com/classic/tooltip/item/12756) · [Breastplate of Bloodthirst](https://nether.wowhead.com/classic/tooltip/item/12757)
+The Forever tooltips for [Cap of the Scarlet Savant](https://nether.wowhead.com/forever/tooltip/item/12752),
+[Leggings of Arcana](https://nether.wowhead.com/forever/tooltip/item/12756)
+and [Breastplate of Bloodthirst](https://nether.wowhead.com/forever/tooltip/item/12757)
+replaced the earlier Classic references. Remove cached 404 responses for
+these IDs before rebuilding with an older tooltip cache.

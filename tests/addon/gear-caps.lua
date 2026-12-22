@@ -1,0 +1,168 @@
+-- Compare two outfits using the character sheet the game exposes before the swap.
+local folder = "addon/QuestRelay_Guide/"
+local interface, class = 16001, "WARRIOR"
+local gear, stats, types, levels = {}, {}, {}, {}
+local hit, exp = "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_EXPERTISE_RATING_SHORT"
+local ap, dps = "ITEM_MOD_ATTACK_POWER_SHORT", "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
+local settings = {gearHitCap=true, warriorSpec="fury"}
+QuestRelay, QuestRelayDB = {}, {settings=settings}
+function GetBuildInfo() return "", "", "", interface end
+function UnitClass() return class, class end
+function GetInventoryItemLink(_,slot) return gear[slot] end
+function GetItemInfo(link) return link, link, 3, levels[link], nil, nil, nil, nil, types[link] end
+function GetItemStats(link) return stats[link] end
+local function item(id, location, values, level)
+  local link = "item:" .. id
+  stats[link], types[link], levels[link] = values or {}, "INVTYPE_"..location, level or 60
+  return link
+end
+local function near(a,b) assert(a and math.abs(a-b)<0.0001, tostring(a).." vs "..b) end
+local hook
+GameTooltip = {HookScript=function(_,_,fn) hook=fn end}
+CR_HIT_MELEE, CR_HIT_RANGED, CR_HIT_SPELL, CR_EXPERTISE = 6, 7, 8, 24
+local rating, mod, spellMod, cost, reads = {[6]=78,[7]=0,[8]=0,[24]=0}, 0, 0, 10, 0
+function GetCombatRating(k) return rating[k] end
+function GetCombatRatingBonus(k) reads=reads+1 return rating[k]/cost end
+function GetHitModifier() return mod end
+function GetSpellHitModifier() return spellMod end
+dofile(folder .. "GearData.lua")
+dofile(folder .. "Gear.lua")
+settings.specByClass = {WARRIOR="removed"}
+assert(QuestRelay:ActiveSpec()=="fury", "an obsolete selection falls back to a valid spec")
+QuestRelay:SetActiveSpec("fury")
+QuestRelay:SetActiveSpec("unknown")
+assert(settings.specByClass.WARRIOR=="fury")
+local function swap(link, slot, spec) return QuestRelay:ItemUpgrade(link,spec or "fury",slot) end
+-- Lionheart Helm against Horns of Varrox. Check raw WoWSims Pre-BiS
+-- equivalence points, the displayed percentages and the boss cap separately.
+local helm = item(12640,"HEAD",{},61)
+local horns = item(280076,"HEAD",{},62)
+gear[1], rating[6] = horns, 60
+local expected = {
+  arms = {205.16, 48, 5.03}, fury = {136.68, 48, 1.69}, protection = {63.83, 43.53, 0.04},
+}
+for spec, values in pairs(expected) do
+  near(QuestRelay:ItemScore(helm,spec),values[1])
+  near(QuestRelay:ItemScore(horns,spec),values[2])
+  for _,total in ipairs({60,70,80}) do
+    rating[6] = total
+    local gain, share = swap(helm,1,spec)
+    local expectedGain = values[1]-values[2]-(total-60)*values[3]
+    -- The raw preset's 1.69 applies to auto attacks. Effective comparisons
+    -- have a separate slope while special attacks can still miss.
+    if spec=="fury" then expectedGain=expectedGain+(80-total)*(4.14-1.69) end
+    near(gain,expectedGain)
+    near(share,gain/values[2])
+    assert(gain>0)
+  end
+end
+rating[6] = 60
+local result
+hook({GetItem=function() return helm,helm end, IsEquippedItem=function() return false end,
+  AddLine=function() end, AddDoubleLine=function(_,_,line) result=line:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","") end})
+assert(result=="Arms +327%  Fury +287%  Protection +47%", result)
+gear[1], rating[6] = nil, 78
+local old = item(990001,"FINGER",{[hit]=8})
+local ring = item(990002,"FINGER",{[hit]=18})
+local plain = item(990003,"FINGER")
+local power = item(990004,"FINGER",{[ap]=10})
+gear[11], gear[12] = old, plain
+-- 78 total hit includes the 8 on the current ring. Only 2 more points help against a boss.
+local gain, share = swap(ring,11)
+near(gain,2*4.14)
+near(share,2/8)
+near(swap(plain,11),-8*4.14)
+near(swap(ring,12),2*4.14)
+assert(QuestRelay:ItemDeltas(ring,11)=="+10 Hit", "show the actual stat change")
+function GetQuestItemLink(_,n) return n==1 and ring or power end
+reads = 0
+assert(QuestRelay:BestUpgrade(2,"fury")==2,"prefer useful attack power to excess hit")
+assert(reads==1, "read melee hit once per reward list")
+assert(QuestRelay:HitCapWarning():find("7.8%%") and QuestRelay:HitCapWarning():find("8.0%%"))
+mod = 1
+near(swap(ring,11),0)
+near(swap(plain,11),0)
+assert(not QuestRelay:HitCapWarning())
+local lines = {}
+reads = 0
+hook({GetItem=function() return ring,ring end, IsEquippedItem=function() return false end,
+  AddLine=function() end, AddDoubleLine=function(_,_,line) lines[#lines+1]=line end})
+assert(lines[1]:find("Fury.-0%%"),"the hovered ring uses the same cap as rewards")
+assert(reads==1, "both ring slots, all three specs and the warning share one reading")
+mod, rating[6] = 0, 70
+near(swap(ring,11),10*4.14)
+assert(QuestRelay:BestUpgrade(2,"fury")==1, "a changed character sheet applies immediately")
+rating[6], cost = 38, 5
+near(swap(ring,12),2*4.14)
+cost, rating[6] = 10, 50
+-- Older test builds saved an enemy level. No old value can override the boss caps.
+for level=0,3 do
+  settings.gearEnemyLevel=level
+  near(swap(ring,12),18*4.14)
+  assert(QuestRelay:HitCapWarning():find("8.0%%"))
+end
+settings.gearEnemyLevel=0
+class, rating[7] = "HUNTER", 78
+near(swap(ring,12,"marksmanship"),2*1.32)
+class, rating[8], spellMod = "MAGE", 155, 1
+local fire = QuestRelay.ForeverPresets["MAGE.fire"]
+near(swap(ring,12,"fire"),5*fire.hit)
+assert(QuestRelay:HitCapWarning():find("17.0%%"))
+rating[8], spellMod = 169, 0
+near(swap(ring,12,"fire"),fire.hit)
+local eye = item(13968,"TRINKET",{},63)
+-- Eye of the Beast gives 7% for 20s every 300s. Just 0.1% fits while active.
+near(swap(eye,13,"fire"),14*fire.crit+fire.hit*20/300)
+class = "PALADIN"
+QuestRelay:SetActiveSpec("holy")
+assert(not QuestRelay:HitCapWarning(), "healers with no hit weight should not chase spell hit")
+class = "WARRIOR"
+local expert = item(990005,"FINGER",{[exp]=20})
+local weight = QuestRelay:WeightsFor("fury")[exp]
+rating[24]=58
+near(swap(expert,12),7*weight)
+function GetExpertisePercent() return 6.5, 5.5 end
+near(swap(expert,12),0)
+local main = item(990006,"WEAPONMAINHAND",{[dps]=30})
+local off = item(990007,"WEAPONOFFHAND",{[dps]=30})
+gear[16],gear[17] = main,off
+local newOff = item(990008,"WEAPONOFFHAND",{[dps]=30,[exp]=20})
+near(swap(newOff,17),10*weight)
+GetExpertisePercent = nil
+rating[24] = 65
+near(swap(expert,12),0)
+near(swap(expert,12,"protection"),10*QuestRelay:WeightsFor("protection")[exp])
+rating[24] = 140
+near(swap(expert,12,"protection"),0)
+rating[6] = 80
+local partial = swap(ring,12)
+near(partial,18*1.69)
+rating[6] = 270
+near(swap(ring,12),0)
+gear[17] = item(990009,"SHIELD")
+rating[6] = 80
+near(swap(ring,12),0)
+-- Removing both weapons frees rating. The new two-hander has no off-hand miss penalty.
+gear[17] = off
+stats[main][hit],stats[off][hit] = 10,15
+local two = item(990010,"2HWEAPON",{[dps]=60,[hit]=45})
+near(swap(two,16),60*12.59-30*(12.59+2.66))
+gear[16],gear[17] = nil,nil
+local gloves = item(15063,"HANDS",{},58)
+gear[10] = gloves
+local legs = item(15062,"LEGS")
+local pants = item(990011,"LEGS")
+rating[6] = 75
+near(swap(legs,7),QuestRelay:ItemScore(legs,"fury")+5*4.14)
+gear[7],rating[6] = legs,95
+near(swap(pants,7),-QuestRelay:ItemScore(legs,"fury")-5*4.14)
+local before = reads
+near(swap(power,12),10)
+assert(reads==before,"no rating lookups for ordinary swaps")
+interface = 11508
+near(swap(ring,11),10*1.69)
+interface = 16001
+GetCombatRatingBonus,GetCombatRating=nil,nil
+near(swap(ring,11),10*1.69)
+assert(not QuestRelay:HitCapWarning())
+print("Gear caps: live ratings, slots, sets, dual wield, temporary effects and reward selection passed")

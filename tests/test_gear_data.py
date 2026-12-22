@@ -1,0 +1,169 @@
+from pathlib import Path
+from runpy import run_path
+import unittest
+
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+gear = run_path(str(SCRIPTS / "gear-data.py"))
+
+
+class GearDataTest(unittest.TestCase):
+    def test_missing_specs_use_pinned_results(self):
+        read = gear["PRESETS"]["simulated"]
+        with self.assertRaises(ValueError):
+            read("other-revision")
+        tables = read(gear["SIM"])
+        self.assertEqual(len(tables), 9)
+        for key, row in tables.items():
+            with self.subTest(key=key):
+                if key == "PALADIN.protection":
+                    for stat in ("def", "armor", "parry", "dodge", "bv", "mainHandDps"):
+                        self.assertGreater(row[stat], 0)
+                elif key in ("PALADIN.holy", "SHAMAN.restoration"):
+                    self.assertEqual(row["heal"], 1)
+                    self.assertGreater(row["mp5"], 0)
+                    self.assertNotIn("hit", row)
+                else:
+                    self.assertEqual(row["sp"], 1)
+                    self.assertGreater(row["effectDps"], 0)
+
+    def test_simulation_uses_tank_ep_and_counts_armor_once(self):
+        sim = run_path(str(SCRIPTS / "gear-sim.py"))
+        self.assertEqual(set(sim["SPECS"].values()), set(gear["PRESETS"]["SIMULATED"]))
+        def result(strength, armor, haste, weapon):
+            stats = [0] * 40
+            stats[0], stats[27], stats[38], stats[19] = strength, armor, 10, haste
+            return {"weights": {"stats": stats, "pseudo_stats": [weapon] + [0] * 24}}
+        row = sim["metrics"]("protection", {"tps": result(2, 0.2, 3, 8), "dtps": result(-0.03, -0.1, 0.3, 0.1)})
+        self.assertAlmostEqual(row["str"], 1.3)
+        self.assertAlmostEqual(row["armor"], 1.1)
+        self.assertAlmostEqual(row["haste"], -1.5)
+        self.assertAlmostEqual(row["mainHandDps"], 3)
+
+    def test_caster_ep_preserves_damage_losses(self):
+        sim = run_path(str(SCRIPTS / "gear-sim.py"))
+        raw = [0] * 40
+        raw[5], raw[19] = 0.5, -0.125
+        row = sim["metrics"]("fire", {"dps": {"weights": {"stats": raw},
+                                             "ep_values": {"stats": list(map(abs, raw))}}})
+        self.assertEqual(row["haste"], -0.25)
+        self.assertEqual(row["effectDps"], 2)
+        raw[5] = 0
+        with self.assertRaises(ValueError):
+            sim["metrics"]("fire", {"dps": {"weights": {"stats": raw}}})
+
+    def test_restoration_druid_uses_healing_and_mana_costs(self):
+        model = gear["PRESETS"]["restoration_druid"]
+        spells = """
+\t{ID: 17106, Name: "Reflection", BasePoints: 50},
+\t{ID: 25297, Name: "Healing Touch", BasePoints: 2332, SPCoef: 1, CastTimeMs: 3500, Cost: 840},
+\t{ID: 25299, Name: "Rejuvenation", BasePoints: 194, SPCoef: 0.2, GCDMs: 1500,
+     DurationMs: 12000, PeriodMs: 3000, Cost: 360},
+\t{ID: 25300},
+    17106:   {{17, 33, 50}},
+"""
+        weights = model(spells)
+        self.assertEqual(weights["heal"], 1)
+        self.assertGreater(weights["int"], 15 * weights["mana"])
+        self.assertAlmostEqual(weights["spi"], weights["mp5"] * 5 * 0.5 / 8, places=4)
+        self.assertGreater(weights["crit"], 0)
+        self.assertGreater(weights["haste"], 0)
+        cheap = model(spells.replace("Cost: 840", "Cost: 1").replace("Cost: 360", "Cost: 1"))
+        self.assertEqual(cheap["mp5"], 0)
+        self.assertGreater(cheap["haste"], weights["haste"])
+        with self.assertRaises(ValueError):
+            model(spells.replace("17, 33, 50", "5, 10, 15"))
+
+    def test_preset_weights_keep_defense_zero_negative_and_weapon_terms(self):
+        extract = gear["PRESETS"]["extract"]
+        text = """export const Example = PresetUtils.makePresetEpWeights('Example',
+            Stats.fromMap({
+                [Stat.StatDefenseRating]: 0.32, [Stat.StatBlockRating]: 0,
+                [Stat.StatArmor]: 0.07, [Stat.StatBonusArmor]: 0.07,
+                [Stat.StatHasteRating]: -0.09,
+            }, {
+                [PseudoStat.PseudoStatRangedHitPercent]: 0.25 * Mechanics.HIT_RATING_PER_HIT_PERCENT,
+                [PseudoStat.PseudoStatMainHandDps]: 1.39,
+            }));"""
+        self.assertEqual(extract(text, "Example"), ("Example", {
+            "def": 0.32, "block": 0, "armor": 0.07, "haste": -0.09, "rangedHitPercent": 2.5, "mainHandDps": 1.39,
+        }))
+        for bad in ("StatMystery", "StatParryRating + 1"):
+            with self.assertRaises(ValueError):
+                extract(text.replace("StatDefenseRating", bad), "Example")
+        with self.assertRaises(ValueError):
+            extract(text.replace("0.32", "adjust(0.32)"), "Example")
+        with self.assertRaises(ValueError):
+            extract(text.replace("StatBonusArmor]: 0.07", "StatBonusArmor]: 0.12"), "Example")
+
+    def test_fixed_stats_only(self):
+        texts = ["Item Level 61", "-3 Strength", "+4 Stamina", "2,089 Armor", "38 Block",
+                 "+24 Block Value", "Restores +2 mana per 5 sec.", "Use: +500 Strength",
+                 "Equip: Improves your chance to get a Critical Strike with Spells by 1.0%.",
+                 "Equip: Improves your chance to hit by 1.0%.", "Set: Increased Defense +20."]
+        card = {"lines": [{"text": t} for t in texts]}
+        self.assertEqual(gear["reward_row"](card),
+                         dict(level=61, str=-3, sta=4, armor=2089, bv=24, mp5=2, hit=10))
+        self.assertEqual(gear["reward_row"]({"lines": [{"text": "143 Armor"}, {"text": "-100 Armor"}]}),
+                         {"armor": 43})
+
+    def test_review_cannot_overwrite_other_sources_or_insert_random_items(self):
+        merge = gear["add_reviewed"]
+        rows = {1: dict(level=15, sta=6)}
+        merge(rows, {2}, {"1": dict(level=15, agi=-2), "3": dict(level=12, armor=20)})
+        self.assertEqual(rows[1], dict(level=15, sta=6, agi=-2))
+        self.assertEqual(rows[3], dict(level=12, armor=20))
+        correction = {"3": dict(level=12, baseArmor=20, armor=15)}
+        merge(rows, {2}, correction)
+        self.assertEqual(rows[3], dict(level=12, armor=15))
+        with self.assertRaises(ValueError):
+            merge(rows, {2}, correction)
+        for key, row in [("1", dict(level=16, spi=5)), ("1", dict(level=15, sta=7)),
+                         ("2", dict(level=11, armor=8)), ("4", dict(level=13, unknown=4))]:
+            with self.subTest(key=key, row=row), self.assertRaises(ValueError):
+                merge(rows, {2}, {key: row})
+
+    def test_seen_filter_joins_by_id(self):
+        audit = run_path(str(SCRIPTS / "audit-gear.py"))
+        self.assertEqual(audit["differences"]({"level": 40, "dps": 28.9063, "speed": 3.2},
+                                              {"il": 40, "dmg": [74, 111, 0], "spd": 3200}), {})
+        items = [{"id": n, "c": 4} for n in (1, 2, 3, 4)] + [{"id": 5, "c": 9}]
+        sources = {"3": ["q", "", 0, 1], "1": ["v", "", 1, 0], "5": ["c", "", 0, 1]}
+        self.assertEqual(audit["seen_ids"](items, sources), {3, 5})
+        self.assertEqual(audit["base_stats"]({"st": [[5, 12], [5, 10], [6, -3], [52, 10]]}),
+                         dict(int=22, spi=-3, frostRes=10))
+
+    def test_effects_need_rates_and_fixed_stats(self):
+        effects = run_path(str(SCRIPTS / "gear_effects.py"))
+        self.assertAlmostEqual(effects["uptime"](10, 0.03, 30), 10 / (30 + 1/0.03))
+        self.assertLess(effects["uptime"](60, 1/60, 0), 1)
+        stats = {"scalingOptions": {"0": {"stats": {"14": 12, "15": 12}}}, "effectDurationMs": 10000}
+        def estimate(**effect):
+            return effects["estimate"]({"id": 1}, {**stats, **effect}, {}, gear["FIELDS"])
+        self.assertEqual(estimate(onUse={"cooldownMs": 60000}), {"ap": 2})
+        self.assertFalse(estimate(proc={}))
+        self.assertFalse(estimate(onUse={"cooldownMs": 0}))
+        self.assertFalse(estimate(onUse={"cooldownMs": 60000}, maxCumulativeStacks=2))
+        self.assertFalse(estimate(onUse={"cooldownMs": 60000}, stackingAura={"buffId": 1}))
+        for key in (4696, 273137, 12532, 15873, 23047):
+            with self.subTest(item=key):
+                self.assertFalse(effects["estimate"]({"id": key}, {**stats, "onUse": {"cooldownMs": 600000}},
+                                                      {}, gear["FIELDS"]))
+
+    def test_measured_weapon_rates_require_both_ids_and_a_matching_rate(self):
+        effects = run_path(str(SCRIPTS / "gear_effects.py"))
+        raw = ('ItemID: 937, SpellID: 18138, PPM: 1.05, Reason: "test", Source: "EV-0136",\n'
+               'ItemID: 938, SpellID: 18138, PPM: 1.05, Reason: "test", Source: "Classic",')
+        rates = effects["measured_rates"](raw)
+        self.assertEqual(rates, {(937, 18138): 1.05})
+        table = {18138: [("E_SCHOOL_DAMAGE", None, 125, 0, 0)]}
+        def check(item, ppm):
+            return effects["estimate"]({"id": item, "weaponSpeed": 2.5},
+                                       {"proc": {"ppm": ppm}, "buffId": 18138}, table, gear["FIELDS"], rates)
+        self.assertEqual(check(937, 1.05), {"dps": 2.1875})
+        self.assertFalse(check(938, 1.05))
+        self.assertFalse(check(937, 2))
+
+
+if __name__ == "__main__":
+    unittest.main()

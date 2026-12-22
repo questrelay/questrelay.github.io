@@ -2,7 +2,7 @@
 -- Works with the Forever client (1.15/1.16) and Classic-era interfaces.
 
 QuestRelay = QuestRelay or {}
-QuestRelay.VERSION = "0.0.108"
+QuestRelay.VERSION = "0.0.109"
 
 QuestRelay.KIND_COLORS = {
   travel = "6ea8fe",
@@ -59,10 +59,12 @@ QuestRelay.DEFAULT_DB = {
     gearAttributes = false,
     gearHitCap = false,
     gearOffHandFirst = true,
+    gearEstimateEffects = true,
+    gearTarget = 0,
+    gearArea = 0,
+    gearResistance = 0,
     warriorSpec = "arms",
     specByClass = {},
-    pawnScales = {},
-    weightsBySpec = {},
     minimapAngle = 45,
   },
 }

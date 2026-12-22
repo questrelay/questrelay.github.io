@@ -1,0 +1,126 @@
+{
+  "iterations": 8192,
+  "revision": "e877441dff80326cc98ac5c3095e1773d5a86f3c",
+  "seeds": [
+    109,
+    863
+  ],
+  "weights": {
+    "MAGE.arcane": {
+      "arcane": 0.8914,
+      "crit": 0.6824,
+      "effectDps": 1.8489,
+      "fire": 0.1086,
+      "haste": -0.0126,
+      "hit": 1.4569,
+      "int": 0.983,
+      "mp5": 0.3441,
+      "pierce": 3.1601,
+      "sp": 1.0,
+      "spi": 0.2709
+    },
+    "MAGE.fire": {
+      "arcane": 0.1215,
+      "crit": 0.7876,
+      "effectDps": 1.4126,
+      "fire": 0.8785,
+      "haste": -0.2749,
+      "hit": 1.5703,
+      "int": 0.4308,
+      "mp5": 0.2408,
+      "pierce": 2.278,
+      "sp": 1.0,
+      "spi": 0.1095
+    },
+    "MAGE.frost": {
+      "crit": 0.5816,
+      "effectDps": 1.4212,
+      "frost": 1.0,
+      "haste": 0.8554,
+      "hit": 1.4225,
+      "int": 0.5445,
+      "mp5": 0.814,
+      "pierce": 3.608,
+      "sp": 1.0,
+      "spi": 0.2959
+    },
+    "PALADIN.holy": {
+      "crit": 1.3183,
+      "haste": 0.2934,
+      "heal": 1.0,
+      "int": 2.0623,
+      "mp5": 2.8323,
+      "spi": 0.6673
+    },
+    "PALADIN.protection": {
+      "agi": 12.9356,
+      "ap": 0.4173,
+      "armor": 0.9957,
+      "armorPen": 0.0776,
+      "block": 3.4787,
+      "bv": 9.6195,
+      "crit": 1.8573,
+      "def": 26.0144,
+      "dodge": 14.2891,
+      "expertise": 8.5308,
+      "haste": -1.5826,
+      "hit": 4.3812,
+      "holy": 3.0444,
+      "hp5": -0.0129,
+      "mainHandDps": 5.8426,
+      "parry": 10.4,
+      "prevented": 7.722,
+      "rangedHitPercent": 4.7541,
+      "sp": 3.0444,
+      "sta": 0.1451,
+      "str": 1.3716
+    },
+    "SHAMAN.restoration": {
+      "crit": 0.3714,
+      "haste": 0.0427,
+      "heal": 1.0,
+      "int": 1.2635,
+      "mp5": 2.4379,
+      "spi": 0.9502
+    },
+    "WARLOCK.affliction": {
+      "crit": 0.7958,
+      "effectDps": 1.3416,
+      "fire": 0.0912,
+      "haste": 0.6468,
+      "hit": 0.9999,
+      "int": 0.3737,
+      "mp5": 0.2939,
+      "pierce": 1.4027,
+      "shadow": 0.9088,
+      "sp": 1.0,
+      "spi": 0.1589
+    },
+    "WARLOCK.demonology": {
+      "crit": 0.7191,
+      "effectDps": 1.1973,
+      "fire": 0.0874,
+      "haste": 0.8253,
+      "hit": 1.3543,
+      "int": 0.3178,
+      "mp5": 0.39,
+      "pierce": 1.4783,
+      "shadow": 0.9126,
+      "sp": 1.0,
+      "spi": 0.0883
+    },
+    "WARLOCK.destruction": {
+      "crit": 0.7228,
+      "effectDps": 1.2656,
+      "fire": 0.656,
+      "haste": 0.6694,
+      "hit": 1.0697,
+      "int": 0.3911,
+      "mp5": 0.3618,
+      "pierce": 2.6926,
+      "shadow": 0.344,
+      "sp": 1.0,
+      "spi": 0.1382
+    }
+  }
+}

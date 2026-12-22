@@ -157,6 +157,26 @@ it.each([
   }
 });
 
+it("exports both walks around the north lift for Blackmaw Magic from Elder Rise", async () => {
+  const quest = catalog.questById.get(97198)!;
+  const route = await planRoute({ ...catalog, quests: [quest], questById: new Map([[quest.id, quest]]),
+    repeatables: [], mobReputation: [] }, {
+    character: { name: "Traveler", source: "addon", race: 6, class: 1, level: 60, xp: 0,
+      zone: 1638, x: 75.65, y: 31.61, professions: [], questsDone: [], bagItems: { 276893: 1 },
+      questLog: [{ questId: quest.id, title: quest.name, readyForTurnIn: true }],
+      reputations: [{ id: 81, name: "Thunder Bluff", value: 2950, standing: 4, min: 0, max: 3000 }] },
+    preferences: { ...defaultPreferences(60), dungeons: [16554], mandatoryDungeons: [],
+      reputationGoals: [{ factionId: 81, target: "friendly" }] },
+  });
+  const [prepared] = await prepareAddonGuides([route], catalog);
+  const [lift, turn] = prepared.steps;
+  expect(lift).toMatchObject({ kind: "transport", zone: 1638, x: 54.22, y: 26.91,
+    arrival: { zone: 1638, x: 52.22, y: 25.59 } });
+  expect(turn).toMatchObject({ kind: "turnin", questId: 97198, npcId: 259118 });
+  expect(lift.walkPath).toMatch(/^1414:/);
+  expect(lift.arrivalPath ?? turn.walkPath).toMatch(/^1414:/);
+});
+
 it("counts the walk from a newly learned flight master after hearthing", async () => {
   const source = catalog.questById.get(772)!;
   // A hand-in beside the Thunder Bluff master, expressed in Mulgore coordinates.

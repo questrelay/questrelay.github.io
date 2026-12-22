@@ -1108,8 +1108,8 @@ local function expectPage(selected)
   assert(QuestRelay.SettingsSlider:IsVisible() == (selected == "general"), "tracker scale belongs on General")
   assert(QuestRelay.SettingsCompassSlider:IsVisible() == (selected == "compass"), "compass scale belongs on Compass")
   assert(QuestRelay.SpecButton:IsVisible() == (selected == "gear"), "the active spec can be changed on Gear")
-  if selected == "weights" or QuestRelay.WeightsEdit then
-    assert(QuestRelay.WeightsEdit and QuestRelay.WeightsEdit:IsVisible() == (selected == "weights"), "Pawn editor belongs on Gear weights")
+  if selected == "weights" or QuestRelay.WeightsLabel then
+    assert(QuestRelay.WeightsLabel and QuestRelay.WeightsLabel:IsVisible() == (selected == "weights"), "Stat table belongs on Gear weights")
   end
 end
 expectPage("general")
@@ -1206,11 +1206,13 @@ end
 QuestRelay.SettingsFrame:Hide()
 QuestRelay:ShowSettings()
 expectPage("weights")
-QuestRelay.WeightsEdit:SetText('( Pawn: v1: "Tracker test": Strength=2 )')
-assert(find(pages.weights, "Import")):RunScript("OnClick")
-assert(QuestRelay:ScaleFor() == "Tracker test" and QuestRelay.WeightsEdit:GetText() == "", "the embedded editor imports the scale for the active spec")
-assert(find(pages.weights, "Use built-in")):RunScript("OnClick")
-assert(QuestRelay:ScaleFor() == nil, "Gear weights can restore the built-in scale")
+local activeWeightSpec = QuestRelay:ActiveSpec()
+assert(QuestRelay.WeightsLabel:GetText():find(QuestRelay:ActiveSpecLabel(),1,true))
+assert(#QuestRelay.WeightRows > 0)
+local previewSpec = QuestRelay:ClassSpecs()[2]
+assert(find(pages.weights,previewSpec.label)):RunScript("OnClick")
+assert(QuestRelay.WeightsLabel:GetText():find(previewSpec.label,1,true))
+assert(QuestRelay:ActiveSpec() == activeWeightSpec, "previewing weights must not change reward selection")
 tabs.general:RunScript("OnClick")
 QuestRelay.SettingsFrame:Hide()
 QuestRelay:ShowWeights()

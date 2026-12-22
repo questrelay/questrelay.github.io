@@ -65,6 +65,18 @@ assert(QuestRelayDB.settings.autoTurnIn == true and not QuestRelay.automationWel
   "the same character keeps its choices and the window stays closed")
 assert(training.enabled == true, "training is switched off only once")
 QuestRelay:ShowSettings("gear")
+local controls = QuestRelay.GearContextButtons
+assert(QuestRelay.SettingsChecks.gearEstimateEffects:GetChecked())
+assert(controls.gearEnemyLevel==nil and first.settings.gearEnemyLevel==nil, "boss comparisons have no level selector")
+assert(controls.gearTarget:GetText()=="Any" and controls.gearArea:GetText()=="Any" and controls.gearResistance:GetText()=="None")
+controls.gearTarget:RunScript("OnClick","RightButton")
+assert(first.settings.gearTarget==8 and controls.gearTarget:GetText()=="Undead")
+controls.gearArea:RunScript("OnClick","LeftButton")
+assert(first.settings.gearArea==1 and controls.gearArea:GetText()=="Forest or grassland")
+controls.gearResistance:RunScript("OnClick","LeftButton")
+assert(first.settings.gearResistance==1 and controls.gearResistance:GetText()=="Arcane")
+for _,button in pairs(controls) do button:RunScript("OnClick","MiddleButton") end
+assert(first.settings.gearTarget==0 and first.settings.gearArea==0 and first.settings.gearResistance==0)
 local order = QuestRelay.SettingsChecks.gearOffHandFirst
 assert(order and order:GetChecked() and first.settings.gearOffHandFirst, "off hand comes first by default")
 order:SetChecked(false)

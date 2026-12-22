@@ -29,7 +29,7 @@ local SLOTS = {
   INVTYPE_RELIC = { 18 },
 }
 
-local MAIN_HAND, OFF_HAND = 16, 17
+local MAIN_HAND, OFF_HAND, RANGED_SLOT = 16, 17, 18
 local INVENTORY_SLOT_LABEL = {
   [11] = "Ring top",
   [12] = "Ring bot",
@@ -77,11 +77,13 @@ local SPI = "ITEM_MOD_SPIRIT_SHORT"
 local ARMOR = "RESISTANCE0_NAME"
 local DPS = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT"
 local AP = "ITEM_MOD_ATTACK_POWER_SHORT"
+local POWER = "ITEM_MOD_SPELL_POWER_SHORT"
 local SP = "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT"
 local HEAL = "ITEM_MOD_SPELL_HEALING_DONE_SHORT"
 local CRIT = "ITEM_MOD_CRIT_RATING_SHORT"
 local HIT = "ITEM_MOD_HIT_RATING_SHORT"
 local DEF = "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT"
+local PREVENTED = "QuestRelayDamagePreventedPer5"
 local DODGE = "ITEM_MOD_DODGE_RATING_SHORT"
 local PARRY = "ITEM_MOD_PARRY_RATING_SHORT"
 local BLOCK = "ITEM_MOD_BLOCK_RATING_SHORT"
@@ -92,6 +94,24 @@ local BLOCK_VALUE = "ITEM_MOD_BLOCK_VALUE_SHORT"
 local HASTE = "ITEM_MOD_HASTE_RATING_SHORT"
 local EXPERTISE = "ITEM_MOD_EXPERTISE_RATING_SHORT"
 local FERAL_AP = "ITEM_MOD_FERAL_ATTACK_POWER"
+local FERAL_SKILL = "QuestRelayFeralCombatSkill"
+local RANGED_HIT, HOLY_HIT = "QuestRelayRangedHitPercent", "QuestRelayHolyHitPercent"
+-- Pre-raid Fury: the two controlled 7% -> 8% runs in NOTICE.md measured
+-- 4.21 and 4.07 AP equivalents. The published 1.69 fits the next 4%.
+local FURY_SPECIAL_HIT = 4.14
+-- Fraction of shared hit EP that follows the spell cap. See NOTICE.md
+-- for the paired melee-only and spell-only WoWSims measurements.
+local SPELL_HIT_SHARE = {
+  ["PALADIN.retribution"]=0.129, ["PALADIN.protection"]=0.283, ["SHAMAN.enhancement"]=0.345,
+  ["ROGUE.combat"]=0.132, ["ROGUE.assassination"]=0.162, ["ROGUE.subtlety"]=0.082,
+}
+local ARMOR_PEN = "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"
+local PIERCE = "ITEM_MOD_SPELL_PENETRATION_SHORT"
+local PHYSICAL = "ITEM_MOD_DAMAGE_DONE_SHORT"
+local HEALTH, MANA = "ITEM_MOD_HEALTH_SHORT", "ITEM_MOD_MANA_SHORT"
+local resistKeys = {"RESISTANCE6_NAME","RESISTANCE2_NAME","RESISTANCE4_NAME","RESISTANCE3_NAME","RESISTANCE5_NAME"}
+local schoolKeys = {}
+local damageAliases = { [PHYSICAL]="ITEM_MOD_PHYSICAL_DAMAGE_DONE_SHORT" }
 
 local STAT_LABELS = {
   [STR] = "Strength",
@@ -100,11 +120,13 @@ local STAT_LABELS = {
   [INT] = "Intellect",
   [SPI] = "Spirit",
   [AP] = "Attack Power",
+  [POWER] = "Spell Power",
   [SP] = "Spell Damage",
   [HEAL] = "Spell Healing",
   [CRIT] = "Crit",
   [HIT] = "Hit",
   [DEF] = "Defense",
+  [PREVENTED] = "est. damage prevented per 5s",
   [DODGE] = "Dodge",
   [PARRY] = "Parry",
   [BLOCK] = "Block",
@@ -113,12 +135,30 @@ local STAT_LABELS = {
   [MP5] = "Mana per 5 sec",
   [RAP] = "Ranged Attack Power",
   [FERAL_AP] = "Feral Attack Power",
+  [FERAL_SKILL] = "Feral Combat Skill",
+  [RANGED_HIT] = "Ranged Hit %", [HOLY_HIT] = "Holy Hit %",
   [HASTE] = "Haste",
   [EXPERTISE] = "Expertise",
   [ARMOR] = "Armor",
   [DPS] = "DPS",
+  [ARMOR_PEN] = "Armor Penetration", [PIERCE] = "Spell Piercing", [PHYSICAL] = "Physical Damage",
+  [HEALTH] = "Health", [MANA] = "Mana",
 }
-local DELTA_ORDER = { STR, AGI, STA, INT, SPI, AP, RAP, FERAL_AP, SP, HEAL, CRIT, HIT, DEF, DODGE, PARRY, BLOCK, BLOCK_VALUE, HP5, MP5, HASTE, EXPERTISE, ARMOR, DPS }
+local DELTA_ORDER = { STR, AGI, STA, INT, SPI, AP, RAP, FERAL_AP, POWER, SP, HEAL, CRIT, HIT, DEF, PREVENTED, DODGE, PARRY, BLOCK, BLOCK_VALUE, HP5, MP5, HASTE, EXPERTISE, ARMOR, DPS }
+for _, key in ipairs({ARMOR_PEN, PIERCE, PHYSICAL, HEALTH, MANA, FERAL_SKILL, RANGED_HIT, HOLY_HIT}) do
+  table.insert(DELTA_ORDER, key)
+end
+for i, school in ipairs({"Arcane","Fire","Frost","Nature","Shadow","Holy"}) do
+  local key = "ITEM_MOD_SPELL_DAMAGE_DONE_" .. school:upper() .. "_SHORT"
+  schoolKeys[school:lower()] = key
+  damageAliases[key] = "ITEM_MOD_" .. school:upper() .. "_DAMAGE_DONE_SHORT"
+  STAT_LABELS[key] = school .. " Damage"
+  table.insert(DELTA_ORDER, key)
+  if resistKeys[i] then
+    STAT_LABELS[resistKeys[i]] = school .. " Resistance"
+    table.insert(DELTA_ORDER, resistKeys[i])
+  end
+end
 
 -- Leveling weights per class and spec. These are deliberately simple priorities,
 -- not a theorycrafting model; the tooltip shows every spec of the class.
@@ -170,52 +210,76 @@ local CLASS_SPECS = {
   },
 }
 
+-- Keep the leveling scale's units. For each new rating use its ratio to
+-- crit in the Forever gear preset (to stamina for a balanced tank).
+local function offensive(w, crit, haste, expertise, penetration)
+  local scale = w[CRIT] / crit
+  w[HASTE] = haste * scale
+  if expertise then w[EXPERTISE] = expertise * scale end
+  if penetration then w[ARMOR_PEN] = penetration * scale end
+end
+
+local function schoolWeights(w, shares)
+  for school, share in pairs(shares) do w[schoolKeys[school]] = share * (w[SP] or 0) end
+end
+
+for class, specs in pairs(CLASS_SPECS) do
+  for _, spec in ipairs(specs) do
+    local w, key = spec.weights, spec.key
+    w[HP5], w[PREVENTED] = 0.5, 0.5
+    w[HEALTH] = w[STA] / 10
+    if class ~= "WARRIOR" and class ~= "ROGUE" then
+      w[MP5] = 0.3
+      w[MANA] = (w[INT] or 0) / 15
+    end
+    -- Specs without a positive preset use a conservative leveling estimate.
+    w[HASTE] = w[CRIT] or 0.2
+    if w[SP] and not w[HEAL] then w[PIERCE] = (w[HIT] or 0.2) / 6 end
+    if key == "protection" then
+      w[CRIT], w[BLOCK_VALUE] = 0.44 / 1.15, 0.74 / 1.15
+      offensive(w, 0.44, 0.27, 2.16, 0.11)
+    elseif class == "WARRIOR" then
+      if key == "arms" then offensive(w, 2.32, 1.29, 1.57, 0.46)
+      else offensive(w, 2.26, 1.76, 2.35, 0.39) end
+    elseif class == "ROGUE" then
+      if key == "assassination" then offensive(w, 2.02, 1.93, 2.77, 0.4)
+      elseif key == "combat" then offensive(w, 1.7, 1.72, 2.55, 0.41)
+      else offensive(w, 1.63, 1.43, 2.42, 0.33) end
+    elseif class == "HUNTER" then
+      offensive(w, 0.87, 0.71, nil, 0.12)
+    elseif key == "retribution" then
+      offensive(w, 3, 2.73, 4.81, 0.22)
+      w[SP] = 2.47 / 3 * w[CRIT]
+      schoolWeights(w, {holy=2.06/2.47})
+    elseif key == "feral" then
+      offensive(w, 0.53029, 0.20705, 0.54984, 0.08257)
+      w[FERAL_AP] = w[AP]
+    elseif key == "enhancement" then
+      offensive(w, 2.91, 2.52, 5.02, 0.39)
+      w[SP] = 1.38 / 2.91 * w[CRIT]
+      schoolWeights(w, {fire=0.5,nature=0.5})
+    elseif key == "balance" then
+      offensive(w, 0.72, 1)
+      schoolWeights(w, {arcane=0.62,nature=0.38})
+    elseif key == "elemental" then
+      offensive(w, 0.61, 1.23)
+      schoolWeights(w, {fire=0.31,nature=0.69})
+    elseif class == "MAGE" or key == "shadow" then
+      schoolWeights(w, {[key]=1})
+    elseif class == "WARLOCK" then
+      local fire = key == "destruction" and 0.75 or 0.25
+      schoolWeights(w, {fire=fire,shadow=1-fire})
+    elseif class == "PRIEST" then
+      if key == "holy" then offensive(w, 0.3, 0.5) else offensive(w, 0.7, 0.15) end
+      schoolWeights(w, {holy=0.81,shadow=0.19})
+    end
+  end
+end
+
 local function classFile()
   local _, class = UnitClass("player")
   return class
 end
-
-local PAWN_STATS = {
-  strength = STR,
-  agility = AGI,
-  stamina = STA,
-  intellect = INT,
-  spirit = SPI,
-  armor = ARMOR,
-  attackpower = AP,
-  ap = AP,
-  rangedattackpower = RAP,
-  rap = RAP,
-  feralap = FERAL_AP,
-  spelldamage = SP,
-  spellpower = SP,
-  spellhealing = HEAL,
-  healing = HEAL,
-  critrating = CRIT,
-  meleecritrating = CRIT,
-  spellcritrating = CRIT,
-  hitrating = HIT,
-  meleehitrating = HIT,
-  spellhitrating = HIT,
-  defenserating = DEF,
-  dodgerating = DODGE,
-  parryrating = PARRY,
-  blockrating = BLOCK,
-  blockvalue = BLOCK_VALUE,
-  healthregen = HP5,
-  hp5 = HP5,
-  manaregen = MP5,
-  mp5 = MP5,
-  hasterating = HASTE,
-  expertiserating = EXPERTISE,
-  weaponspeed = "__speed",
-  meleedps = "__meleeDps",
-  rangeddps = "__rangedDps",
-  weapondps = "__dps",
-  dps = "__dps",
-  mainhanddps = "__mainHandDps",
-  offhanddps = "__offHandDps",
-}
 
 local function trim(text)
   return (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -223,25 +287,6 @@ end
 
 function QuestRelay:ClassSpecs()
   return CLASS_SPECS[classFile()] or {}
-end
-
-function QuestRelay:ScaleFor(specKey)
-  local class = classFile()
-  local key = specKey or self:ActiveSpec()
-  local settings = QuestRelayDB and QuestRelayDB.settings
-  local byClass = settings and settings.weightsBySpec and settings.weightsBySpec[class]
-  return byClass and byClass[key] or nil
-end
-
-function QuestRelay:PawnScaleNames()
-  local names = {}
-  local settings = QuestRelayDB and QuestRelayDB.settings
-  local scales = settings and settings.pawnScales
-  if scales then
-    for name in pairs(scales) do names[#names + 1] = name end
-  end
-  table.sort(names)
-  return names
 end
 
 function QuestRelay:ActiveSpecLabel()
@@ -253,162 +298,56 @@ function QuestRelay:ActiveSpecLabel()
 end
 
 function QuestRelay:WeightLabel(specKey)
-  local name = self:ScaleFor(specKey)
-  local settings = QuestRelayDB and QuestRelayDB.settings
-  local scales = settings and settings.pawnScales
-  if name and scales and scales[name] then return name end
-  return "Built-in"
-end
-
-function QuestRelay:ParsePawnScale(text)
-  if type(text) ~= "string" then return nil end
-  local line = text:match("([^\r\n]*[Pp]awn:[^\r\n]*)") or text
-  line = trim(line)
-  local name = line:match('[Pp]awn:%s*v%d+:%s*"([^"]+)"')
-    or line:match("[Pp]awn:%s*v%d+:%s*([^:]+)")
-  name = trim(name)
-  if name == "" then name = "Imported scale" end
-  local body = line:match('[Pp]awn:%s*v%d+:%s*"[^"]+"%s*:%s*(.*)')
-    or line:match("[Pp]awn:%s*v%d+:%s*[^:]+:%s*(.*)")
-    or line
-  body = body:gsub("%)%s*$", "")
-  local weights = {}
-  local meleeDps, rangedDps, genericDps, mainHandDps, offHandDps
-  local ignored = {}
-  for key, raw in body:gmatch("([%a][%w_]*)[%s]*=[%s]*([%-%+%d%.eE]+)") do
-    local value = tonumber(raw)
-    if value then
-      local target = PAWN_STATS[key:gsub("[%s_]", ""):lower()]
-      if target == "__meleeDps" then
-        meleeDps = value
-      elseif target == "__rangedDps" then
-        rangedDps = value
-      elseif target == "__mainHandDps" then
-        mainHandDps = value
-      elseif target == "__offHandDps" then
-        offHandDps = value
-      elseif target == "__dps" then
-        genericDps = value
-      elseif target == "__speed" then
-        weights.__speed = value
-      elseif target then
-        weights[target] = value
-      else
-        ignored[key] = true
-      end
-    end
-  end
-  if meleeDps or rangedDps or genericDps or mainHandDps or offHandDps then
-    weights[DPS] = meleeDps or mainHandDps or offHandDps or genericDps or 0
-    weights.__rangedDps = rangedDps or genericDps or 0
-    if mainHandDps or offHandDps then
-      weights.__mainHandDps = mainHandDps or meleeDps or genericDps or 0
-      weights.__offHandDps = offHandDps or meleeDps or genericDps or 0
-    end
-  end
-  if not next(weights) then return nil end
-  weights.__pawn = true
-  weights.__itemLevel = 0
-  local ignoredList = {}
-  for key in pairs(ignored) do ignoredList[#ignoredList + 1] = key end
-  table.sort(ignoredList)
-  return { name = name, weights = weights, ignored = ignoredList }
-end
-
-function QuestRelay:SetWeightScale(name)
+  local key = specKey or self:ActiveSpec()
   local class = classFile()
-  local spec = self:ActiveSpec()
-  local settings = QuestRelayDB and QuestRelayDB.settings
-  if not class or not settings then return end
-  settings.weightsBySpec = settings.weightsBySpec or {}
-  settings.weightsBySpec[class] = settings.weightsBySpec[class] or {}
-  if name and name ~= "" then
-    settings.weightsBySpec[class][spec] = name
-  else
-    settings.weightsBySpec[class][spec] = nil
-  end
-  self:RefreshRewardMarks()
-  self:RefreshWeightUI()
+  local preset = self.ForeverPresets and class and key and self.ForeverPresets[class .. "." .. key]
+  if not preset then return "Quest Relay estimate" end
+  if preset.source == "simulation" then return "Simulated with WoWSims · " .. preset.label end
+  if preset.source == "model" then return "Estimated · " .. preset.label end
+  return "WoWSims " .. preset.label
 end
 
-function QuestRelay:UseWeightScale(name)
-  name = trim(name)
-  local settings = QuestRelayDB and QuestRelayDB.settings
-  local scales = settings and settings.pawnScales
-  if name == "" then
-    self:Print("Usage: /qr weights <name>")
-    return false
-  end
-  local found = scales and scales[name] and name
-  if not found and scales then
-    local lower = name:lower()
-    for existing in pairs(scales) do
-      if existing:lower() == lower then found = existing break end
+-- The settings page and chat show the same coefficients the comparison uses.
+function QuestRelay:GearWeightRows(specKey)
+  local weights = self:WeightsFor(specKey)
+  local rows = {}
+  local function add(label, value)
+    if value and value ~= 0 then
+      rows[#rows+1] = {label, string.format("%.4g", value)}
     end
   end
-  if not found then
-    self:Print("No imported Pawn scale named '" .. name .. "'. Try /qr weights list.")
-    return false
+  if not weights then return rows end
+  for _, key in ipairs(DELTA_ORDER) do
+    if key == HIT and weights.__preset and weights.__preset == self.ForeverPresets["WARRIOR.fury"] then
+      add("Hit below 8%", FURY_SPECIAL_HIT)
+      add("Dual wield hit 8–27%", weights[HIT])
+    elseif key == HIT and weights.__spellHit then
+      add("Hit · melee share", weights[HIT] - weights.__spellHit)
+      add("Hit · spell share", weights.__spellHit)
+    elseif key ~= PREVENTED or (weights.__preset and weights.__preset.prevented) then
+      add(STAT_LABELS[key], weights[key])
+    end
   end
-  self:SetWeightScale(found)
-  self:Print("Using Pawn scale '" .. found .. "' for " .. self:ActiveSpecLabel() .. ".")
-  return true
-end
-
-function QuestRelay:ClearWeightScale()
-  self:SetWeightScale(nil)
-  self:Print("Using the built-in weights for " .. self:ActiveSpecLabel() .. ".")
-end
-
-function QuestRelay:ImportPawnScale(text)
-  local parsed = self:ParsePawnScale(text)
-  if not parsed then
-    self:Print("That does not look like a Pawn scale string.")
-    return nil
+  local preset = weights.__preset
+  if preset then
+    add("Main hand DPS", preset.mainHandDps)
+    add("Off hand DPS", preset.offHandDps)
+    add("Ranged DPS", preset.rangedDps)
+    add("Ranged average hit", preset.rangedAverageHit)
+    add("Ranged attacks/sec", preset.rangedAttacksPerSecond)
+    add("Trinket DPS", preset.effectDps)
+  else
+    add("Weapon speed", weights.__speed)
+    add("Item level", 0.05)
   end
-  local settings = QuestRelayDB and QuestRelayDB.settings
-  if not settings then return nil end
-  settings.pawnScales = settings.pawnScales or {}
-  settings.pawnScales[parsed.name] = {
-    weights = parsed.weights,
-    importedAt = time and time() or 0,
-  }
-  self:SetWeightScale(parsed.name)
-  self:Print("Imported Pawn scale '" .. parsed.name .. "' for " .. self:ActiveSpecLabel() .. ".")
-  if #parsed.ignored > 0 then
-    self:Print("Ignored unsupported stats: " .. table.concat(parsed.ignored, ", "))
-  end
-  return parsed.name
+  return rows
 end
 
 function QuestRelay:PrintWeightScales()
-  local active = self:ActiveSpec()
-  self:Print("Gear weights for " .. self:ActiveSpecLabel() .. ": " .. self:WeightLabel(active))
-  local names = self:PawnScaleNames()
-  if #names > 0 then
-    self:Print("Imported Pawn scales: " .. table.concat(names, ", "))
-  else
-    self:Print("No Pawn scales imported. /qr weights opens the Gear weights tab.")
-  end
-  for _, spec in ipairs(self:ClassSpecs()) do
-    local name = self:ScaleFor(spec.key)
-    if name then self:Print("  " .. spec.label .. ": " .. name) end
-  end
-  local weights = self:WeightsFor(active)
-  if weights then
-    local parts = {}
-    for key, value in pairs(weights) do
-      if key == "__rangedDps" then
-        parts[#parts + 1] = "RangedDPS=" .. tostring(value)
-      elseif key == "__speed" then
-        parts[#parts + 1] = "WeaponSpeed=" .. tostring(value)
-      elseif type(value) == "number" and key:sub(1, 2) ~= "__" then
-        parts[#parts + 1] = (STAT_LABELS[key] or key) .. "=" .. tostring(value)
-      end
-    end
-    table.sort(parts)
-    if #parts > 0 then self:Print("Weights: " .. table.concat(parts, ", ")) end
-  end
+  self:Print(self:ActiveSpecLabel() .. " - " .. self:WeightLabel())
+  local parts = {}
+  for _, row in ipairs(self:GearWeightRows()) do parts[#parts+1] = row[1] .. "=" .. row[2] end
+  if #parts > 0 then self:Print(table.concat(parts, ", ")) end
 end
 
 function QuestRelay:RefreshWeightUI()
@@ -424,21 +363,10 @@ function QuestRelay:RefreshWeightUI()
 end
 
 function QuestRelay:WeightsFor(specKey)
-  local specs = self:ClassSpecs()
   local key = specKey or self:ActiveSpec()
-  local spec
-  for _, candidate in ipairs(specs) do
-    if candidate.key == key then spec = candidate break end
+  for _, candidate in ipairs(self:ClassSpecs()) do
+    if candidate.key == key then return candidate.weights end
   end
-  if not spec then spec = specs[1] end
-  if not spec then return nil end
-  local selected = self:ScaleFor(spec.key)
-  if selected then
-    local settings = QuestRelayDB and QuestRelayDB.settings
-    local scale = settings and settings.pawnScales and settings.pawnScales[selected]
-    if scale and scale.weights then return scale.weights end
-  end
-  return spec.weights
 end
 
 function QuestRelay:ActiveSpec()
@@ -459,7 +387,7 @@ end
 
 function QuestRelay:SetActiveSpec(specKey)
   local _, class = UnitClass("player")
-  if not class or not self:WeightsFor(specKey) then return end
+  if not class or not specKey or not self:WeightsFor(specKey) then return end
   QuestRelayDB.settings.specByClass = QuestRelayDB.settings.specByClass or {}
   QuestRelayDB.settings.specByClass[class] = specKey
 end
@@ -477,25 +405,48 @@ function QuestRelay:NextSpec()
 end
 
 local scanner
-local weaponCache = {}
+local tooltipCache = {}
 
-local function rememberWeaponStats(link, dps, speed)
-  local cached = weaponCache[link]
-  if dps or speed then
+local function itemID(link)
+  return tonumber(link) or (type(link) == "string" and tonumber(link:match("item:(%d+)")))
+end
+
+local function rememberTooltipStats(link, dps, speed, defense)
+  local cached = tooltipCache[link]
+  if dps or speed or defense then
     cached = cached or {}
     cached.dps = dps or cached.dps
     cached.speed = speed or cached.speed
-    weaponCache[link] = cached
+    cached.defense = defense or cached.defense
+    tooltipCache[link] = cached
   end
-  return cached and cached.dps, cached and cached.speed
+  return cached and cached.dps, cached and cached.speed, cached and cached.defense
 end
 
-local function readWeaponStats(name, count)
-  local dps, speed, low, high
+-- Only unconditional item bonuses. A temporary buff, set bonus or comparison
+-- line from another addon must not turn into permanent Defense.
+local function defenseFromLine(text)
+  if not text:find("[Dd]efen") then return end
+  local bonus = trim(text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")):lower()
+  bonus = bonus:gsub("^equip:%s*", ""):gsub("^increase[ds]%s+", ""):gsub("^your%s+", "")
+    :gsub("defence", "defense"):gsub("defense skill", "defense"):gsub("defense rating", "defense")
+    :gsub("%.$", ""):gsub("%s*%([%d.]+%%%s*@%s*l%d+%)$", "")
+  return tonumber(bonus:match("^defense%s*:?%s*%+(%d+)$") or bonus:match("^defense%s+by%s+%+?(%d+)$")
+    or bonus:match("^%+(%d+)%s+defense$"))
+end
+
+local function readTooltipStats(name, count, lines)
+  local dps, speed, low, high, defense
   for index = 1, count or 0 do
     local line = name and _G[name .. "TextLeft" .. index]
-    local text = line and line:GetText()
-    if text then
+    local text = (lines and lines[index] and lines[index].leftText) or (line and line:GetText())
+    local right = name and _G[name .. "TextRight" .. index]
+    local other = (lines and lines[index] and lines[index].rightText) or (right and right:GetText())
+    if type(other) == "string" and not (issecretvalue and issecretvalue(other)) then
+      speed = speed or tonumber(other:match("Speed%s+([%d%.]+)"))
+    end
+    if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
+      defense = defense or defenseFromLine(text)
       dps = dps or tonumber(text:match("%(([%d%.]+) damage per second%)"))
       speed = speed or tonumber(text:match("Speed ([%d%.]+)"))
       if not low then
@@ -513,42 +464,81 @@ local function readWeaponStats(name, count)
   if not dps and speed and speed > 0 and low and high then
     dps = ((low + high) / 2) / speed
   end
-  return dps, speed
+  return dps, speed, defense
 end
 
-local function scanWeapon(link)
-  if not link then return nil end
-  if not CreateFrame or not UIParent then return nil end
+local function nativeLines(link, reader, ...)
+  if not reader then return end
+  local ok, data = pcall(reader, ...)
+  if not ok or type(data) ~= "table" or not data.lines or #data.lines == 0 then return end
+  local id = itemID(link)
+  if id and data.id and id ~= data.id then return end
+  return data.lines
+end
+
+local function readHiddenTooltip(link)
+  scanner:SetOwner(UIParent, "ANCHOR_NONE")
+  if scanner.SetPoint then scanner:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10000, -10000) end
+  scanner:ClearLines()
+  scanner:SetHyperlink(link)
+  -- Some clients build lines on Show and clear them on Hide.
+  if scanner.Show and scanner.Hide then scanner:Show() end
+  return readTooltipStats(scanner:GetName(), scanner:NumLines())
+end
+
+local function scanItem(link, slot)
+  -- Prefer the native lines. The replacement and the worn item can share a
+  -- slot, so only use the inventory tooltip for the actual equipped link.
+  if C_TooltipInfo then
+    local lines
+    if slot and GetInventoryItemLink and GetInventoryItemLink("player", slot) == link then
+      lines = nativeLines(link, C_TooltipInfo.GetInventoryItem, "player", slot)
+    end
+    lines = lines or nativeLines(link, C_TooltipInfo.GetHyperlink, link)
+    if lines then return readTooltipStats(nil, #lines, lines) end
+  end
+  if not CreateFrame or not UIParent or QuestRelay.scanning then return nil end
   if not scanner then
     local ok, frame = pcall(CreateFrame, "GameTooltip", "QuestRelayItemScanner", UIParent, "GameTooltipTemplate")
     if not ok or not frame then return nil end
     scanner = frame
-    scanner:SetOwner(UIParent, "ANCHOR_NONE")
-    if scanner.SetPoint then
-      pcall(scanner.SetPoint, scanner, "TOPLEFT", UIParent, "TOPLEFT", -10000, -10000)
-    end
   end
-  scanner:ClearLines()
   QuestRelay.scanning = true
-  local ok = pcall(scanner.SetHyperlink, scanner, link)
-  if ok and scanner.Show and scanner.Hide then
-    -- Some clients only build the weapon lines once the tooltip is shown.
-    pcall(function() scanner:Show() end)
-    pcall(function() scanner:Hide() end)
-  end
-  local okRead, dps, speed = pcall(readWeaponStats, scanner:GetName(), scanner:NumLines())
+  local ok, dps, speed, defense = pcall(readHiddenTooltip, link)
+  if scanner.Hide then pcall(scanner.Hide, scanner) end
   QuestRelay.scanning = false
-  if not ok or not okRead then return nil end
-  return dps, speed
+  if not ok then return nil end
+  return dps, speed, defense
 end
 
-local function getWeaponInfo(link, needSpeed)
-  if not link then return nil end
-  local cached = weaponCache[link]
-  if cached and (cached.speed or not needSpeed) then
-    return cached.dps, cached.speed
+-- Multiple specs and both ring/trinket rows can all request the same item.
+-- Retry missing data next frame, without running the hidden scanner per row.
+local scannedAt, scanned = nil, {}
+local function getTooltipStats(link, slot, needSpeed, tooltip, data)
+  -- On a hover, use the lines already supplied by the game. A reward or a
+  -- comparison with worn gear might have no visible tooltip at all.
+  if tooltip then
+    local lines = type(data) == "table" and data.lines
+    if lines and #lines > 0 then
+      return rememberTooltipStats(link, readTooltipStats(nil, #lines, lines))
+    end
+    local name = tooltip.GetName and tooltip:GetName()
+    if name and tooltip.NumLines then
+      return rememberTooltipStats(link, readTooltipStats(name, tooltip:NumLines()))
+    end
+    return
   end
-  return rememberWeaponStats(link, scanWeapon(link))
+  local cached = tooltipCache[link]
+  if cached and (cached.speed or not needSpeed) then
+    return cached.dps, cached.speed, cached.defense
+  end
+  if GetTime then
+    local now = GetTime()
+    if scannedAt ~= now then scannedAt, scanned = now, {} end
+    if scanned[link] then return cached and cached.dps, cached and cached.speed, cached and cached.defense end
+    scanned[link] = true
+  end
+  return rememberTooltipStats(link, scanItem(link, slot))
 end
 
 -- Ranged DPS is only the main damage stat for hunters. For everyone else the
@@ -564,27 +554,209 @@ local RANGED_DPS_WEIGHTS = {
   WARLOCK = 0.5,
 }
 
-local GLOBAL_WEIGHTS = {
-  [HP5] = 0.5,
-  [MP5] = 0.3,
+-- Forever Force of Will (11810). EV-0154 measured ~20 damage prevented per
+-- swing after armor, 6% chance per damaging melee hit and a 30s cooldown.
+-- https://github.com/wowsims/forever/pull/1114
+-- Assume one such hit per two seconds. Average the 10s buff over the cooldown
+-- plus the expected wait for another proc, rather than scoring 51 on every hit.
+local hitsPerSecond = 0.5
+local forceOfWillUptime = 10 / (30 + 1 / (hitsPerSecond * 0.06))
+local forceOfWillPer5 = 20 * (5 * hitsPerSecond) * forceOfWillUptime
+
+local function isForever()
+  local interface = GetBuildInfo and select(4, GetBuildInfo())
+  return type(interface) == "number" and interface >= 16000 and interface < 17000
+end
+
+local defenseKeys = { DEF, "ITEM_MOD_DEFENSE_SKILL_RATING", "ITEM_MOD_DEFENSE_RATING_SHORT",
+  "ITEM_MOD_DEFENSE_RATING", "ITEM_MOD_DEFENSE_SKILL_SHORT", "ITEM_MOD_DEFENSE_SKILL" }
+
+local function nativeDefense(stats)
+  if not stats then return end
+  for _, key in ipairs(defenseKeys) do
+    local value = stats[key]
+    if type(value) == "number" and value ~= 0 then return value end
+  end
+end
+
+local function clientStats(reader, link)
+  if not reader then return end
+  local ok, stats = pcall(reader, link)
+  if ok and type(stats) == "table" then return stats end
+end
+
+local function nativeStats(link)
+  local stats = {}
+  local modern = C_Item and C_Item.GetItemStats
+  local base = clientStats(modern, link)
+  local legacy = GetItemStats ~= modern and clientStats(GetItemStats, link)
+  if legacy then for key, value in pairs(legacy) do stats[key] = value end end
+  if base then for key, value in pairs(base) do stats[key] = value end end
+  stats[DEF] = nativeDefense(base) or nativeDefense(legacy)
+  stats[FERAL_AP] = stats[FERAL_AP] or stats.ITEM_MOD_FERAL_ATTACK_POWER_SHORT
+  for key, alias in pairs(damageAliases) do stats[key] = stats[alias] or stats[key] end
+  for i, school in ipairs({"ARCANE","FIRE","FROST","NATURE","SHADOW"}) do
+    stats[resistKeys[i]] = stats[resistKeys[i]] or stats["ITEM_MOD_" .. school .. "_RESISTANCE_SHORT"]
+  end
+  return stats
+end
+
+local catalogKeys = {
+  str=STR, agi=AGI, sta=STA, int=INT, spi=SPI, armor=ARMOR, ap=AP, rap=RAP, feral=FERAL_AP,
+  feralSkill=FERAL_SKILL, holyHitPercent=HOLY_HIT, rangedHitPercent=RANGED_HIT,
+  power=POWER, sp=SP, heal=HEAL, crit=CRIT, hit=HIT, haste=HASTE, expertise=EXPERTISE,
+  def=DEF, dodge=DODGE, parry=PARRY, block=BLOCK, bv=BLOCK_VALUE, hp5=HP5, mp5=MP5, dps=DPS,
+  arcaneRes=resistKeys[1], fireRes=resistKeys[2], frostRes=resistKeys[3], natureRes=resistKeys[4], shadowRes=resistKeys[5],
+  armorPen=ARMOR_PEN, pierce=PIERCE, physical=PHYSICAL, health=HEALTH, mana=MANA,
 }
+for name, key in pairs(schoolKeys) do catalogKeys[name] = key end
+
+-- GearData only loads on Forever. Replace the whole scale once, including
+-- armor, survival and healing. Never fill absent EP with leveling weights.
+for class, specs in pairs(CLASS_SPECS) do
+  for _, spec in ipairs(specs) do
+    local preset = QuestRelay.ForeverPresets and QuestRelay.ForeverPresets[class .. "." .. spec.key]
+    if preset then
+      local w = { __preset = preset }
+      for field, value in pairs(preset) do
+        local key = catalogKeys[field]
+        if key then w[key] = value end
+      end
+      if spec.key == "feral" then w[FERAL_AP] = w[AP] end
+      local share = SPELL_HIT_SHARE[class .. "." .. spec.key]
+      if share and w[HIT] then w.__spellHit = share * w[HIT] end
+      -- Damage prevented is distinct from passive health regeneration.
+      w[PREVENTED] = preset.prevented or (w[HP5] and w[HP5] > 0 and w[HP5] or nil)
+      spec.weights = w
+    end
+  end
+end
+
+local function catalogItem(link, level)
+  local id = itemID(link)
+  local row = QuestRelay.ForeverGear and QuestRelay.ForeverGear[id]
+  local effect = QuestRelay.ForeverGearEffects and QuestRelay.ForeverGearEffects[id]
+  local record = row or effect
+  if not record or (level and level > 0 and record.level ~= level) then return end
+  -- The item string's 7th and 13th fields identify a suffix and bonus list.
+  -- Never score such a variant as the plain base item.
+  local fields = type(link) == "string" and link:match("item:([^|]+)")
+  if fields then
+    local index = 0
+    for value in (fields .. ":"):gmatch("([^:]*):") do
+      index = index + 1
+      if (index == 7 or index == 13) and (tonumber(value) or 0) ~= 0 then return end
+      if index == 13 then break end
+    end
+  end
+  return row, effect
+end
+
+local function itemInfo(link)
+  local read = C_Item and C_Item.GetItemInfo or GetItemInfo
+  if read then return read(link) end
+end
+
+local function attackChannel(spec)
+  local class = classFile()
+  if class == "HUNTER" then return "ranged" end
+  if class == "WARRIOR" or class == "ROGUE" or spec == "protection" or spec == "retribution"
+    or spec == "enhancement" or spec == "feral" then return "melee" end
+  return "spell"
+end
+
+local function fillFromCatalog(stats, row, spec, add)
+  -- A combined Spell Power bonus and separate damage/healing are alternative
+  -- representations. Two distinct bonuses can each be missing independently.
+  local combined = stats[POWER]
+  local split = stats[SP] or stats[HEAL]
+  for field, value in pairs(row) do
+    local key = catalogKeys[field]
+    local overlaps = (key == POWER and split) or ((key == HEAL or key == SP) and combined)
+    if key and add then
+      stats[key] = (stats[key] or 0) + value
+    elseif key and not overlaps and (stats[key] == nil or (key == DPS and stats[key] <= 0)) then
+      stats[key] = value
+    end
+  end
+  -- These bonuses are percentages. Forever's level 60 weights use ratings.
+  if row.meleeCrit or row.spellCrit or row.rangedCrit or row.allCrit or row.physicalCrit
+    or row.meleeHit or row.rangedHit or row.spellHit or row.physicalHit then
+    spec = spec or QuestRelay:ActiveSpec()
+    local channel = attackChannel(spec)
+    local physical = channel ~= "spell"
+    if row.rangedHit and channel ~= "ranged" and not (row.physicalHit or row.meleeHit) then
+      stats[RANGED_HIT] = (stats[RANGED_HIT] or 0) + row.rangedHit
+    end
+    -- WoWSims computeEP takes the largest eligible channel fallback once.
+    local crit = row[channel .. "Crit"] or row.allCrit or (physical and row.physicalCrit)
+    local hit = row[channel .. "Hit"] or (physical and row.physicalHit)
+    if channel == "melee" and SPELL_HIT_SHARE[classFile() .. "." .. spec] then
+      if row.spellCrit then crit = math.max(crit or 0, row.spellCrit) end
+      if row.spellHit and not hit then
+        stats.spellOnlyHit = 10 * row.spellHit
+      end
+    end
+    if crit and (add or not stats[CRIT]) then stats[CRIT] = (stats[CRIT] or 0) + 14 * crit end
+    if hit and (add or not stats[HIT]) then stats[HIT] = (stats[HIT] or 0) + 10 * hit end
+  end
+  if row.blockPercent then stats[BLOCK] = (stats[BLOCK] or 0) + 5 * row.blockPercent end
+end
+
+local function addConditions(stats, effect, spec)
+  local settings = QuestRelayDB and QuestRelayDB.settings or {}
+  local target = effect.target and effect.target[settings.gearTarget]
+  local area = effect.area and effect.area[settings.gearArea]
+  if target then fillFromCatalog(stats, target, spec, true) end
+  if area then fillFromCatalog(stats, area, spec, true) end
+end
+
+-- All comparisons and reward decisions use this order. A known fixed item
+-- with no Defense is a known zero, so it never needs a speculative scan.
+local function itemStats(link, slot, needDefense, needSpeed, tooltip, data, spec)
+  if not link then return {} end
+  local _, _, _, level, _, _, _, _, equipLoc = itemInfo(link)
+  if tooltip and not SLOTS[equipLoc] then return end
+  local stats = nativeStats(link)
+  local row, effect = catalogItem(link, level)
+  if row then
+    fillFromCatalog(stats, row, spec)
+    if row.baseBlock then
+      local bonus = stats[BLOCK_VALUE] or 0
+      if bonus ~= row.baseBlock + (row.bv or 0) then
+        stats[BLOCK_VALUE] = row.baseBlock + bonus
+      end
+    end
+  end
+  local settings = QuestRelayDB and QuestRelayDB.settings or {}
+  if effect then addConditions(stats, effect, spec) end
+  local speed = row and row.speed
+  local weapon = WEAPON_SLOTS[equipLoc]
+  local missingDps = weapon and (stats[DPS] or 0) <= 0
+  local missingSpeed = weapon and needSpeed and not speed
+  local missingDefense = needDefense and not stats[DEF] and not row
+  if missingDefense or missingDps or missingSpeed then
+    local dps, swing, defense = getTooltipStats(link, slot, missingSpeed, tooltip, data)
+    if missingDefense then stats[DEF] = defense end
+    if missingDps then stats[DPS] = dps end
+    speed = speed or swing
+  end
+  if settings.gearEstimateEffects ~= false and itemID(link) == 11810 and isForever() then stats[PREVENTED] = forceOfWillPer5 end
+  return stats, speed, level or (row and row.level) or (effect and effect.level), equipLoc, effect
+end
 
 local function weaponWeights(weights, equipLoc, class, hand)
   local dpsWeight = weights[DPS] or 0
   local speedWeight = weights.__speed or 0
   local ranged = equipLoc and RANGED_WEAPON_SLOTS[equipLoc]
   local melee = equipLoc and MELEE_WEAPON_SLOTS[equipLoc]
-  if equipLoc == INVTYPE_RELIC then
+  local preset = weights.__preset
+  if preset then
+    if ranged then return preset.rangedDps or 0, 0 end
+    if hand == OFF_HAND or equipLoc == "INVTYPE_WEAPONOFFHAND" then return preset.offHandDps or 0, 0 end
+    return preset.mainHandDps or 0, 0
+  elseif equipLoc == "INVTYPE_RELIC" then
     return 0, 0
-  elseif weights.__pawn then
-    -- An imported Pawn scale is authoritative: it already distinguishes melee
-    -- and ranged DPS and has its own speed weight.
-    if ranged then
-      return weights.__rangedDps or 0, weights.__speed or 0
-    end
-    if hand == MAIN_HAND then dpsWeight = weights.__mainHandDps or dpsWeight end
-    if hand == OFF_HAND then dpsWeight = weights.__offHandDps or dpsWeight end
-    return dpsWeight, speedWeight
   elseif class == "HUNTER" then
     if ranged then
       speedWeight = 0
@@ -600,89 +772,453 @@ local function weaponWeights(weights, equipLoc, class, hand)
   return dpsWeight, speedWeight
 end
 
-function QuestRelay:ItemScore(link, specKey, slot)
-  local weights = self:WeightsFor(specKey or self:ActiveSpec())
-  if not link or not weights then return nil end
-  local base = GetItemStats and GetItemStats(link)
-  local stats = {}
-  if base then for key, value in pairs(base) do stats[key] = value end end
-  local _, _, _, itemLevel, _, _, _, _, equipLoc = GetItemInfo(link)
-  local isWeapon = equipLoc and WEAPON_SLOTS[equipLoc]
-  local dpsWeight, speedWeight = weaponWeights(weights, equipLoc, classFile(), slot)
-  local speed
-  if isWeapon then
-    local hasDps = stats[DPS] and stats[DPS] > 0
-    -- Speed only matters for melee specs; avoid a tooltip scan when the DPS stat
-    -- is already available and the slot uses stats instead of weapon speed.
-    if not hasDps or speedWeight > 0 then
-      local dps
-      dps, speed = getWeaponInfo(link, speedWeight > 0)
-      if not hasDps and dps then stats[DPS] = dps end
-    end
+local function statScore(stats, weights, dpsWeight, speed)
+  local score = 0
+  for key, value in pairs(stats) do
+    if key ~= DPS and weights[key] then score = score + value * weights[key] end
   end
-  if not next(stats) and not itemLevel then return nil end
-  -- Item level is a small fallback for white items and weapons whose stats are not
-  -- exposed by GetItemStats. Pawn scales already include their own stat budget.
-  local score = (itemLevel or 0) * (weights.__itemLevel or 0.05)
-  for key, weight in pairs(weights) do
-    if key ~= DPS and key:sub(1, 2) ~= "__" then
-      score = score + (stats[key] or 0) * weight
-    end
+  -- One Spell Power bonus can benefit both roles. Count it only once.
+  if stats[POWER] then
+    score = score + stats[POWER] * math.max(weights[SP] or weights[HEAL] or 0, weights[HEAL] or weights[SP] or 0)
   end
   score = score + (stats[DPS] or 0) * dpsWeight
-  if not weights.__pawn then
-    for key, weight in pairs(GLOBAL_WEIGHTS) do
-      score = score + (stats[key] or 0) * weight
-    end
+  -- The catalog stores a shared melee/ranged AP bonus only once. A
+  -- separate ranged value, if present, already includes that contribution.
+  if weights.__preset and weights[RAP] and stats[AP] and not stats[RAP] then
+    score = score + stats[AP] * weights[RAP]
   end
-  if isWeapon and speedWeight > 0 and speed then
-    score = score + speedWeight * (speed - 2.0)
+  if not weights.__preset and stats[PHYSICAL] then
+    score = score + stats[PHYSICAL] * dpsWeight / (speed or 2)
+  end
+  local school = QuestRelayDB and QuestRelayDB.settings and QuestRelayDB.settings.gearResistance
+  local resistance = school and stats[resistKeys[school]]
+  if resistance and UnitHealthMax and UnitLevel then
+    -- WoWSims' direct-hit model R/(R+8L+19) adds H*R/(8L+19)
+    -- effective health against the selected school at attacker level L.
+    local level, hp = UnitLevel("player"), UnitHealthMax("player")
+    if level and level > 0 and hp and hp > 0 then
+      local attackerLevel = isForever() and level + 3 or level
+      local healthWeight = weights[HEALTH] or (weights[STA] or 0) / 10
+      score = score + resistance * hp / (8*attackerLevel + 19) * healthWeight
+    end
   end
   return score
 end
 
+-- Forever's extra attacks copy the main hand, even when the off hand or
+-- a trinket triggered them. Estimate unbuffed damage per swing.
+local function extraSwingDps(effect, stats, speed)
+  if not stats or not speed or speed <= 0 or (stats[DPS] or 0) <= 0 then return 0 end
+  local interval = effect.extraPpm and 60 / effect.extraPpm or speed * 100 / effect.extraChance
+  return effect.attacks * stats[DPS] * speed / (interval + effect.icd)
+end
+
+-- An equipped off hand uses its own DPS weight even during a two-handed swap.
+function QuestRelay:ItemScore(link, specKey, hand, inventorySlot)
+  if not link then return nil end
+  specKey = specKey or self:ActiveSpec()
+  local weights = self:WeightsFor(specKey)
+  if not weights then return nil end
+  local preset = weights.__preset
+  local stats, speed, itemLevel, equipLoc, effect = itemStats(link, inventorySlot, weights[DEF],
+    (weights.__speed or 0) > 0 or (preset and preset.rangedAverageHit), nil, nil, specKey)
+  local isWeapon = equipLoc and WEAPON_SLOTS[equipLoc]
+  local dpsWeight, speedWeight = weaponWeights(weights, equipLoc, classFile(), hand or inventorySlot)
+  if not next(stats) and not itemLevel then return nil end
+  if (inventorySlot == MAIN_HAND or inventorySlot == OFF_HAND or inventorySlot == RANGED_SLOT)
+    and not SLOTS[equipLoc] then return nil end
+  if isWeapon and dpsWeight ~= 0 and (stats[DPS] or 0) <= 0 then return nil end
+  if preset and RANGED_WEAPON_SLOTS[equipLoc] and (preset.rangedAverageHit or preset.rangedAttacksPerSecond)
+    and (not speed or speed <= 0) then return nil end
+  local score = statScore(stats, weights, dpsWeight, speed)
+  if not preset then score = score + (itemLevel or 0) * 0.05 end
+  if preset and RANGED_WEAPON_SLOTS[equipLoc] and speed and speed > 0 then
+    score = score + (stats[DPS] or 0) * speed * (preset.rangedAverageHit or 0)
+      + (preset.rangedAttacksPerSecond or 0) / speed
+  end
+  local estimated = weights[PREVENTED] ~= nil and stats[PREVENTED] ~= nil
+  if effect and effect.average and (not QuestRelayDB or not QuestRelayDB.settings
+      or QuestRelayDB.settings.gearEstimateEffects ~= false) then
+    local average = {}
+    fillFromCatalog(average, effect.average, specKey)
+    local effectWeight = dpsWeight
+    if effect.average.attacks and attackChannel(specKey) == "melee" then
+      local mainStats, mainSpeed = stats, speed
+      if not MELEE_WEAPON_SLOTS[equipLoc] or (hand or inventorySlot) == OFF_HAND or equipLoc == "INVTYPE_WEAPONOFFHAND" then
+        local main = GetInventoryItemLink and GetInventoryItemLink("player", MAIN_HAND)
+        mainStats, mainSpeed = itemStats(main, MAIN_HAND, false, true, nil, nil, specKey)
+      end
+      average[DPS] = extraSwingDps(effect.average, mainStats, mainSpeed)
+      effectWeight = preset and preset.mainHandDps or dpsWeight
+    end
+    -- Independent damage does not scale like a weapon or its bonus swings.
+    if average[DPS] and equipLoc == "INVTYPE_TRINKET" and not effect.average.attacks then
+      effectWeight = preset and (preset.effectDps or 0) or RANGED_DPS_WEIGHTS[classFile()] or 0
+    end
+    local value = statScore(average, weights, effectWeight, speed)
+    if average.spellOnlyHit and weights.__spellHit then
+      -- Spell-only uses such as Eye of the Beast observe the spell hit cap
+      -- even when the build's normal attack channel is melee.
+      value = value + average.spellOnlyHit * weights.__spellHit
+      stats.timedSpell, stats.spellUptime = average.spellOnlyHit, effect.average.hitUptime
+    end
+    if value ~= 0 then score, estimated = score + value, true end
+    if average[HIT] then stats.timedHit, stats.hitUptime = average[HIT], effect.average.hitUptime end
+  end
+  if isWeapon and speedWeight > 0 and speed then
+    score = score + speedWeight * (speed - 2.0)
+  end
+  if isWeapon then stats.swingSpeed = speed end
+  return score, estimated, stats
+end
+
 local function equipLocation(link)
-  if link then return select(9, GetItemInfo(link)) end
+  if link then return select(9, itemInfo(link)) end
 end
 
 local function equippedBaseline(self, slots, specKey, selectedSlot)
+  selectedSlot = selectedSlot or (#slots == 1 and slots[1])
   if selectedSlot then
     local worn = GetInventoryItemLink("player", selectedSlot)
-    if not worn then return 0 end
-    return self:ItemScore(worn, specKey, selectedSlot), worn
+    if not worn then return 0, nil, selectedSlot end
+    local score, estimated, stats = self:ItemScore(worn, specKey, selectedSlot, selectedSlot)
+    return score, worn, selectedSlot, estimated, stats
   end
-  local lowest, baseline
+  local lowest, baseline, baselineSlot, estimated, stats
   for _, slot in ipairs(slots) do
     local worn = GetInventoryItemLink("player", slot)
-    local score = worn and self:ItemScore(worn, specKey) or 0
-    if not lowest or score < lowest then lowest, baseline = score, worn end
+    local score, approximate, part = self:ItemScore(worn, specKey, nil, slot)
+    if worn and not score then return nil end
+    score = score or 0
+    if not lowest or score < lowest then
+      lowest, baseline, baselineSlot, estimated, stats = score, worn, slot, approximate, part
+    end
   end
-  return lowest, baseline
+  return lowest, baseline, baselineSlot, estimated, stats
 end
 
 local function displacedOffHand(equipLoc)
   if equipLoc == "INVTYPE_2HWEAPON" then return GetInventoryItemLink("player", OFF_HAND) end
 end
 
--- A tooltip can compare a particular slot. Single-score callers keep their
--- usual baseline, including both equipped items when replacing them with a 2H.
-function QuestRelay:ItemUpgrade(link, specKey, slot)
+local function comparisonSlots(equipLoc)
+  if equipLoc == "INVTYPE_WEAPON" then
+    local off = GetInventoryItemLink("player", OFF_HAND)
+    if off and GetInventoryItemLink("player", MAIN_HAND) and MELEE_WEAPON_SLOTS[equipLocation(off)] then
+      return BOTH_HANDS
+    end
+  end
+  return SLOTS[equipLoc]
+end
+
+-- A new item cannot coexist with another member of a unique-equipped group.
+local function conflictsWithOtherSlot(link, slot)
+  local groups = QuestRelay.ForeverUnique
+  local group = groups and groups[itemID(link)]
+  if not group then return false end
+  local other = slot % 2 == 1 and slot + 1 or slot - 1
+  if slot == MAIN_HAND then other = OFF_HAND
+  elseif slot == OFF_HAND then other = MAIN_HAND end
+  return groups[itemID(GetInventoryItemLink("player", other))] == group
+end
+
+local function effectField(link, field)
+  local effect = link and QuestRelay.ForeverGearEffects and QuestRelay.ForeverGearEffects[itemID(link)]
+  if not effect or not effect[field] then return end
+  local _, checked = catalogItem(link, select(4, itemInfo(link)))
+  return checked and checked[field]
+end
+
+local function itemSet(link)
+  return effectField(link, "set")
+end
+
+-- Only the proc's weapon-dependent portion changes when its item stays on.
+local function retainedSwingDelta(weights, old, new, removeOff)
+  local preset = weights.__preset
+  if not preset or not preset.mainHandDps
+    or (QuestRelayDB and QuestRelayDB.settings and QuestRelayDB.settings.gearEstimateEffects == false) then return 0 end
+  local delta = 0
+  for _, slot in ipairs({13, 14, OFF_HAND}) do
+    if slot ~= OFF_HAND or not removeOff then
+      local average = effectField(GetInventoryItemLink("player", slot), "average")
+      if average and average.attacks then
+        delta = delta + extraSwingDps(average, new, new.swingSpeed) - extraSwingDps(average, old, old and old.swingSpeed)
+      end
+    end
+  end
+  return delta * preset.mainHandDps
+end
+
+-- Compare the two outfits. A piece carries no standalone share of a set
+-- bonus, and replacing both weapons can break the same threshold only once.
+local function changedSets(link, slot, worn, off, spec)
+  local newSet, oldSet, offSet = itemSet(link), itemSet(worn), itemSet(off)
+  if newSet == oldSet and not offSet then return end
+  local counts, gained, lost = {}, {}, {}
+  for index = 1, 18 do
+    if index ~= slot and not (off and index == OFF_HAND) then
+      local set = itemSet(GetInventoryItemLink("player", index))
+      if set then counts[set] = (counts[set] or 0) + 1 end
+    end
+  end
+  local checked = {}
+  local function check(set)
+    if not set or checked[set] then return end
+    checked[set] = true
+    local held = counts[set] or 0
+    local before = held + (set == oldSet and 1 or 0) + (set == offSet and 1 or 0)
+    local after = held + (set == newSet and 1 or 0)
+    for pieces, bonus in pairs(QuestRelay.ForeverSetBonuses[set]) do
+      if (before >= pieces) ~= (after >= pieces) then
+        local changed = after >= pieces and gained or lost
+        fillFromCatalog(changed, bonus, spec, true)
+        addConditions(changed, bonus, spec)
+      end
+    end
+  end
+  check(oldSet)
+  check(newSet)
+  check(offSet)
+  return gained, lost
+end
+
+-- Forever bosses (+3 levels) at trained weapon skill, in percentage points.
+-- See WoWSims sim/core/target.go and sim/core/spell_outcome.go.
+local BOSS_DODGE, BOSS_PARRY = 6.5, 14
+local function hitCap(kind)
+  return kind == "spell" and 17 or 8
+end
+
+local function liveNumbers(read, ...)
+  if not read then return end
+  local ok, a, b = pcall(read, ...)
+  if not ok then return end
+  if issecretvalue and (issecretvalue(a) or issecretvalue(b)) then return end
+  if type(a) == "number" then return a, type(b) == "number" and b or nil end
+end
+
+-- Use the character sheet's rating conversion when available. Forever's
+-- standard conversion is ten rating per percent for both hit and expertise.
+local function ratingBonus(index)
+  local bonus = liveNumbers(GetCombatRatingBonus, index)
+  local rating = liveNumbers(GetCombatRating, index)
+  if rating and rating > 0 and bonus and bonus > 0 then return bonus, rating / bonus end
+  return bonus or (rating and rating / 10), 10
+end
+
+-- A snapshot lasts for one tooltip or reward list. The next comparison
+-- always sees the current gear, buffs and talents.
+local function currentHit(kind, sheet)
+  if sheet and sheet[kind] then return sheet[kind].total, sheet[kind].cost end
+  local index = kind == "spell" and (CR_HIT_SPELL or 8)
+    or kind == "ranged" and (CR_HIT_RANGED or 7) or (CR_HIT_MELEE or 6)
+  local bonus, cost = ratingBonus(index)
+  if not bonus then return end
+  local modifier
+  if kind == "spell" then modifier = liveNumbers(GetSpellHitModifier)
+  else modifier = liveNumbers(GetHitModifier) end
+  local total = bonus + (modifier or 0)
+  if sheet then sheet[kind] = {total=total, cost=cost} end
+  return total, cost
+end
+
+local function currentExpertise(slot, sheet)
+  local values = sheet and sheet.expertise
+  if not values then
+    local bonus, cost = ratingBonus(CR_EXPERTISE or 24)
+    local main, off = liveNumbers(GetExpertisePercent)
+    values = {main=main or bonus, off=off, cost=cost}
+    if sheet then sheet.expertise = values end
+  end
+  return (slot == OFF_HAND and values.off) or values.main, values.cost
+end
+
+-- ItemScore returns a fresh stat table. Fold the displaced off hand and
+-- changed set bonuses into it without scanning any item a second time.
+local function addRatings(stats, extra)
+  if not extra or not (extra[HIT] or extra[EXPERTISE]) then return stats end
+  stats = stats or {}
+  if extra[HIT] then stats[HIT] = (stats[HIT] or 0) + extra[HIT] end
+  if extra[EXPERTISE] then stats[EXPERTISE] = (stats[EXPERTISE] or 0) + extra[EXPERTISE] end
+  return stats
+end
+
+-- Each side gets the same room up to the cap once we remove the worn
+-- item's rating. Above the soft cap, only a second channel can still benefit.
+local function unused(points, room, extra, fraction)
+  local excess = math.max(0, points - room)
+  return excess - math.min(excess, extra) * fraction
+end
+
+local function hitLoss(stats, room, dual, raw, below, above)
+  local points = stats[HIT] or 0
+  local partial = above / below
+  local loss = unused(points, room, dual, partial) - unused(0, room, dual, partial)
+  if stats.timedHit then
+    local uptime = stats.hitUptime or 1
+    loss = loss + uptime * (unused(points + stats.timedHit / uptime, room, dual, partial)
+      - unused(points, room, dual, partial))
+  end
+  -- Raw score is still in preset units. Adjust the two slopes only when
+  -- the player has a live hit reading.
+  return loss * below + (points + (stats.timedHit or 0)) * (raw - below)
+end
+
+-- Changing a different slot can waste part of a retained trinket's hit buff.
+local function retainedHitDelta(weights, slot, old, new, sheet, spec)
+  if not weights[HIT] or (old[HIT] or 0) == (new[HIT] or 0) or not isForever()
+    or (QuestRelayDB and QuestRelayDB.settings and QuestRelayDB.settings.gearEstimateEffects == false) then return 0 end
+  local weight = weights.__spellHit or (attackChannel(spec) == "spell" and weights[HIT])
+  if not weight then return 0 end
+  for index = 13, 14 do
+    local average = index ~= slot and effectField(GetInventoryItemLink("player", index), "average")
+    if average and average.spellHit and average.hitUptime then
+      local total, cost = currentHit("spell", sheet)
+      if not total then return 0 end
+      local room = (hitCap("spell") - total) * cost
+      local limit = 10 * average.spellHit / average.hitUptime
+      local oldUsed = math.max(0, math.min(limit, room))
+      local newUsed = math.max(0, math.min(limit, room + (old[HIT] or 0) - (new[HIT] or 0)))
+      return (newUsed - oldUsed) * average.hitUptime * weight
+    end
+  end
+  return 0
+end
+
+local emptyStats = {}
+local function capLosses(weights, spec, slot, equipLoc, old, new, sheet)
+  old, new = old or emptyStats, new or emptyStats
+  local hit = weights[HIT] and (old[HIT] or new[HIT] or old.timedHit or new.timedHit
+    or slot == OFF_HAND or equipLoc == "INVTYPE_2HWEAPON")
+  local expertise = weights[EXPERTISE] and (old[EXPERTISE] or new[EXPERTISE])
+  if not (hit or expertise or old.timedSpell or new.timedSpell) or not isForever() then return 0, 0 end
+  local before, after = 0, 0
+  if hit then
+    local kind = attackChannel(spec)
+    local total, cost = currentHit(kind, sheet)
+    if total then
+      local room = (hitCap(kind) - total) * cost + (old[HIT] or 0)
+      local dual, nextDual = 0, 0
+      if kind == "melee" then
+        -- Dual-wield auto attacks can use another 19% hit.
+        local off = GetInventoryItemLink("player", OFF_HAND)
+        local kindOff = equipLocation(off)
+        if off and not SLOTS[kindOff] then return nil end
+        if MELEE_WEAPON_SLOTS[kindOff] then dual = 19 * cost end
+        nextDual = dual
+        if equipLoc == "INVTYPE_2HWEAPON" then nextDual = 0
+        elseif slot == OFF_HAND then nextDual = MELEE_WEAPON_SLOTS[equipLoc] and 19 * cost or 0 end
+      end
+      local raw = weights[HIT] - (weights.__spellHit or 0)
+      local below, above = raw, raw / 3
+      if spec == "fury" and weights.__preset then below, above = FURY_SPECIAL_HIT, raw end
+      before = hitLoss(old, room, dual, raw, below, above)
+      after = hitLoss(new, room, nextDual, raw, below, above)
+      -- A change in weapon setup also changes the value of hit on unchanged
+      -- equipment. Both sides must start from the same non-dual baseline.
+      if dual ~= nextDual and room < 0 then
+        before = before - math.min(-room, dual) * above
+        after = after - math.min(-room, nextDual) * above
+      end
+    end
+  end
+  if weights.__spellHit and (old[HIT] or new[HIT] or old.timedSpell or new.timedSpell) then
+    local total, cost = currentHit("spell", sheet)
+    if total then
+      local room = math.max(0, (hitCap("spell") - total) * cost + (old[HIT] or 0))
+      local function excess(stats)
+        local points = stats[HIT] or 0
+        local space = math.max(0, room - points)
+        local timed = math.max(0, (stats.timedSpell or 0) - space * (stats.spellUptime or 1))
+        return (math.max(0, points - room) + timed) * weights.__spellHit
+      end
+      before, after = before + excess(old), after + excess(new)
+    end
+  end
+  if expertise then
+    local total, cost = currentExpertise(slot, sheet)
+    if total then
+      local room = (BOSS_DODGE - total) * cost + (old[EXPERTISE] or 0)
+      -- Bosses can still parry a tank after dodge reaches zero at 6.5%.
+      local parry = spec == "protection" and (BOSS_PARRY - BOSS_DODGE) * cost or 0
+      local base = unused(0, room, parry, 0.5)
+      before = before + (unused(old[EXPERTISE] or 0, room, parry, 0.5) - base) * weights[EXPERTISE]
+      after = after + (unused(new[EXPERTISE] or 0, room, parry, 0.5) - base) * weights[EXPERTISE]
+    end
+  end
+  return before, after
+end
+
+-- A tooltip can compare a particular slot. Rewards use the best legal swap.
+-- The fourth result distinguishes missing information from an illegal swap.
+function QuestRelay:ItemUpgrade(link, specKey, slot, sheet)
   local equipLoc = equipLocation(link)
-  local slots = SLOTS[equipLoc]
+  if not equipLoc then return nil, nil, nil, true end
+  local slots = comparisonSlots(equipLoc)
   if not slots then return nil end
-  local newScore = self:ItemScore(link, specKey, slot)
-  if not newScore then return nil end
-  local current = equippedBaseline(self, slots, specKey, slot)
-  if not current then return nil end
+  if slots[1] == MAIN_HAND or slots[1] == OFF_HAND then
+    for _, hand in ipairs(BOTH_HANDS) do
+      local held = GetInventoryItemLink("player", hand)
+      if held and not SLOTS[equipLocation(held)] then return nil, nil, nil, true end
+    end
+  end
+  if not slot and #slots > 1 then
+    local best, share, estimated, bestSlot, score
+    sheet = sheet or {}
+    for _, candidate in ipairs(slots) do
+      local gain, ratio, approx, pending, _, effective = self:ItemUpgrade(link, specKey, candidate, sheet)
+      if pending then return nil, nil, nil, true end
+      if gain and (not best or gain > best) then
+        best, share, estimated, bestSlot, score = gain, ratio, approx, candidate, effective
+      end
+    end
+    return best, share, estimated, nil, INVENTORY_SLOT_LABEL[bestSlot], score
+  end
+  slot = slot or slots[1]
+  if slot ~= slots[1] and slot ~= slots[2] then return nil end
+  if slot == OFF_HAND and equipLocation(GetInventoryItemLink("player", MAIN_HAND)) == "INVTYPE_2HWEAPON" then
+    return nil
+  end
+  if #slots > 1 and conflictsWithOtherSlot(link, slot) then return nil end
+  specKey = specKey or self:ActiveSpec()
+  local newScore, estimated, newStats = self:ItemScore(link, specKey, slot)
+  if not newScore then return nil, nil, nil, true end
+  local current, worn, wornSlot, wornEstimate, oldStats = equippedBaseline(self, slots, specKey, slot)
+  if not current then return nil, nil, nil, true end
+  estimated = estimated or wornEstimate
   local off = displacedOffHand(equipLoc)
-  if off then current = current + (self:ItemScore(off, specKey) or 0) end
+  if off then
+    local offScore, offEstimate, offStats = self:ItemScore(off, specKey, nil, OFF_HAND)
+    if not offScore then return nil, nil, nil, true end
+    current, estimated = current + offScore, estimated or offEstimate
+    oldStats = addRatings(oldStats, offStats)
+  end
+  local gained, lost = changedSets(link, wornSlot, worn, off, specKey)
+  local weights = self:WeightsFor(specKey)
+  if wornSlot == MAIN_HAND and attackChannel(specKey) == "melee" then
+    local delta = retainedSwingDelta(weights, oldStats, newStats, off)
+    if delta ~= 0 then newScore, estimated = newScore + delta, true end
+  end
+  if gained then
+    newScore = newScore + statScore(gained, weights, 0)
+    current = current + statScore(lost, weights, 0)
+    oldStats, newStats = addRatings(oldStats, lost), addRatings(newStats, gained)
+  end
+  local oldLoss, newLoss = capLosses(weights, specKey, wornSlot, equipLoc, oldStats, newStats, sheet)
+  if not oldLoss then return nil, nil, nil, true end
+  local retained = retainedHitDelta(weights, wornSlot, oldStats or emptyStats, newStats, sheet, specKey)
+  if retained ~= 0 then newScore, estimated = newScore + retained, true end
+  current, newScore = current - oldLoss, newScore - newLoss
   local gain = newScore - current
-  return gain, current > 0 and gain / current or nil
+  if math.abs(gain) < 0.000001 then gain = 0 end
+  return gain, current > 0 and gain / current or nil, estimated and link ~= worn, nil,
+    SLOT_LABEL[equipLoc] or INVENTORY_SLOT_LABEL[slot], newScore
 end
 
 local function comparisonStat(link, stats, key)
   if key == DPS and (stats[DPS] or 0) <= 0 and WEAPON_SLOTS[equipLocation(link)] then
-    return getWeaponInfo(link, false)
+    return nil
   end
   return stats[key] or 0
 end
@@ -691,16 +1227,18 @@ function QuestRelay:ItemDeltas(link, slot)
   local equipLoc = equipLocation(link)
   local slots = SLOTS[equipLoc]
   if not slots then return nil end
-  local _, worn = equippedBaseline(self, slots, self:ActiveSpec(), slot)
-  local newStats = GetItemStats and GetItemStats(link) or {}
-  local oldStats = worn and GetItemStats and GetItemStats(worn) or {}
+  local _, worn, wornSlot = equippedBaseline(self, slots, self:ActiveSpec(), slot)
+  local newStats = itemStats(link, slot, true)
+  local oldStats = itemStats(worn, wornSlot, true)
   local off = displacedOffHand(equipLoc)
-  local offStats = off and GetItemStats and GetItemStats(off) or {}
+  local offStats = itemStats(off, OFF_HAND, true)
+  local gained, lost = changedSets(link, wornSlot, worn, off, self:ActiveSpec())
   local parts = {}
   for _, key in ipairs(DELTA_ORDER) do
     local before, after = comparisonStat(worn, oldStats, key), comparisonStat(link, newStats, key)
     local other = comparisonStat(off, offStats, key)
-    local delta = before and after and other and (after - before - other)
+    local delta = before and after and other and
+      (after - before - other + (gained and gained[key] or 0) - (lost and lost[key] or 0))
     if delta and delta ~= 0 then
       local format = delta % 1 == 0 and "%+d %s" or "%+.1f %s"
       parts[#parts + 1] = string.format(format, delta, STAT_LABELS[key] or key)
@@ -723,11 +1261,15 @@ end
 
 function QuestRelay:BestUpgrade(choices, specKey)
   local best, bestGain
+  local sheet = {}
   for index = 1, choices do
     local usable = not self.UsableRewardChoice or self.UsableRewardChoice(index)
-    local gain = usable and self:ItemUpgrade(GetQuestItemLink("choice", index), specKey)
-    if gain and gain > 0 and (not bestGain or gain > bestGain) then
-      best, bestGain = index, gain
+    if usable then
+      local gain, _, _, pending = self:ItemUpgrade(GetQuestItemLink("choice", index), specKey, nil, sheet)
+      if pending then return nil, true end
+      if gain and gain > 0 and (not bestGain or gain > bestGain) then
+        best, bestGain = index, gain
+      end
     end
   end
   return best
@@ -741,7 +1283,7 @@ local function percentText(share)
 end
 
 -- Small +12% / -5% marker on each quest reward button, for the selected spec.
-function QuestRelay:RewardMark(button, link, specKey)
+function QuestRelay:RewardMark(button, link, specKey, sheet)
   if not button then return end
   if not button.questRelayMark then
     local mark = button:CreateFontString(nil, "OVERLAY")
@@ -750,16 +1292,17 @@ function QuestRelay:RewardMark(button, link, specKey)
     mark:SetJustifyH("RIGHT")
     button.questRelayMark = mark
   end
-  local gain, share = self:ItemUpgrade(link, specKey or self:ActiveSpec())
+  local gain, share, estimated = self:ItemUpgrade(link, specKey or self:ActiveSpec(), nil, sheet)
   if not gain then
     button.questRelayMark:SetText("")
     return
   end
   local percent = percentText(share)
+  local prefix = estimated and "~" or ""
   if gain > 0 then
-    button.questRelayMark:SetText("|cff40ff40+" .. (percent or "") .. "|r")
+    button.questRelayMark:SetText("|cff40ff40" .. prefix .. "+" .. (percent or "") .. "|r")
   elseif gain < 0 then
-    button.questRelayMark:SetText("|cffff6060-" .. (percent or "") .. "|r")
+    button.questRelayMark:SetText("|cffff6060" .. prefix .. "-" .. (percent or "") .. "|r")
   else
     button.questRelayMark:SetText("|cffffd100=|r")
   end
@@ -768,11 +1311,12 @@ end
 function QuestRelay:RefreshRewardMarks()
   local choices = GetNumQuestChoices and GetNumQuestChoices() or 0
   local specKey = self:ActiveSpec()
+  local sheet = {}
   for index = 1, 6 do
     local button = _G["QuestInfoRewardsFrameQuestInfoItem" .. index]
     if button then
       if index <= choices and (not self.UsableRewardChoice or self.UsableRewardChoice(index)) then
-        self:RewardMark(button, GetQuestItemLink and GetQuestItemLink("choice", index), specKey)
+        self:RewardMark(button, GetQuestItemLink and GetQuestItemLink("choice", index), specKey, sheet)
       elseif button.questRelayMark then
         button.questRelayMark:SetText("")
       end
@@ -787,34 +1331,21 @@ function QuestRelay:HideRewardMarks()
   end
 end
 
-function QuestRelay:HitCapWarning()
-  local _, class = UnitClass("player")
+function QuestRelay:HitCapWarning(sheet)
   local spec = self:ActiveSpec()
-  local kind = "melee"
-  if class == "HUNTER" then
-    kind = "ranged"
-  elseif class == "MAGE" or class == "PRIEST" or class == "WARLOCK" then
-    kind = "spell"
-  elseif class == "SHAMAN" then
-    kind = (spec == "elemental" or spec == "restoration") and "spell" or "melee"
-  elseif class == "DRUID" then
-    kind = (spec == "balance" or spec == "restoration") and "spell" or "melee"
-  elseif class == "PALADIN" then
-    kind = spec == "holy" and "spell" or "melee"
+  local weights = self:WeightsFor(spec)
+  if not weights or (weights[HIT] or 0) <= 0 then return end
+  local kind = attackChannel(spec)
+  local cap = isForever() and hitCap(kind) or 5
+  local total = currentHit(kind, sheet)
+  if total and total < cap then
+    return string.format("Below %s hit cap (%.1f%% / %.1f%%)", kind, total, cap)
   end
-  local rating = kind == "spell" and CR_HIT_SPELL or kind == "ranged" and CR_HIT_RANGED or CR_HIT_MELEE
-  if not rating or not GetCombatRatingBonus then return nil end
-  local bonus = GetCombatRatingBonus(rating)
-  if bonus and bonus < 5 then
-    return "below " .. kind .. " hit cap (" .. string.format("%.1f%%", bonus) .. ")"
-  end
-  return nil
 end
 
 local function tooltipSlots(equipLoc, offHandFirst)
   if equipLoc == "INVTYPE_WEAPON" then
-    local off = GetInventoryItemLink("player", OFF_HAND)
-    if off and GetInventoryItemLink("player", MAIN_HAND) and MELEE_WEAPON_SLOTS[equipLocation(off)] then
+    if comparisonSlots(equipLoc) == BOTH_HANDS then
       return offHandFirst == false and BOTH_HANDS or OFF_HAND_FIRST
     end
     return SLOTS.INVTYPE_WEAPONMAINHAND
@@ -824,10 +1355,10 @@ local function tooltipSlots(equipLoc, offHandFirst)
   end
 end
 
-local function tooltipScores(link, specs, slot)
+local function tooltipScores(link, specs, slot, sheet)
   local parts = {}
   for _, spec in ipairs(specs) do
-    local gain, share = QuestRelay:ItemUpgrade(link, spec.key, slot)
+    local gain, share, estimated = QuestRelay:ItemUpgrade(link, spec.key, slot, sheet)
     if gain then
       local percent = percentText(share) or (slot and share and "<1%") or ""
       local text
@@ -838,38 +1369,55 @@ local function tooltipScores(link, specs, slot)
       else
         text = slot and "|cffffd1000%|r" or "|cffffd100=|r"
       end
-      parts[#parts + 1] = "|cffe3bc64" .. spec.label .. "|r " .. text
+      parts[#parts + 1] = "|cffe3bc64" .. spec.label .. "|r " .. (estimated and "~" or "") .. text
     end
   end
   if #parts > 0 then return table.concat(parts, "  ") end
 end
 
-local function addUpgradeLine(tooltip)
+local function omittedTrinketDamage(average, specs)
+  if not average or not average.dps or average.attacks then return false end
+  for _, spec in ipairs(specs) do
+    local preset = spec.weights.__preset
+    if preset and not preset.effectDps then return true end
+  end
+  return false
+end
+
+local function addUpgradeLine(tooltip, data)
   if QuestRelay.scanning or not tooltip or not tooltip.GetItem then return end
   local settings = QuestRelayDB and QuestRelayDB.settings or {}
   if settings.gearTooltips == false then return end
   local _, link = tooltip:GetItem()
   if not link then return end
-  local name = tooltip.GetName and tooltip:GetName()
-  if name and tooltip.NumLines then
-    rememberWeaponStats(link, readWeaponStats(name, tooltip:NumLines()))
-  end
+  -- Only cache visible lines when the client and the offline data left a gap.
+  local _, _, _, equipLoc, effect = itemStats(link, nil, true, true, tooltip, data)
+  if not equipLoc then return end
   if tooltip.IsEquippedItem then
     if tooltip:IsEquippedItem() then return end
   elseif QuestRelay:IsEquipped(link) then
     return
   end
   local specs = QuestRelay:ClassSpecs()
-  local equipLoc = equipLocation(link)
   local slots = tooltipSlots(equipLoc, settings.gearOffHandFirst)
+  local sheet = {}
+  local unscored = (effect and effect.unscored) or effectField(displacedOffHand(equipLoc), "unscored")
+  if equipLoc == "INVTYPE_TRINKET" and effect then
+    unscored = unscored or omittedTrinketDamage(effect.average, specs)
+  end
   local added = false
   for index = 1, slots and #slots or 1 do
     local slot = slots and slots[index]
-    local scores = tooltipScores(link, specs, slot)
+    local scores = tooltipScores(link, specs, slot, sheet)
     if scores then
-      if not added then tooltip:AddLine("Quest Relay") end
+      if not added then tooltip:AddLine("Quest Relay · Item score change") end
       local label = INVENTORY_SLOT_LABEL[slot] or SLOT_LABEL[equipLoc] or _G[equipLoc] or "Gear score"
-      if slots and #slots == 2 and not GetInventoryItemLink("player", slot) then scores = "Empty slot" end
+      local worn = GetInventoryItemLink("player", slot or SLOTS[equipLoc][1])
+      unscored = unscored or effectField(worn, "unscored")
+      if equipLoc == "INVTYPE_TRINKET" then
+        unscored = unscored or omittedTrinketDamage(effectField(worn, "average"), specs)
+      end
+      if slots and #slots == 2 and not worn then scores = "Empty slot" end
       tooltip:AddDoubleLine(label, scores, 1, 1, 1, 1, 1, 1)
       added = true
       if settings.gearAttributes then
@@ -881,7 +1429,8 @@ local function addUpgradeLine(tooltip)
       end
     end
   end
-  local warning = added and settings.gearHitCap and QuestRelay:HitCapWarning()
+  if added and unscored then tooltip:AddLine("Some special effects are not scored.", 1, 0.82, 0) end
+  local warning = added and settings.gearHitCap and QuestRelay:HitCapWarning(sheet)
   if warning then tooltip:AddLine(warning, 1, 0.82, 0) end
 end
 

@@ -55,6 +55,31 @@ local function leg(self, encoded)
   if points then return {map = map, points = points} end
 end
 
+local function campWalk(self, point)
+  if point and (point.zone == 1638 or point.zone == 215)
+      and type(point.x) == "number" and type(point.y) == "number" then
+    return self.campLiftWalks[string.format("%d:%.2f:%.2f", point.zone, point.x, point.y)]
+  end
+end
+
+-- Older routes omitted the lift entirely. Guide the missing approach in two
+-- parts without inserting a step or consuming the actual flight/quest action.
+local function recoverCampWalk(self, state, previous)
+  local step = state.step
+  if not self.campLiftWalks or not previous or step.walkPath or previous.arrivalPath
+      or previous.kind == "transport" or step.kind == "transport" or step.kind == "hearth" then return end
+  local to = campWalk(self, step)
+  if not to then return end
+  -- A flight's departure point may be on the other side of the continent.
+  if previous.kind == "fly" and not previous.arrival then return end
+  local from = campWalk(self, previous.arrival or previous)
+  if not from or from.z == to.z then return end
+  state.approach = leg(self, from.toLift)
+  state.liftExit = leg(self, to.fromLift)
+  state.exitHeight = to.z
+  state.liftPrompt = from.z > to.z and "Take lift down" or "Take lift up"
+end
+
 local function startStep(self, step)
   local state = {step = step, approach = leg(self, step.walkPath)}
   -- An inn detour returns over the same streets. Only the next step may
@@ -69,6 +94,7 @@ local function startStep(self, step)
         if i > 1 and steps[i - 1].arrivalPath ~= step.walkPath then
           state.previousArrival = leg(self, steps[i - 1].arrivalPath)
         end
+        recoverCampWalk(self, state, steps[i - 1])
         break
       end
     end
@@ -123,6 +149,38 @@ local function locate(self, path, pc, pn, pw, radius)
   if finished then fraction = 1
   elseif index ~= closest then fraction = project(points[index - 1], points[index], x, y, b) end
   return index, best, finished, fraction
+end
+
+function QuestRelay:AtLiftHeight(world, height)
+  -- Some clients expose only a zero placeholder for height.
+  if UnitPosition then
+    local ok, _, _, z, instance = pcall(UnitPosition, "player")
+    if ok and not (issecretvalue and (issecretvalue(z) or issecretvalue(instance)))
+        and instance == world and type(z) == "number" and z ~= 0 then
+      return math.abs(z-height) <= 10
+    end
+  end
+end
+
+local function followCampLift(self, state, pc, pn, pw)
+  local exit, approach = state.liftExit, state.approach
+  local b = self:WalkMapBounds(exit.map)
+  if not b or pc ~= b.id then return end
+  local x, y = (pw - b.west) / b.width, (pn - b.north) / b.height
+  local distance2 = math.min(deltaSquared(approach.points[#approach.points], x, y, b),
+    deltaSquared(exit.points[1], x, y, b))
+  local landed
+  if distance2 <= 75^2 then
+    landed = self:AtLiftHeight(pc, state.exitHeight)
+    if not landed and distance2 <= 13^2 then return state.liftPrompt end
+  end
+  -- Without altitude, wait for a distinct segment beyond the lift. Also
+  -- resume on the correct side after reloading farther along the exit walk.
+  local radius = distance2 <= 75^2 and 12 or CORRIDOR_YARDS
+  if landed or (landed == nil and locate(self, exit, pc, pn, pw, radius)
+      and not locate(self, approach, pc, pn, pw, radius)) then
+    state.approach, state.liftExit, state.lastPath, state.lastPhase = exit, nil, nil, nil
+  end
 end
 
 -- The exit walk belongs to this transport or to the next action. Only
@@ -270,6 +328,10 @@ function QuestRelay:ActiveWalk(step, previewRadius)
     else
       return nil, nil, nil, "Rejoin route again"
     end
+  end
+  if state.liftExit then
+    local prompt = followCampLift(self, state, pc, pn, pw)
+    if prompt then return nil, nil, nil, prompt end
   end
   trackBoarding(self, state, pc, pn, pw)
   local map, points, index, _, phase, fraction = selectWalk(self, state, pc, pn, pw, CORRIDOR_YARDS, false)

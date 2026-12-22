@@ -1234,7 +1234,6 @@ code {
 .reward-item-quality, .reward-item-count { color: var(--text-soft); font-size: 11px; }
 .reward-item-count { margin-left: auto; white-space: nowrap; }
 .reward-item-stats { flex: 1; }
-.reward-item-source { margin-bottom: 6px; color: var(--gold-strong); font-size: 12px; }
 .reward-item-line { display: flex; justify-content: space-between; gap: 12px; }
 .reward-item-line > :nth-child(2) { text-align: end; }
 .reward-item-line[data-tone="effect"] { color: light-dark(#24702a, #73df67); }

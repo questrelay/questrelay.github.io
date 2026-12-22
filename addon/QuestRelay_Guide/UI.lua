@@ -1269,12 +1269,47 @@ function QuestRelay:CreateSettingsWindow()
   checkbox(gear, -30, "Show stat changes on item tooltips", "gearAttributes")
   checkbox(gear, -60, "Show hit cap warning on item tooltips", "gearHitCap")
   checkbox(gear, -90, "Show off hand first when dual-wielding", "gearOffHandFirst")
+  checkbox(gear, -120, "Estimate on-use and triggered effects (~)", "gearEstimateEffects",
+    function() QuestRelay:RefreshRewardMarks() end)
   if #self:ClassSpecs() > 1 then
     self.SpecButton = makeButton(gear, "", 190, function()
       if QuestRelay:NextSpec() then QuestRelay:RefreshRewardMarks() end
     end)
-    self.SpecButton:SetPoint("TOPLEFT", 0, -145)
+    self.SpecButton:SetPoint("TOPLEFT", 0, -158)
   end
+
+  local title = gear:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  title:SetPoint("TOPLEFT", 4, -202)
+  title:SetText(self.ForeverGear and "Gear and rewards against bosses (+3 levels)" or "Fight assumptions for gear and rewards")
+  self.GearContextButtons = {}
+  local function contextChoice(y, label, key, values)
+    local text = gear:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    text:SetPoint("TOPLEFT", 4, y-5)
+    text:SetText(label)
+    local button = makeButton(gear, "", 196, function(control, mouse)
+      local settings = QuestRelayDB.settings
+      local value = tonumber(settings[key]) or 0
+      local step = mouse == "RightButton" and -1 or 1
+      settings[key] = mouse == "MiddleButton" and 0 or (value + step) % (#values + 1)
+      control:ShowSelection()
+      QuestRelay:RefreshRewardMarks()
+    end)
+    button:SetPoint("TOPLEFT", 148, y)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
+    function button:ShowSelection()
+      self:SetText(values[QuestRelayDB.settings[key]] or values[0])
+    end
+    self.GearContextButtons[key] = button
+  end
+  contextChoice(-227, "Enemy type", "gearTarget", {[0]="Any", "Beast", "Demon", "Dragonkin",
+    "Elemental", "Giant", "Humanoid", "Mechanical", "Undead"})
+  contextChoice(-258, "Environment", "gearArea", {[0]="Any", "Forest or grassland", "Mountains",
+    "Snow", "Desert", "Swamp", "Wasteland", "Haunted", "Cavern", "Volcanic", "Stronghold or city",
+    "Day", "Night", "Water", "Spring", "Summer", "Autumn", "Winter"})
+  contextChoice(-289, "Incoming magic", "gearResistance", {[0]="None", "Arcane", "Fire", "Frost", "Nature", "Shadow"})
+  local hint = gear:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  hint:SetPoint("TOPLEFT", 4, -323)
+  hint:SetText("Click for next, right-click for previous, middle-click to reset.")
 
   frame:Hide()
 end
@@ -1283,108 +1318,62 @@ end
 
 function QuestRelay:CreateWeightsWindow()
   local page = self.SettingsPages and self.SettingsPages.weights
-  if not page or self.WeightsEdit then return end
-
-  local label = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  label:SetPoint("TOPLEFT", 0, 0)
-  label:SetPoint("TOPRIGHT", 0, 0)
-  label:SetJustifyH("LEFT")
-  label:SetWordWrap(false)
-  self.WeightsLabel = label
-
-  if UIDropDownMenu_Initialize and UIDropDownMenu_CreateInfo and UIDropDownMenu_AddButton then
-    local drop = CreateFrame("Frame", "QuestRelayWeightDropDown", page, "UIDropDownMenuTemplate")
-    drop:SetPoint("TOPLEFT", -16, -18)
-    if UIDropDownMenu_SetWidth then UIDropDownMenu_SetWidth(drop, 234) end
-    UIDropDownMenu_Initialize(drop, function()
-      local current = QuestRelay:ScaleFor()
-      local info = UIDropDownMenu_CreateInfo()
-      info.text = "Built-in"
-      info.checked = current == nil
-      info.func = function() QuestRelay:ClearWeightScale() end
-      UIDropDownMenu_AddButton(info)
-      for _, name in ipairs(QuestRelay:PawnScaleNames()) do
-        local scaleName = name
-        info = UIDropDownMenu_CreateInfo()
-        info.text = scaleName
-        info.checked = current == scaleName
-        info.func = function() QuestRelay:UseWeightScale(scaleName) end
-        UIDropDownMenu_AddButton(info)
-      end
-    end)
-    self.WeightsDrop = drop
-  else
-    local nextScale = makeButton(page, "Next scale", 240, function()
-      local names = QuestRelay:PawnScaleNames()
-      if #names == 0 then return end
-      local current = QuestRelay:ScaleFor()
-      for i, name in ipairs(names) do
-        if name == current then
-          QuestRelay:UseWeightScale(names[i % #names + 1])
-          return
-        end
-      end
-      QuestRelay:UseWeightScale(names[1])
-    end)
-    nextScale:SetPoint("TOPLEFT", 0, -22)
+  if not page or self.WeightsLabel then return end
+  local function label(font, x, y, width, align)
+    local text = page:CreateFontString(nil, "OVERLAY", font)
+    text:SetPoint("TOPLEFT", x, y)
+    text:SetWidth(width)
+    text:SetJustifyH(align or "LEFT")
+    return text
   end
-
-  local builtin = makeButton(page, "Use built-in", 110, function() QuestRelay:ClearWeightScale() end)
-  builtin:SetPoint("TOPRIGHT", 0, -22)
-
-  local hint = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  hint:SetPoint("TOPLEFT", 0, -63)
-  hint:SetPoint("TOPRIGHT", 0, -63)
-  hint:SetJustifyH("LEFT")
-  hint:SetWordWrap(true)
-  hint:SetTextColor(0.6, 0.66, 0.76)
-  hint:SetText("Paste a Pawn scale to use it for this spec. Quest Relay supports stat weights, weapon DPS, and weapon speed. Chat lists any unsupported stats.")
-
-  local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelInputScrollFrameTemplate")
-  local edit = scroll.EditBox
-  -- The template needs 18 pixels for its scrollbar and grows the editor with its text.
-  scroll:SetScript("OnSizeChanged", function(_, width)
-    edit:SetWidth(math.max(1, width - 18))
-  end)
-  scroll:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 5, -13)
-  scroll:SetPoint("BOTTOMRIGHT", -5, 39)
-  scroll.CharCount:Hide()
-  edit:SetFontObject(ChatFontNormal or GameFontNormal)
-  if edit.SetTextInsets then edit:SetTextInsets(4, 4, 4, 4) end
-  edit:SetScript("OnHide", function(box)
-    if box.ClearFocus then box:ClearFocus() end
-    if QuestRelay.WeightsDrop and UIDROPDOWNMENU_OPEN_MENU == QuestRelay.WeightsDrop and CloseDropDownMenus then
-      CloseDropDownMenus()
-    end
-  end)
-  edit:SetScript("OnEscapePressed", function(box)
-    if box.ClearFocus then box:ClearFocus() end
-    QuestRelay.SettingsFrame:Hide()
-  end)
-  self.WeightsEdit = edit
-
-  local import = makeButton(page, "Import", 110, function()
-    if QuestRelay:ImportPawnScale(edit:GetText()) then
-      edit:SetText("")
-      if edit.ClearFocus then edit:ClearFocus() end
-    end
-  end)
-  import:SetPoint("BOTTOMRIGHT", 0, 0)
+  for i, spec in ipairs(self:ClassSpecs()) do
+    local key = spec.key
+    local button = makeButton(page, spec.label, 138, function() QuestRelay:RefreshWeightsWindow(key) end)
+    button:SetPoint("TOPLEFT", (i-1)*145, 0)
+  end
+  self.WeightsLabel = label("GameFontNormal", 0, -40, 436)
+  local help = label("GameFontHighlightSmall", 0, -67, 436)
+  help:SetText("Points per stat before caps. Select a spec above to inspect it. Change your active spec on Gear.")
+  self.WeightRows = {}
 end
 
-function QuestRelay:RefreshWeightsWindow()
+function QuestRelay:RefreshWeightsWindow(preview)
   if not self.WeightsLabel then return end
-  local className = UnitClass("player") or "Character"
-  local weight = self:WeightLabel()
-  self.WeightsLabel:SetText("Active: " .. className .. " " .. self:ActiveSpecLabel() .. "  -  " .. weight)
-  if self.WeightsDrop and UIDropDownMenu_SetText then
-    UIDropDownMenu_SetText(self.WeightsDrop, weight)
+  local key = preview or self:ActiveSpec()
+  for _, spec in ipairs(self:ClassSpecs()) do
+    if spec.key == key then self.WeightsLabel:SetText(spec.label .. "  -  " .. self:WeightLabel(key)) end
+  end
+  local page = self.SettingsPages.weights
+  local rows = self:GearWeightRows(key)
+  local height = math.max(1, math.ceil(#rows / 2))
+  for i, row in ipairs(rows) do
+    local line = self.WeightRows[i]
+    if not line then
+      local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      local value = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      name:SetJustifyH("LEFT")
+      name:SetWidth(151)
+      value:SetJustifyH("RIGHT")
+      value:SetWidth(53)
+      line = {name, value}
+      self.WeightRows[i] = line
+    end
+    local x = i > height and 222 or 0
+    local y = -112 - ((i-1) % height) * 25
+    for k, text in ipairs(line) do
+      text:ClearAllPoints()
+      text:SetPoint("TOPLEFT", x + (k == 2 and 151 or 0), y)
+      text:SetText(row[k])
+      text:Show()
+    end
+  end
+  for i = #rows+1, #self.WeightRows do
+    for _, text in ipairs(self.WeightRows[i]) do text:Hide() end
   end
 end
 
 function QuestRelay:ShowWeights()
   self:ShowSettings("weights")
-  if self.WeightsEdit and self.WeightsEdit.SetFocus then self.WeightsEdit:SetFocus() end
 end
 
 function QuestRelay:RefreshTrainingControls(force)
@@ -1426,8 +1415,9 @@ function QuestRelay:ShowSettings(category)
     self.SettingsCompassWidthSlider:ShowSavedValue(self:CompassWidth())
     self.SettingsCompassFontSizeSlider:ShowSavedValue(self:CompassFontSize())
     showFontSelection(self.CompassFontButtons)
-  elseif category == "gear" and self.SpecButton then
-    self.SpecButton:SetText("Gear spec: " .. self:ActiveSpecLabel())
+  elseif category == "gear" then
+    if self.SpecButton then self.SpecButton:SetText("Gear spec: " .. self:ActiveSpecLabel()) end
+    for _, button in pairs(self.GearContextButtons) do button:ShowSelection() end
   elseif category == "weights" then
     self:CreateWeightsWindow()
     self:RefreshWeightsWindow()

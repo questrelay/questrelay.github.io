@@ -21,7 +21,7 @@ export function checkedWalkPath(value: unknown): string | undefined {
 }
 
 /** Continents cover walks across zone edges. Zephras Isle has its own outdoor map. */
-function packWalk(path: Location[] | undefined, dataset: Dataset): string | undefined {
+export function packWalk(path: Location[] | undefined, dataset: Pick<Dataset, "zoneById" | "meta">): string | undefined {
   if (!path || path.length < 2) return;
   const startMap = dataset.zoneById.get(path[0].zone)?.map;
   if (!startMap) return;

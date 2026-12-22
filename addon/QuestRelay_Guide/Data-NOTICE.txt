@@ -19,7 +19,50 @@ https://github.com/JIVESCORP/eg-link-output-wowf/tree/a76050122d3e8cbec7bf0d2465
 Trainers.lua uses recorded Apprentice Riding service IDs and copper prices from
 Forever builds 70888, 70959, 71091 and 71139.
 https://github.com/JIVESCORP/eg-link-output-wowf
+GearData.lua uses numeric stats from EG Link's Forever tooltip_scan (71427)
+and stat_scan (71542). Quest Relay matches item IDs and levels, selects
+permanent stats and converts them to its gear comparison fields.
+https://github.com/JIVESCORP/eg-link-output-wowf/tree/b0d2b4e293834cf6113b69d29aa71dfd959bb6da/data/wowf
 https://creativecommons.org/licenses/by/4.0/
+
+GearData.lua also includes numeric equipment stats from Blizzard item data
+published by Wowhead Forever and the WoWSims Forever item databases.
+Quest Relay includes 17 WoWSims Forever preset tables and nine tables
+calculated offline with the same simulator. Restoration Druid uses an
+estimate based on Healing Touch and Rejuvenation. Quest Relay calculates
+bonuses and effects from item, spell, set and weapon records.
+https://www.wowhead.com/forever
+https://github.com/wowsims/forever/tree/e877441dff80326cc98ac5c3095e1773d5a86f3c/assets/database
+https://github.com/wowsims/forever/tree/e877441dff80326cc98ac5c3095e1773d5a86f3c/ui/specs
+https://github.com/wowsims/forever/tree/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/common/forever
+https://github.com/wowsims/forever/tree/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/spelldata
+https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/tools/database/overrides/weapon_procs.go
+
+Data from ForeverDB.net (https://foreverdb.net) was used to cross-check
+player-seen gear against the catalog and Wowhead Forever item tooltips.
+https://foreverdb.net/items?src=seen
+
+MIT License
+
+Copyright (c) 2022 wowsims team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 Quest Relay's source data and conversion scripts
 https://github.com/questrelay/questrelay.github.io/tree/main/public/data/forever

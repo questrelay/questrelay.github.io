@@ -1,17 +1,51 @@
 // Package the outdoor surface of the planner's directed terrain graph for Lua.
 // Tiles decompress on demand in WoW; the guide string carries no terrain data.
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { loadOfflinePlanner } from "./offline-planner.mjs";
 
 const input = process.argv[2] || "public/data/forever/terrain.bin";
 const output = process.argv[3] || "addon/QuestRelay_Guide/RejoinTerrain.lua";
+
+// Older guides can jump between the city and the tent without a lift step.
+// Lua's single-surface rejoin graph cannot reconstruct these overlapping
+// floors. Store each directed walk once, shared across all matching pairs.
+async function campLiftWalks(server, terrain) {
+  const { TerrainRouter, campTentPins } = await server.ssrLoadModule("/src/core/terrain.ts");
+  const { packWalk } = await server.ssrLoadModule("/src/core/addonWalks.ts");
+  const read = name => JSON.parse(readFileSync(join(dirname(input), name + ".json"), "utf8"));
+  const zoneById = new Map(read("zones").map(z => [z.id, z]));
+  const dataset = { zoneById, meta: read("meta") };
+  const router = new TerrainRouter(terrain, zoneById);
+  const { points } = read("flight");
+  const top = points.find(p => p.id === -47297), base = points.find(p => p.id === -47296);
+  const city = [...read("inns").filter(p => p.zone === 1638), points.find(p => p.id === 22)];
+  for (const { start, end } of read("quests")) {
+    for (const contact of [start, end]) {
+      for (const p of contact?.locations ?? []) if (p.zone === 1638) city.push(p);
+    }
+  }
+  const walks = new Map();
+  for (const [pins, landing] of [[campTentPins, base], [city, top]]) {
+    for (const p of pins) {
+      const key = `${p.zone}:${p.x.toFixed(2)}:${p.y.toFixed(2)}`;
+      if (walks.has(key)) continue;
+      const approach = packWalk(router.path(p, landing), dataset);
+      const exit = packWalk(router.path(landing, p), dataset);
+      if (approach && exit) walks.set(key, `["${key}"]={z=${landing.z},toLift="${approach}",fromLift="${exit}"},`);
+    }
+  }
+  return ["QuestRelay.campLiftWalks = {", ...walks.values(), "}", ""];
+}
+
 const server = await loadOfflinePlanner();
 try {
   const { TerrainIndex, DR, DC, BLOCKED, SURFACE, SWIM } = await server.ssrLoadModule("/src/core/terrainGraph.ts");
   const { encodeForPrint } = await server.ssrLoadModule("/src/core/addon.ts");
   const bytes = readFileSync(input);
-  const index = new TerrainIndex(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+  const terrain = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
+  const index = new TerrainIndex(terrain);
   // Preserve only edges between the chosen outdoor floors. Co-located
   // samples of the same surface can attach. Separate decks cannot.
   const cells = index.tiles.map(tile => {
@@ -62,9 +96,10 @@ try {
     const packed = deflateRawSync(Buffer.concat([moves, flags]), { level: 9 });
     lines.push(`[${key}]="${encodeForPrint(packed)}",`);
   }
-  lines.push("}", "");
+  const count = lines.length - 2;
+  lines.push("}", "", ...await campLiftWalks(server, terrain));
   writeFileSync(output, lines.join("\n"));
-  console.log(`Packaged ${lines.length - 4} outdoor tiles for Rejoin route.`);
+  console.log(`Packaged ${count} outdoor tiles for Rejoin route.`);
 } finally {
   await server.close();
 }

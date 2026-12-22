@@ -10,7 +10,6 @@ export interface ItemTooltip {
   quality?: number;
   lines: { text: string; right?: string; tone?: string }[];
   sellCopper?: number;
-  source?: string;
 }
 
 export const rewardDetails: Record<string, ItemTooltip | undefined> = tooltips;
@@ -49,7 +48,6 @@ export function ItemCard({ id, name, count = 1, item = rewardDetails[id], textur
       </header>
       {item && <>
         <div className="reward-item-stats">
-          {item.source === "classic" && <p className="reward-item-source">Classic reference · Forever stats unverified</p>}
           {item.lines.map((line, index) => (
             <div className="reward-item-line" key={index} data-tone={line.tone}>
               <span>{line.text}</span>{line.right && <span>{line.right}</span>}
