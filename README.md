@@ -375,6 +375,8 @@ Gear comparisons and reward choices use the same values. They account for
 supported set bonuses gained or lost when swapping gear. **Item score change**
 compares a replacement with the gear it would displace for each spec. A +50%
 score can mean a much smaller change in total DPS, healing or survivability.
+If the equipped gear scores zero or less, the comparison shows the change in
+score points. For example, `~+1.83 pts` means an estimated gain of 1.83 points.
 Compare items within a spec. Different specs use different units. The addon
 checks known unique-equipped limits and waits for missing weapon information
 before choosing a quest reward.

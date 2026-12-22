@@ -13,6 +13,8 @@ end
 function GetItemStats(link) return stats[link] end
 function GetCombatRating(index) return rating[index] or 0 end
 function GetCombatRatingBonus(index) return GetCombatRating(index)/10 end
+local tooltipHook
+GameTooltip = {HookScript=function(_, _, callback) tooltipHook=callback end}
 dofile(folder.."GearData.lua")
 dofile(folder.."Gear.lua")
 dofile(folder.."Commands.lua")
@@ -139,8 +141,10 @@ check("Wildkin of Elune", "HUNTER", function()
   assert(QuestRelay:BestUpgrade(2,"marksmanship")==2)
 end)
 check("Charge-limited effect", "WARRIOR", function()
-  local effect = QuestRelay.ForeverGearEffects[272438]
-  assert(effect.unscored and not effect.average)
+  for _, id in ipairs({272438,18370}) do
+    local effect = QuestRelay.ForeverGearEffects[id]
+    assert(effect.unscored and not effect.average)
+  end
 end)
 check("Dual wield to two-handed at 9% hit", "WARRIOR", function()
   worn[16], worn[17], worn[11] = item(5267,"WEAPON"),item(13015,"WEAPON"),item(19384,"FINGER")
@@ -202,6 +206,52 @@ check("Intrinsic shield block", "WARRIOR", function()
     stats[shield] = bv>0 and {ITEM_MOD_BLOCK_VALUE_SHORT=bv} or {}
     near(QuestRelay:ItemScore(shield,"protection"),2291*0.07+14*1.15+66*0.74)
   end
+end)
+check("Small and negative score changes", "WARRIOR", function()
+  assert(QuestRelay:GearChangeText(-1.25,nil) == "-1.25 pts")
+  assert(QuestRelay:GearChangeText(0.003,nil) == "+<0.01 pts")
+  assert(QuestRelay:GearChangeText(-0.1,-0.002) == "-<1%")
+  assert(QuestRelay:GearChangeText(0,0) == "0%")
+end)
+check("Force of Will versus Carrot on a Stick", "WARRIOR", function()
+  worn[13], worn[14] = item(280060,"TRINKET"), item(11122,"TRINKET")
+  local force = item(11810,"TRINKET")
+  local gain, share = QuestRelay:ItemUpgrade(force,"protection",14)
+  near(gain,1.83263)
+  assert(share == nil, "the equipped trinket has zero combat score")
+  local lines, mark, message = {}
+  GameTooltip = {
+    GetItem=function() return "Force of Will",force end,
+    IsEquippedItem=function() return false end, AddLine=function() end,
+    AddDoubleLine=function(_,label,text) lines[label]=text:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","") end,
+  }
+  tooltipHook(GameTooltip)
+  assert(lines["Trinket top"]:find("Protection ~-74%",1,true),lines["Trinket top"])
+  assert(lines["Trinket bot"]=="Arms 0 pts  Fury 0 pts  Protection ~+1.83 pts",lines["Trinket bot"])
+  QuestRelay:RewardMark({questRelayMark={SetText=function(_,v) mark=v end}},force,"protection")
+  assert(mark:find("~+1.83 pts",1,true),mark)
+  QuestRelay:SetActiveSpec("protection")
+  function QuestRelay:Print(text) message=text end
+  SlashCmdList.QUESTRELAY("gear")
+  assert(message:find("Trinket bot",1,true) and message:find("~+1.83 pts",1,true),message)
+  QuestRelayDB.settings.gearEstimateEffects=false
+  tooltipHook(GameTooltip)
+  assert(lines["Trinket bot"]:find("Protection +1.28 pts",1,true),lines["Trinket bot"])
+end)
+check("Force of Will versus Tuft and Rune", "WARRIOR", function()
+  worn[13], worn[14], rating[6] = item(280060,"TRINKET"), item(19120,"TRINKET"), 60
+  local force = item(11810,"TRINKET")
+  local base = 4*0.32
+  local reduced = base + 0.07*20*2.5*10/(30+1/0.03)
+  local tuft = 11*0.62 + 12*5*15/300*0.09
+  local rune = 14*0.27 + 7*0.04
+  local gain, share, estimated = QuestRelay:ItemUpgrade(force,"protection",13)
+  near(gain, reduced-tuft)
+  near(share, reduced/tuft-1)
+  assert(estimated and not QuestRelay.ForeverGearEffects[280060].unscored)
+  near(QuestRelay:ItemUpgrade(force,"protection",14),reduced-rune)
+  QuestRelayDB.settings.gearEstimateEffects = false
+  near(QuestRelay:ItemUpgrade(force,"protection",13),base-11*0.62)
 end)
 check("Damage prevented vs health regeneration", "PALADIN", function()
   local force = item(11810,"TRINKET")

@@ -69,6 +69,9 @@ def set_stats(effects):
             result["def"] += amount
         elif aura == "A_MOD_EXPERTISE":
             result["expertise"] += amount * 10
+        elif aura == "A_MOD_DODGE_PERCENT":
+            # Forever's level-60 DodgeRatingPerDodgePercent (sim/core/base_stats_auto_gen.go).
+            result["dodge"] += amount * 12
         elif aura == "A_MOD_RATING" and misc in (224, 1792):
             # All melee, ranged and spell bits. The amount is already a rating.
             result["hit" if misc == 224 else "crit"] += amount
@@ -231,6 +234,7 @@ UNMODELED_USES = {
     4696, 273137,  # Must sit and drink.
     12532,         # Cannot attack or cast during the armor buff.
     15873,         # Mixed physical and magical damage taken modifiers.
+    18370,         # Vigilance Charm has three charges, so dodge can expire before 20s.
     23047,         # Healing charges are consumed on cast.
     272438,        # Weakness Analyzer expires on the first qualifying crit.
 }

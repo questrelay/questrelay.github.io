@@ -1270,14 +1270,15 @@ SlashCmdList["QUESTRELAY"] = function(message)
     end
     local read = C_Item and C_Item.GetItemInfo or GetItemInfo
     local name, _, _, itemLevel, _, _, _, _, equipLoc = read(link)
-    local gain, share, _, pending, slot, score = QuestRelay:ItemUpgrade(link)
+    local gain, share, estimated, pending, slot, score = QuestRelay:ItemUpgrade(link)
     if not gain then
       QuestRelay:Print(pending and "Waiting for item data." or "No available equipment slot for this item.")
       return
     end
-    QuestRelay:Print(string.format("%s: %s, ilvl %s, score %s, gain %s (%s)",
-      tostring(name), tostring(slot or equipLoc), tostring(itemLevel), tostring(score), tostring(gain),
-      share and string.format("%.0f%%", share * 100) or "no share"))
+    local change = QuestRelay:GearChangeText(gain, share, estimated)
+    if share then change = string.format("%s (%s)", QuestRelay:GearChangeText(gain, nil, estimated), change) end
+    QuestRelay:Print(string.format("%s: %s, ilvl %s, score %s, gain %s",
+      tostring(name), tostring(slot or equipLoc), tostring(itemLevel), tostring(score), change))
   elseif command == "rep" or command == "reputation" then
     local reputations = QuestRelay:Reputations()
     QuestRelay:Print(string.format("Reputation: %d factions read.", #reputations))

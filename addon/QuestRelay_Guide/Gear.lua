@@ -1275,14 +1275,25 @@ function QuestRelay:BestUpgrade(choices, specKey)
   return best
 end
 
-local function percentText(share)
-  if not share then return nil end
-  local percent = math.floor(math.abs(share) * 100 + 0.5)
-  if percent <= 0 then return nil end
-  return percent .. "%"
+-- A nonpositive equipped score has no useful percentage baseline. The
+-- signed point gain still includes caps, effects and any displaced gear.
+function QuestRelay:GearChangeText(gain, share, estimated)
+  if gain == 0 then return share and "0%" or "0 pts" end
+  local prefix = (estimated and "~" or "") .. (gain > 0 and "+" or "-")
+  if share then
+    local percent = math.floor(math.abs(share) * 100 + 0.5)
+    return prefix .. (percent == 0 and "<1" or percent) .. "%"
+  end
+  local points = math.abs(gain)
+  return prefix .. (points < 0.01 and "<0.01" or string.format("%.2f", points)) .. " pts"
 end
 
--- Small +12% / -5% marker on each quest reward button, for the selected spec.
+local function coloredChange(gain, share, estimated)
+  local color = gain > 0 and "|cff40ff40" or gain < 0 and "|cffff6060" or "|cffffd100"
+  return color .. QuestRelay:GearChangeText(gain, share, estimated) .. "|r"
+end
+
+-- Mark each quest reward for the selected spec.
 function QuestRelay:RewardMark(button, link, specKey, sheet)
   if not button then return end
   if not button.questRelayMark then
@@ -1297,15 +1308,7 @@ function QuestRelay:RewardMark(button, link, specKey, sheet)
     button.questRelayMark:SetText("")
     return
   end
-  local percent = percentText(share)
-  local prefix = estimated and "~" or ""
-  if gain > 0 then
-    button.questRelayMark:SetText("|cff40ff40" .. prefix .. "+" .. (percent or "") .. "|r")
-  elseif gain < 0 then
-    button.questRelayMark:SetText("|cffff6060" .. prefix .. "-" .. (percent or "") .. "|r")
-  else
-    button.questRelayMark:SetText("|cffffd100=|r")
-  end
+  button.questRelayMark:SetText(gain == 0 and "|cffffd100=|r" or coloredChange(gain, share, estimated))
 end
 
 function QuestRelay:RefreshRewardMarks()
@@ -1360,16 +1363,8 @@ local function tooltipScores(link, specs, slot, sheet)
   for _, spec in ipairs(specs) do
     local gain, share, estimated = QuestRelay:ItemUpgrade(link, spec.key, slot, sheet)
     if gain then
-      local percent = percentText(share) or (slot and share and "<1%") or ""
-      local text
-      if gain > 0 then
-        text = "|cff40ff40+" .. percent .. "|r"
-      elseif gain < 0 then
-        text = "|cffff6060-" .. percent .. "|r"
-      else
-        text = slot and "|cffffd1000%|r" or "|cffffd100=|r"
-      end
-      parts[#parts + 1] = "|cffe3bc64" .. spec.label .. "|r " .. (estimated and "~" or "") .. text
+      local text = gain == 0 and not slot and "|cffffd100=|r" or coloredChange(gain, share, estimated)
+      parts[#parts + 1] = "|cffe3bc64" .. spec.label .. "|r " .. text
     end
   end
   if #parts > 0 then return table.concat(parts, "  ") end

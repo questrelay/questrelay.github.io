@@ -11,6 +11,12 @@ def aura(name, amount, misc=0):
 
 
 class GearSetTest(unittest.TestCase):
+    def test_tuft_averages_dodge_chance_as_rating(self):
+        effect = {"buffId": 1315844, "effectDurationMs": 15000,
+                  "onUse": {"cooldownMs": 300000, "categoryCooldownMs": 15000}}
+        table = {1315844: [aura("DODGE_PERCENT", 5)]}
+        self.assertEqual(gear["estimate"]({"id": 280060}, effect, table, {}), {"dodge": 3})
+
     def test_physical_hit_includes_ranged_and_remains_separate_from_spell_hit(self):
         source = """
 \tshared.NewParsedItemSet(143, "Devilsaur Armor", nil, map[int32][]int32{

@@ -87,7 +87,8 @@ local lines = {}
 reads = 0
 hook({GetItem=function() return ring,ring end, IsEquippedItem=function() return false end,
   AddLine=function() end, AddDoubleLine=function(_,_,line) lines[#lines+1]=line end})
-assert(lines[1]:find("Fury.-0%%"),"the hovered ring uses the same cap as rewards")
+assert(lines[1]:find("Fury.-0 pts") and lines[2]:find("Fury.-0 pts"),
+  "the equipped and replacement hit are both capped, so there is no percentage baseline")
 assert(reads==1, "both ring slots, all three specs and the warning share one reading")
 mod, rating[6] = 0, 70
 near(swap(ring,11),10*4.14)

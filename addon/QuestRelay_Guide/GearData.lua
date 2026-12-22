@@ -11612,7 +11612,7 @@ QuestRelay.ForeverGearEffects = {
   [279899]={level=17,target={[6]={ap=4}}},
   [279910]={level=62,target={[1]={ap=33}}},
   [280032]={level=63,unscored=1},
-  [280060]={level=60,unscored=1},
+  [280060]={average={dodge=3},level=60},
   [280065]={level=61,unscored=1},
   [280071]={level=61,unscored=1},
   [280074]={level=62,unscored=1},
