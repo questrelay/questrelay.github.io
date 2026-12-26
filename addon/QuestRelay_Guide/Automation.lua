@@ -1642,7 +1642,7 @@ frame:RegisterEvent("PLAYER_MONEY")
 frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
   if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_DEAD"
       or event == "PLAYER_LOGOUT" or event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_LEVEL_UP"
-      or (event == "PLAYER_FLAGS_CHANGED" and UnitIsAFK and UnitIsAFK("player")) then
+      or (event == "PLAYER_FLAGS_CHANGED" and QuestRelay.lastFarmKill and QuestRelay:ShouldPauseForAFK()) then
     QuestRelay.lastFarmKill = nil
   end
   if event == "ADDON_LOADED" then

@@ -78,6 +78,36 @@ and 65 of 66 Fury pairs, including one tie per build. For Fury it favored
 Grand Crusader's Helm (18718) over Darkrune Helm (20551). Darkrune averaged
 0.32 more DPS and the winner changed between seeds.
 
+The [Protection Warrior Pre-BiS Balanced preset](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/ui/specs/warrior/protection/presets.ts#L50-L111)
+has 8.3% hit. Its 0.04 weight measures additional rating beyond the 8% cap.
+To measure useful hit, the [preset test](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/warrior/protection/ep_test.go)
+ran with the same Orc, shield, talents, encounter and healing model. Only
+Strength, Stamina and hit rating were requested. Subtracting 33 or 13 hit
+rating in bonus stats gave 5% or 7% on the character sheet. Each run requested
+65,536 iterations. WoWSims measured the next 10 hit rating on 32,768 paired
+samples. The preset combines threat relative to Strength at weight 0.6 with
+the tank damage spike metric (TMI) relative to Stamina at weight 1.15.
+
+| Starting hit | Seed | Threat contribution | TMI contribution | Points per hit rating |
+| --- | ---: | ---: | ---: | ---: |
+| 5% | 5041 | 1.0795 | 0.0216 | 1.1010 |
+| 5% | 12917 | 1.0860 | 0.0070 | 1.0930 |
+| 7% | 351 | 1.0598 | −0.0566 | 1.0031 |
+| 7% | 9823 | 1.0839 | −0.0416 | 1.0423 |
+
+Quest Relay uses the mean, rounded to 1.06, below 8%. The usual one-third
+estimate for dual wielding above 8% remains an extrapolation for Protection.
+In separate Tauren runs, Blackcrow (12651) and Unsophisticated Hand Cannon
+(18460) replaced the preset ranged weapon. Each result averages 16,384
+iterations per seed (1547 and 8529). The hit column excludes Blackcrow's 0.9%.
+
+| Hit from other gear | Weapon | Threat per second | Damage taken per second |
+| --- | --- | ---: | ---: |
+| 6% | Blackcrow | 1,799.62 | 363.56 |
+| 6% | Unsophisticated Hand Cannon | 1,787.53 | 364.80 |
+| 8% | Blackcrow | 1,825.79 | 363.39 |
+| 8% | Unsophisticated Hand Cannon | 1,834.23 | 364.70 |
+
 ### Builds using both melee and spells
 
 For six builds, the addon splits the existing hit weight between melee

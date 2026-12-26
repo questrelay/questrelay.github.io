@@ -1267,7 +1267,8 @@ function QuestRelay:CreateSettingsWindow()
   local gear = self.SettingsPages.gear
   checkbox(gear, 0, "Show upgrade % on item tooltips", "gearTooltips")
   checkbox(gear, -30, "Show stat changes on item tooltips", "gearAttributes")
-  checkbox(gear, -60, "Show hit cap warning on item tooltips", "gearHitCap")
+  checkbox(gear, -60, self.ForeverGear and "Show Hit changes and caps on tooltips"
+    or "Show hit cap warning on item tooltips", "gearHitCap")
   checkbox(gear, -90, "Show off hand first when dual-wielding", "gearOffHandFirst")
   checkbox(gear, -120, "Estimate on-use and triggered effects (~)", "gearEstimateEffects",
     function() QuestRelay:RefreshRewardMarks() end)

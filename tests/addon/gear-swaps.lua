@@ -88,6 +88,26 @@ check("Warrior does not benefit from timed spell hit", "WARRIOR", function()
   worn[13], worn[11], rating[8] = item(13968,"TRINKET"),item(13345,"FINGER"),160
   near(QuestRelay:ItemUpgrade(item(17713,"FINGER"),"fury",11),20+41.4)
 end)
+check("Ranged-only Hit uses the ranged cap independently", "PALADIN", function()
+  local gloves = item(13255,"HAND")
+  local plain = item(990101,"HAND",{},60)
+  for _, spec in ipairs({"retribution","protection"}) do
+    local weight = QuestRelay.ForeverPresets["PALADIN."..spec].rangedHitPercent
+    local rest = QuestRelay:ItemScore(gloves,spec) - 3*weight
+    worn[10], rating[6], rating[7], rating[8] = plain, 0, 80, 0
+    near(QuestRelay:ItemUpgrade(gloves,spec),rest)
+    rating[6], rating[7], rating[8] = 80, 75, 170
+    near(QuestRelay:ItemUpgrade(gloves,spec),rest+0.5*weight)
+    worn[10], rating[7] = gloves, 105
+    near(QuestRelay:ItemUpgrade(plain,spec),-rest-0.5*weight)
+  end
+end)
+check("Capped Hit has a zero baseline for percentage comparisons", "WARRIOR", function()
+  worn[13], rating[6] = item(278990,"TRINKET"),91
+  local gain, ratio = QuestRelay:ItemUpgrade(item(990103,"TRINKET",{ITEM_MOD_STRENGTH_SHORT=8},60),"protection",13)
+  near(gain,4.96)
+  assert(not ratio,"expected a point gain from zero, got ratio "..tostring(ratio))
+end)
 for _, profile in ipairs({
   {"PALADIN","retribution",0.129}, {"PALADIN","protection",0.283}, {"SHAMAN","enhancement",0.345},
   {"ROGUE","combat",0.132}, {"ROGUE","assassination",0.162}, {"ROGUE","subtlety",0.082},
@@ -168,6 +188,51 @@ check("Dual wield Fury below and above the special hit cap", "WARRIOR", function
   rating[6] = 270
   near(QuestRelay:ItemUpgrade(helm,"fury"),-12*2.2)
 end)
+check("Blackcrow versus Unsophisticated Hand Cannon across the boss hit cap", "WARRIOR", function()
+  local bow = item(12651,"RANGEDRIGHT")
+  local gun = item(18460,"RANGEDRIGHT")
+  worn[17], worn[18] = item(19321,"SHIELD"), bow
+  local line
+  local function compare(total)
+    rating[6] = total
+    tooltipHook({GetItem=function() return "Unsophisticated Hand Cannon",gun end, AddLine=function() end,
+      AddDoubleLine=function(_,_,text) line=text:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","") end})
+    return QuestRelay:ItemUpgrade(gun,"protection")
+  end
+  -- 6% from other gear. All 9 Hit on the crossbow help against a boss.
+  local gain, share = compare(69)
+  assert(line=="Arms -65%  Fury -58%  Protection -56%",line)
+  near(gain,4.96-11.22)
+  near(share,4.96/11.22-1)
+  near(compare(80),4.96-11.22)
+  near(compare(85),4.96-(1.68+4*1.06))
+  near(compare(89),4.96-1.68)
+  -- Reversing the swap at 6% must give the same number of points back.
+  worn[18],rating[6] = gun,60
+  near(QuestRelay:ItemUpgrade(bow,"protection"),-gain)
+  rewards = {gun,bow}
+  assert(QuestRelay:BestUpgrade(2,"protection")==2)
+  rating[6] = 80
+  assert(not QuestRelay:BestUpgrade(2,"protection"))
+end)
+check("Optional Hit preview when replacing Blackcrow", "WARRIOR", function()
+  QuestRelay:SetActiveSpec("protection")
+  worn[17], worn[18], rating[6] = item(19321,"SHIELD"), item(12651,"RANGEDRIGHT"),80
+  local gun = item(18460,"RANGEDRIGHT")
+  local function preview()
+    local lines = {}
+    tooltipHook({GetItem=function() return "Unsophisticated Hand Cannon",gun end,
+      AddLine=function(_,line) lines[#lines+1]=line end, AddDoubleLine=function() end})
+    return table.concat(lines," ")
+  end
+  assert(not preview():find("hit cap"))
+  QuestRelayDB.settings.gearHitCap = true
+  local text = preview()
+  assert(text:find("Melee specials 8.0% -> 7.1% (8% hit cap)",1,true),text)
+  rating[6] = 89
+  text = preview()
+  assert(text:find("8.9% -> 8.0%",1,true),text)
+end)
 check("Missing weapon data", "WARRIOR", function()
   local greatsword = "item:15257::::::12722"
   worn[16] = greatsword
@@ -244,7 +309,7 @@ check("Force of Will versus Tuft and Rune", "WARRIOR", function()
   local base = 4*0.32
   local reduced = base + 0.07*20*2.5*10/(30+1/0.03)
   local tuft = 11*0.62 + 12*5*15/300*0.09
-  local rune = 14*0.27 + 7*0.04
+  local rune = 14*0.27 + 7*1.06
   local gain, share, estimated = QuestRelay:ItemUpgrade(force,"protection",13)
   near(gain, reduced-tuft)
   near(share, reduced/tuft-1)

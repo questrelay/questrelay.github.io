@@ -96,9 +96,9 @@ local EXPERTISE = "ITEM_MOD_EXPERTISE_RATING_SHORT"
 local FERAL_AP = "ITEM_MOD_FERAL_ATTACK_POWER"
 local FERAL_SKILL = "QuestRelayFeralCombatSkill"
 local RANGED_HIT, HOLY_HIT = "QuestRelayRangedHitPercent", "QuestRelayHolyHitPercent"
--- Pre-raid Fury: the two controlled 7% -> 8% runs in NOTICE.md measured
--- 4.21 and 4.07 AP equivalents. The published 1.69 fits the next 4%.
-local FURY_SPECIAL_HIT = 4.14
+-- Fury's published weight fits dual-wield auto attacks. Protection's
+-- was measured at 8.3% Hit. Use the uncapped runs in NOTICE.md below 8%.
+local WARRIOR_SPECIAL_HIT = { fury=4.14, protection=1.06 }
 -- Fraction of shared hit EP that follows the spell cap. See NOTICE.md
 -- for the paired melee-only and spell-only WoWSims measurements.
 local SPELL_HIT_SHARE = {
@@ -318,9 +318,9 @@ function QuestRelay:GearWeightRows(specKey)
   end
   if not weights then return rows end
   for _, key in ipairs(DELTA_ORDER) do
-    if key == HIT and weights.__preset and weights.__preset == self.ForeverPresets["WARRIOR.fury"] then
-      add("Hit below 8%", FURY_SPECIAL_HIT)
-      add("Dual wield hit 8–27%", weights[HIT])
+    if key == HIT and weights.__specialHit then
+      add("Hit below 8%", weights.__specialHit)
+      add("Dual wield hit 8–27%", weights.__dualHit)
     elseif key == HIT and weights.__spellHit then
       add("Hit · melee share", weights[HIT] - weights.__spellHit)
       add("Hit · spell share", weights.__spellHit)
@@ -623,6 +623,11 @@ for class, specs in pairs(CLASS_SPECS) do
         if key then w[key] = value end
       end
       if spec.key == "feral" then w[FERAL_AP] = w[AP] end
+      if class == "WARRIOR" and WARRIOR_SPECIAL_HIT[spec.key] then
+        w.__specialHit = WARRIOR_SPECIAL_HIT[spec.key]
+        -- Only Fury's preset measured dual-wield auto attacks.
+        w.__dualHit = spec.key == "fury" and w[HIT] or w.__specialHit / 3
+      end
       local share = SPELL_HIT_SHARE[class .. "." .. spec.key]
       if share and w[HIT] then w.__spellHit = share * w[HIT] end
       -- Damage prevented is distinct from passive health regeneration.
@@ -698,7 +703,10 @@ local function fillFromCatalog(stats, row, spec, add)
       end
     end
     if crit and (add or not stats[CRIT]) then stats[CRIT] = (stats[CRIT] or 0) + 14 * crit end
-    if hit and (add or not stats[HIT]) then stats[HIT] = (stats[HIT] or 0) + 10 * hit end
+    if hit and (add or not stats[HIT]) then
+      stats[HIT] = (stats[HIT] or 0) + 10 * hit
+      stats.fixedHit = (stats.fixedHit or 0) + hit
+    end
   end
   if row.blockPercent then stats[BLOCK] = (stats[BLOCK] or 0) + 5 * row.blockPercent end
 end
@@ -1037,9 +1045,11 @@ end
 -- ItemScore returns a fresh stat table. Fold the displaced off hand and
 -- changed set bonuses into it without scanning any item a second time.
 local function addRatings(stats, extra)
-  if not extra or not (extra[HIT] or extra[EXPERTISE]) then return stats end
+  if not extra or not (extra[HIT] or extra[RANGED_HIT] or extra[EXPERTISE]) then return stats end
   stats = stats or {}
   if extra[HIT] then stats[HIT] = (stats[HIT] or 0) + extra[HIT] end
+  if extra.fixedHit then stats.fixedHit = (stats.fixedHit or 0) + extra.fixedHit end
+  if extra[RANGED_HIT] then stats[RANGED_HIT] = (stats[RANGED_HIT] or 0) + extra[RANGED_HIT] end
   if extra[EXPERTISE] then stats[EXPERTISE] = (stats[EXPERTISE] or 0) + extra[EXPERTISE] end
   return stats
 end
@@ -1051,23 +1061,30 @@ local function unused(points, room, extra, fraction)
   return excess - math.min(excess, extra) * fraction
 end
 
-local function hitLoss(stats, room, dual, raw, below, above)
-  local points = stats[HIT] or 0
+-- Raw scores use level-60 equivalents. Only convert the fixed percentages
+-- back to the character's rating scale. Native rating stays unchanged.
+local function hitPoints(stats, cost)
+  return (stats[HIT] or 0) + (stats.fixedHit or 0) * (cost - 10)
+end
+
+local function hitLoss(stats, room, dual, raw, below, above, cost)
+  local points = hitPoints(stats, cost)
+  local timed = (stats.timedHit or 0) * cost / 10
   local partial = above / below
   local loss = unused(points, room, dual, partial) - unused(0, room, dual, partial)
   if stats.timedHit then
     local uptime = stats.hitUptime or 1
-    loss = loss + uptime * (unused(points + stats.timedHit / uptime, room, dual, partial)
+    loss = loss + uptime * (unused(points + timed / uptime, room, dual, partial)
       - unused(points, room, dual, partial))
   end
   -- Raw score is still in preset units. Adjust the two slopes only when
   -- the player has a live hit reading.
-  return loss * below + (points + (stats.timedHit or 0)) * (raw - below)
+  return ((stats[HIT] or 0) + (stats.timedHit or 0)) * raw - (points + timed - loss) * below
 end
 
 -- Changing a different slot can waste part of a retained trinket's hit buff.
 local function retainedHitDelta(weights, slot, old, new, sheet, spec)
-  if not weights[HIT] or (old[HIT] or 0) == (new[HIT] or 0) or not isForever()
+  if not weights[HIT] or (old[HIT] == new[HIT] and old.fixedHit == new.fixedHit) or not isForever()
     or (QuestRelayDB and QuestRelayDB.settings and QuestRelayDB.settings.gearEstimateEffects == false) then return 0 end
   local weight = weights.__spellHit or (attackChannel(spec) == "spell" and weights[HIT])
   if not weight then return 0 end
@@ -1077,9 +1094,9 @@ local function retainedHitDelta(weights, slot, old, new, sheet, spec)
       local total, cost = currentHit("spell", sheet)
       if not total then return 0 end
       local room = (hitCap("spell") - total) * cost
-      local limit = 10 * average.spellHit / average.hitUptime
+      local limit = cost * average.spellHit / average.hitUptime
       local oldUsed = math.max(0, math.min(limit, room))
-      local newUsed = math.max(0, math.min(limit, room + (old[HIT] or 0) - (new[HIT] or 0)))
+      local newUsed = math.max(0, math.min(limit, room + hitPoints(old, cost) - hitPoints(new, cost)))
       return (newUsed - oldUsed) * average.hitUptime * weight
     end
   end
@@ -1091,14 +1108,15 @@ local function capLosses(weights, spec, slot, equipLoc, old, new, sheet)
   old, new = old or emptyStats, new or emptyStats
   local hit = weights[HIT] and (old[HIT] or new[HIT] or old.timedHit or new.timedHit
     or slot == OFF_HAND or equipLoc == "INVTYPE_2HWEAPON")
+  local ranged = weights[RANGED_HIT] and (old[RANGED_HIT] or new[RANGED_HIT])
   local expertise = weights[EXPERTISE] and (old[EXPERTISE] or new[EXPERTISE])
-  if not (hit or expertise or old.timedSpell or new.timedSpell) or not isForever() then return 0, 0 end
+  if not (hit or ranged or expertise or old.timedSpell or new.timedSpell) or not isForever() then return 0, 0 end
   local before, after = 0, 0
   if hit then
     local kind = attackChannel(spec)
     local total, cost = currentHit(kind, sheet)
     if total then
-      local room = (hitCap(kind) - total) * cost + (old[HIT] or 0)
+      local room = (hitCap(kind) - total) * cost + hitPoints(old, cost)
       local dual, nextDual = 0, 0
       if kind == "melee" then
         -- Dual-wield auto attacks can use another 19% hit.
@@ -1111,10 +1129,9 @@ local function capLosses(weights, spec, slot, equipLoc, old, new, sheet)
         elseif slot == OFF_HAND then nextDual = MELEE_WEAPON_SLOTS[equipLoc] and 19 * cost or 0 end
       end
       local raw = weights[HIT] - (weights.__spellHit or 0)
-      local below, above = raw, raw / 3
-      if spec == "fury" and weights.__preset then below, above = FURY_SPECIAL_HIT, raw end
-      before = hitLoss(old, room, dual, raw, below, above)
-      after = hitLoss(new, room, nextDual, raw, below, above)
+      local below, above = weights.__specialHit or raw, weights.__dualHit or raw / 3
+      before = hitLoss(old, room, dual, raw, below, above, cost)
+      after = hitLoss(new, room, nextDual, raw, below, above, cost)
       -- A change in weapon setup also changes the value of hit on unchanged
       -- equipment. Both sides must start from the same non-dual baseline.
       if dual ~= nextDual and room < 0 then
@@ -1123,15 +1140,29 @@ local function capLosses(weights, spec, slot, equipLoc, old, new, sheet)
       end
     end
   end
+  -- Paladins have a separate weight for ranged-only percentages. Shared
+  -- rating also fills the ranged cap and has already been scored above.
+  if ranged then
+    local total, cost = currentHit("ranged", sheet)
+    if total then
+      local room = hitCap("ranged") - total + (old[RANGED_HIT] or 0) + hitPoints(old, cost) / cost
+      local function excess(stats)
+        local space = math.max(0, room - hitPoints(stats, cost) / cost)
+        return math.max(0, (stats[RANGED_HIT] or 0) - space) * weights[RANGED_HIT]
+      end
+      before, after = before + excess(old), after + excess(new)
+    end
+  end
   if weights.__spellHit and (old[HIT] or new[HIT] or old.timedSpell or new.timedSpell) then
     local total, cost = currentHit("spell", sheet)
     if total then
-      local room = math.max(0, (hitCap("spell") - total) * cost + (old[HIT] or 0))
+      local room = math.max(0, (hitCap("spell") - total) * cost + hitPoints(old, cost))
       local function excess(stats)
-        local points = stats[HIT] or 0
+        local points = hitPoints(stats, cost)
         local space = math.max(0, room - points)
-        local timed = math.max(0, (stats.timedSpell or 0) - space * (stats.spellUptime or 1))
-        return (math.max(0, points - room) + timed) * weights.__spellHit
+        local timed = math.min((stats.timedSpell or 0) * cost / 10, space * (stats.spellUptime or 1))
+        local raw = (stats[HIT] or 0) + (stats.timedSpell or 0)
+        return (raw - math.min(points, room) - timed) * weights.__spellHit
       end
       before, after = before + excess(old), after + excess(new)
     end
@@ -1207,9 +1238,17 @@ function QuestRelay:ItemUpgrade(link, specKey, slot, sheet)
   end
   local oldLoss, newLoss = capLosses(weights, specKey, wornSlot, equipLoc, oldStats, newStats, sheet)
   if not oldLoss then return nil, nil, nil, true end
+  -- The tooltip can reuse the full swap and the same live readings as the
+  -- score. Only permanent Hit changes affect the projected character sheet.
+  if sheet and sheet.previewSpec == specKey then
+    sheet.oldStats, sheet.newStats = oldStats or emptyStats, newStats
+  end
   local retained = retainedHitDelta(weights, wornSlot, oldStats or emptyStats, newStats, sheet, specKey)
   if retained ~= 0 then newScore, estimated = newScore + retained, true end
   current, newScore = current - oldLoss, newScore - newLoss
+  -- Removing fully capped Hit can leave a tiny positive rounding residue.
+  -- Treat it as zero so the tooltip shows points instead of dividing by it.
+  if math.abs(current) < 0.000001 then current = 0 end
   local gain = newScore - current
   if math.abs(gain) < 0.000001 then gain = 0 end
   return gain, current > 0 and gain / current or nil, estimated and link ~= worn, nil,
@@ -1360,6 +1399,7 @@ end
 
 local function tooltipScores(link, specs, slot, sheet)
   local parts = {}
+  sheet.oldStats, sheet.newStats = nil, nil
   for _, spec in ipairs(specs) do
     local gain, share, estimated = QuestRelay:ItemUpgrade(link, spec.key, slot, sheet)
     if gain then
@@ -1368,6 +1408,31 @@ local function tooltipScores(link, specs, slot, sheet)
     end
   end
   if #parts > 0 then return table.concat(parts, "  ") end
+end
+
+local hitLabels = {melee="Melee specials", ranged="Ranged", spell="Spells"}
+local function addHitPreview(tooltip, sheet)
+  local old, new = sheet.oldStats, sheet.newStats
+  if not new or (old[HIT] == new[HIT] and old.fixedHit == new.fixedHit and old[RANGED_HIT] == new[RANGED_HIT]) then return false end
+  local weights = QuestRelay:WeightsFor(sheet.previewSpec)
+  local shown = false
+  local function show(kind, extra)
+    local reading = sheet[kind]
+    if not reading then return end
+    local change = (hitPoints(new, reading.cost) - hitPoints(old, reading.cost)) / reading.cost + (extra or 0)
+    if math.abs(change) < 0.000001 then return end
+    local cap, projected = hitCap(kind), reading.total + change
+    local line = string.format("    %s %.1f%% -> %.1f%% (%d%% hit cap)", hitLabels[kind], reading.total, projected, cap)
+    if projected < cap - 0.000001 then tooltip:AddLine(line, 1, 0.82, 0)
+    else tooltip:AddLine(line, 0.8, 0.8, 0.8) end
+    shown = true
+  end
+  if weights[HIT] then show(attackChannel(sheet.previewSpec)) end
+  if weights.__spellHit then show("spell") end
+  if weights[RANGED_HIT] and old[RANGED_HIT] ~= new[RANGED_HIT] then
+    show("ranged", (new[RANGED_HIT] or 0) - (old[RANGED_HIT] or 0))
+  end
+  return shown
 end
 
 local function omittedTrinketDamage(average, specs)
@@ -1396,11 +1461,12 @@ local function addUpgradeLine(tooltip, data)
   local specs = QuestRelay:ClassSpecs()
   local slots = tooltipSlots(equipLoc, settings.gearOffHandFirst)
   local sheet = {}
+  if settings.gearHitCap and isForever() then sheet.previewSpec = QuestRelay:ActiveSpec() end
   local unscored = (effect and effect.unscored) or effectField(displacedOffHand(equipLoc), "unscored")
   if equipLoc == "INVTYPE_TRINKET" and effect then
     unscored = unscored or omittedTrinketDamage(effect.average, specs)
   end
-  local added = false
+  local added, previewed = false, false
   for index = 1, slots and #slots or 1 do
     local slot = slots and slots[index]
     local scores = tooltipScores(link, specs, slot, sheet)
@@ -1415,6 +1481,7 @@ local function addUpgradeLine(tooltip, data)
       if slots and #slots == 2 and not worn then scores = "Empty slot" end
       tooltip:AddDoubleLine(label, scores, 1, 1, 1, 1, 1, 1)
       added = true
+      if sheet.previewSpec and addHitPreview(tooltip, sheet) then previewed = true end
       if settings.gearAttributes then
         local deltas = QuestRelay:ItemDeltas(link, slot)
         if deltas then
@@ -1425,7 +1492,7 @@ local function addUpgradeLine(tooltip, data)
     end
   end
   if added and unscored then tooltip:AddLine("Some special effects are not scored.", 1, 0.82, 0) end
-  local warning = added and settings.gearHitCap and QuestRelay:HitCapWarning(sheet)
+  local warning = added and settings.gearHitCap and not previewed and QuestRelay:HitCapWarning(sheet)
   if warning then tooltip:AddLine(warning, 1, 0.82, 0) end
 end
 

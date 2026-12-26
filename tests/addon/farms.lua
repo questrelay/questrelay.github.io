@@ -33,6 +33,16 @@ end
 local main,details=QuestRelay:FarmRateText(step)
 assert(main:find("600 rep/h",1,true) and main:find("9 min",1,true),main)
 assert(details:find("Booty Bay",1,true) and details:find("1,200 rep/h",1,true) and details:find("2 min travel",1,true),details)
+-- A protected false cannot be used as evidence that the player is active.
+UnitIsAFK = function() return false end
+issecretvalue = function(value) return value == false end
+now=62; values[369]=115; QuestRelay:SampleFarm(step)
+assert((QuestRelay:FarmRateText(step)):find("Paused",1,true),"restricted AFK status pauses camp timing")
+issecretvalue = nil
+now=64; values[369]=120; QuestRelay:SampleFarm(step)
+local resumed=QuestRelay:FarmRateText(step)
+assert(resumed:find("Measured",1,true) and resumed:find("600 rep/h",1,true),
+  "resuming must exclude time and reputation from the restricted interval")
 local canvas=CreateFrame("Frame",nil,UIParent)
 canvas:SetSize(800,400)
 QuestRelay:RefreshWorldWalk(canvas,1434,800,400,1)

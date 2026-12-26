@@ -114,4 +114,31 @@ QuestRelay:SetCurrent("s3")
 kill(now+10,1804)
 kill(now+13,1804)
 assert(#samples()==2 and samples()[2].ms==13000,"measure a regular kill step independently")
+
+-- LuaJIT has no secret values. Mark a false AFK result as restricted so
+-- treating it as an ordinary false would incorrectly join two intervals.
+local function restricted(value) return value == false end
+issecretvalue = restricted
+fire("PLAYER_FLAGS_CHANGED", "player")
+issecretvalue = nil
+kill(now+10,1804)
+assert(#samples()==2, "unreadable player flags must break the previous kill interval")
+fire("PLAYER_FLAGS_CHANGED", "player")
+kill(now+12,1804)
+assert(#samples()==3 and samples()[3].ms==12000, "ordinary non-AFK flag changes preserve timing")
+
+local readAFK = UnitIsAFK
+UnitIsAFK = function() error("AFK unavailable during instance exit") end
+fire("PLAYER_FLAGS_CHANGED", "player")
+fire("GROUP_ROSTER_UPDATE")
+fire("PLAYER_FLAGS_CHANGED", "player")
+UnitIsAFK = readAFK
+QuestRelay:SetCurrent("s2")
+kill(now+10,1804)
+issecretvalue = restricted
+kill(now+10,1804)
+issecretvalue = nil
+kill(now+10,1804)
+assert(#samples()==3 and QuestRelay:GrindKillProgress(grind)==5,
+  "restricted AFK status stops solo timing without losing reputation kill credit")
 print("Personal solo farm timing and profile export passed")

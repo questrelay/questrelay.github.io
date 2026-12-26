@@ -1,6 +1,6 @@
 [package]
 name = "quest-relay"
-version = "0.0.27"
+version = "0.0.28"
 description = "A simpler, visual World of Warcraft leveling planner"
 authors = ["Quest Relay"]
 edition = "2021"

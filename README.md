@@ -412,17 +412,24 @@ describe the assumptions and how to reproduce the results.
 
 On Forever, built-in gear comparisons and reward choices assume **a boss
 three levels above you**. The addon reads your hit and expertise for each
-tooltip or reward list. It accounts for the rating you lose in a swap,
-including set bonuses and both weapons when equipping a two-hander. The
-optional hit warning shows your current percentage and the boss cap.
-Stat changes still show the full rating printed on the gear.
+tooltip or reward list. Every slot uses the Hit you would have after the
+swap, including set bonuses and both weapons when equipping a two-hander.
+The score uses these caps automatically.
+
+Turn on **Settings → Gear → Show Hit changes and caps on tooltips** to see
+your selected spec's current Hit, projected Hit and boss cap for each swap.
+For example, replacing Blackcrow with a gun that has no Hit takes melee
+specials from 8.0% to 7.1%. The preview highlights results below the cap in
+gold. Temporary effects count toward estimated scores and stay out of the
+permanent Hit preview. Stat changes still show the full rating on the gear.
 
 With trained weapon skill, the [WoWSims attack tables](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/target.go#L558-L605)
 give an 8% hit cap for melee specials and ranged attacks, 17% for spells
-and 6.5% expertise to prevent dodges. Fury uses 4.14 points per hit rating up
-to 8% and 1.69 from 8% to 27% while dual wielding. These values come from
-[pre-raid Fury tests](NOTICE.md#warrior-gear-checks) with two weapons. Equipping
-a two-hander or shield removes the second range and keeps the same talents.
+and 6.5% expertise to prevent dodges. Up to 8%, Fury uses 4.14 points per hit
+rating and Protection Warrior uses 1.06. These values come from
+[pre-raid Warrior tests](NOTICE.md#warrior-gear-checks). With a shield or a
+two-hander, extra melee hit above 8% scores zero. From 8% to 27% while dual
+wielding, Fury uses 1.69 points per hit rating.
 Other dual wielders get one-third of the melee weight above 8% for auto attacks.
 Rogues, Enhancement Shamans, and Retribution and Protection Paladins
 [split hit between melee and spells](NOTICE.md#builds-using-both-melee-and-spells).

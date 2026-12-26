@@ -1,3 +1,12 @@
+-- WoW can hide the AFK flag during instance transitions. Pause timing until
+-- it is readable, without ever testing a secret boolean or losing kill credit.
+function QuestRelay:ShouldPauseForAFK()
+  if not UnitIsAFK then return false end
+  local ok, afk = pcall(UnitIsAFK, "player")
+  if not ok or (issecretvalue and issecretvalue(afk)) then return true end
+  return afk
+end
+
 -- Time successive credited kills. This includes the preceding corpse's loot,
 -- moving to the next target and short recovery breaks, even on dry streaks.
 -- The anchor lives only in memory. Never save the victim GUID or clock time.
@@ -6,7 +15,7 @@ function QuestRelay:ObserveFarmKill(step, id, guid, previous)
   if (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid())
       or (GetNumSubgroupMembers and GetNumSubgroupMembers() > 0)
       or (IsInInstance and IsInInstance()) or (UnitOnTaxi and UnitOnTaxi("player"))
-      or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or (UnitIsAFK and UnitIsAFK("player")) then return end
+      or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or self:ShouldPauseForAFK() then return end
   -- Reputation kills have already passed the active farm's credit checks.
   if step.kind ~= "reputation" then
     local markers = self.NpcMarkerIndex and self:NpcMarkerIndex()
@@ -88,7 +97,7 @@ end
 -- Read actual standing deltas while the player is on-site. A baseline on
 -- entry/resume excludes logouts, taxis, AFK time and gains during a detour.
 local function campAt(self,step,info)
-  if (UnitIsAFK and UnitIsAFK("player")) or (UnitOnTaxi and UnitOnTaxi("player")) or
+  if self:ShouldPauseForAFK() or (UnitOnTaxi and UnitOnTaxi("player")) or
      (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or (IsInInstance and IsInInstance()) then return end
   local instance,north,west=self:PlayerWorldPos()
   if not north or not west then return end
