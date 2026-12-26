@@ -436,7 +436,11 @@ Rogues, Enhancement Shamans, and Retribution and Protection Paladins
 Extra hit can still help spells after melee specials stop missing.
 Protection gets half credit for expertise between 6.5% and 14% against a
 boss that can parry. Other melee specs assume attacks from behind on bosses.
-If the game can't supply a rating, its normal weight still applies.
+If WoW hides your Hit rating, Quest Relay estimates it from equipped items,
+active set bonuses and any readable Hit modifiers. A tooltip note and a
+`~` flag the estimate. Buffs or talents that WoW hides can change the result.
+If equipped item data is missing too, affected comparisons show **Hit
+unavailable** and automatic upgrade selection waits for item data.
 
 Under **Settings → Gear**, choose an **Enemy type** or **Environment** to include matching bonuses.
 **Incoming magic** values one resistance using your maximum health and direct
@@ -444,7 +448,7 @@ hits from that boss. These three options leave situational
 bonuses out by default. Click to cycle forward, right-click to go back or
 middle-click to reset.
 
-A `~` beside a comparison means a temporary effect contributes to the score.
+A `~` beside a comparison indicates an estimate, including temporary effects.
 **Estimate on-use and triggered effects** is on by default for built-in
 scales. It assumes you use cooldowns whenever ready. Weapon estimates use
 recorded rates or swing speed. Bonus swings use the main hand's base damage.

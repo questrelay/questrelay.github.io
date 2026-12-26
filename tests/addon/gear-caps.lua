@@ -211,6 +211,61 @@ interface = 11508
 near(swap(ring,11),10*1.69)
 interface = 16001
 GetCombatRatingBonus,GetCombatRating=nil,nil
-near(swap(ring,11),10*1.69)
-assert(not QuestRelay:HitCapWarning())
+near(swap(ring,11),10*4.14)
+assert(QuestRelay:HitCapWarning():find("2.8%%"), "estimate the ring and Devilsaur set bonus once")
+-- The saved shield set had 31 Hit rating. When the API is unavailable,
+-- the old raw preset showed Arms -57%, Fury -22%, Protection +19%.
+local beads = item(22150,"NECK",{},63)
+local jewel = item(11933,"NECK")
+gear = {[2]=beads,[3]=item(13166,"SHOULDER",{},60),[14]=item(19120,"TRINKET",{},51),
+  [17]=item(280063,"SHIELD"),[18]=item(12651,"RANGEDRIGHT",{},59)}
+QuestRelay:SetActiveSpec("protection")
+local function compareJewel()
+  local text = {}
+  hook({GetItem=function() return jewel,jewel end,
+    AddDoubleLine=function(_,_,line) text[#text+1]=line:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","") end,
+    AddLine=function(_,line) text[#text+1]=line end})
+  return table.concat(text," ")
+end
+local secret={}
+function issecretvalue(x) return x==secret end
+function GetCombatRating() return secret end
+function GetCombatRatingBonus() error("restricted") end
+local value, ratio, estimate = swap(jewel,2,"protection")
+near(value,17.84-25.13)
+near(ratio,17.84/25.13-1)
+assert(estimate)
+local originalLink, scans = GetInventoryItemLink, 0
+function GetInventoryItemLink(unit, slot)
+  if slot == 3 then scans = scans + 1 end
+  return originalLink(unit, slot)
+end
+local text = compareJewel()
+assert(scans==1,"share one equipment estimate across all three Warrior specs")
+assert(text:find("Arms ~-57%  Fury ~-51%  Protection ~-29%",1,true),text)
+assert(text:find("3.1% -> 2.1%",1,true),text)
+settings.gearHitCap = false
+assert(compareJewel():find("Hit estimated from equipment",1,true))
+function GetQuestItemLink() return jewel end
+assert(not QuestRelay:BestUpgrade(1,"protection"), "no false upgrade for an automatic reward")
+-- A new reading takes effect on the next hover, even if gear has not changed.
+function GetCombatRating() return 90 end
+scans = 0
+text = compareJewel()
+assert(scans==0,"a live rating skips the fallback scan")
+assert(text:find("Protection +23%",1,true) and not text:find("estimated"),text)
+function GetCombatRating() return nil end
+gear[11] = item(991100,"FINGER",{[hit]=49})
+mod=1
+text = compareJewel()
+assert(text:find("Protection ~+23%",1,true),text)
+gear[11]="item:unknown"
+local best,pending = QuestRelay:BestUpgrade(1,"protection")
+assert(not best and pending,"a missing equipped item must not silently count as zero Hit")
+assert(compareJewel():find("Hit unavailable",1,true))
+gear[11] = nil
+function GetInventoryItemID(_,slot) return slot==11 and 991100 or 0 end
+assert(compareJewel():find("Hit unavailable",1,true), "occupied slot with an uncached link")
+function GetInventoryItemID() return 0 end
+assert(compareJewel():find("Protection ~-29%",1,true), "empty slots can return zero")
 print("Gear caps: live ratings, slots, sets, dual wield, temporary effects and reward selection passed")

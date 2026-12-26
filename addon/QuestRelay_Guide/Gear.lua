@@ -598,7 +598,7 @@ local function nativeStats(link)
   for i, school in ipairs({"ARCANE","FIRE","FROST","NATURE","SHADOW"}) do
     stats[resistKeys[i]] = stats[resistKeys[i]] or stats["ITEM_MOD_" .. school .. "_RESISTANCE_SHORT"]
   end
-  return stats
+  return stats, type(base or legacy) == "table"
 end
 
 local catalogKeys = {
@@ -1015,20 +1015,70 @@ local function ratingBonus(index)
   return bonus or (rating and rating / 10), 10
 end
 
+-- If the live rating is hidden, count permanent bonuses on the equipped
+-- outfit once. The raw Warrior presets assume the boss cap is already met.
+local function equippedHit()
+  if not GetInventoryItemLink then return end
+  local totals, sets = {melee=0, ranged=0, spell=0}, {}
+  local function add(row, native)
+    local common = (native or row.hit or 0) / 10
+    -- As in fillFromCatalog, a live rating takes priority over a percentage.
+    totals.melee = totals.melee + common + (not native and (row.meleeHit or row.physicalHit) or 0)
+    totals.ranged = totals.ranged + common + (not native and (row.rangedHit or row.physicalHit) or 0)
+    totals.spell = totals.spell + common + (not native and row.spellHit or 0)
+  end
+  for slot = 1, RANGED_SLOT do
+    if slot ~= 4 then -- shirt
+      local link = GetInventoryItemLink("player", slot)
+      if issecretvalue and issecretvalue(link) then return end
+      if link then
+        local row, effect = catalogItem(link, select(4, itemInfo(link)))
+        local stats, loaded = nativeStats(link)
+        if not (row or effect or loaded) then return end
+        if issecretvalue and issecretvalue(stats[HIT]) then return end
+        add(row or {}, stats[HIT])
+        local set = effect and effect.set
+        if set then sets[set] = (sets[set] or 0) + 1 end
+      elseif GetInventoryItemID then
+        -- A missing link can mean an occupied slot is still loading.
+        local ok, id = pcall(GetInventoryItemID, "player", slot)
+        if not ok or (issecretvalue and issecretvalue(id)) or (id and id ~= 0) then return end
+      end
+    end
+  end
+  for set, pieces in pairs(sets) do
+    for needed, bonus in pairs(QuestRelay.ForeverSetBonuses[set]) do
+      if pieces >= needed then add(bonus) end
+    end
+  end
+  return totals
+end
+
 -- A snapshot lasts for one tooltip or reward list. The next comparison
 -- always sees the current gear, buffs and talents.
 local function currentHit(kind, sheet)
-  if sheet and sheet[kind] then return sheet[kind].total, sheet[kind].cost end
+  sheet = sheet or {}
+  local reading = sheet[kind]
+  if reading then return reading.total, reading.cost, reading.estimated end
   local index = kind == "spell" and (CR_HIT_SPELL or 8)
     or kind == "ranged" and (CR_HIT_RANGED or 7) or (CR_HIT_MELEE or 6)
   local bonus, cost = ratingBonus(index)
+  local estimated = false
+  if not bonus and isForever() then
+    if sheet.equippedHit == nil then sheet.equippedHit = equippedHit() or false end
+    if not sheet.equippedHit then
+      sheet.hitUnavailable = true
+      return
+    end
+    bonus, estimated = sheet.equippedHit[kind], true
+  end
   if not bonus then return end
   local modifier
   if kind == "spell" then modifier = liveNumbers(GetSpellHitModifier)
   else modifier = liveNumbers(GetHitModifier) end
   local total = bonus + (modifier or 0)
-  if sheet then sheet[kind] = {total=total, cost=cost} end
-  return total, cost
+  sheet[kind] = {total=total, cost=cost, estimated=estimated}
+  return total, cost, estimated
 end
 
 local function currentExpertise(slot, sheet)
@@ -1077,8 +1127,7 @@ local function hitLoss(stats, room, dual, raw, below, above, cost)
     loss = loss + uptime * (unused(points + timed / uptime, room, dual, partial)
       - unused(points, room, dual, partial))
   end
-  -- Raw score is still in preset units. Adjust the two slopes only when
-  -- the player has a live hit reading.
+  -- Subtract the useful portion from the raw preset score.
   return ((stats[HIT] or 0) + (stats.timedHit or 0)) * raw - (points + timed - loss) * below
 end
 
@@ -1111,10 +1160,11 @@ local function capLosses(weights, spec, slot, equipLoc, old, new, sheet)
   local ranged = weights[RANGED_HIT] and (old[RANGED_HIT] or new[RANGED_HIT])
   local expertise = weights[EXPERTISE] and (old[EXPERTISE] or new[EXPERTISE])
   if not (hit or ranged or expertise or old.timedSpell or new.timedSpell) or not isForever() then return 0, 0 end
-  local before, after = 0, 0
+  local before, after, estimated = 0, 0, false
   if hit then
     local kind = attackChannel(spec)
-    local total, cost = currentHit(kind, sheet)
+    local total, cost, approx = currentHit(kind, sheet)
+    estimated = approx
     if total then
       local room = (hitCap(kind) - total) * cost + hitPoints(old, cost)
       local dual, nextDual = 0, 0
@@ -1138,12 +1188,13 @@ local function capLosses(weights, spec, slot, equipLoc, old, new, sheet)
         before = before - math.min(-room, dual) * above
         after = after - math.min(-room, nextDual) * above
       end
-    end
+    else return nil end
   end
   -- Paladins have a separate weight for ranged-only percentages. Shared
   -- rating also fills the ranged cap and has already been scored above.
   if ranged then
-    local total, cost = currentHit("ranged", sheet)
+    local total, cost, approx = currentHit("ranged", sheet)
+    estimated = estimated or approx
     if total then
       local room = hitCap("ranged") - total + (old[RANGED_HIT] or 0) + hitPoints(old, cost) / cost
       local function excess(stats)
@@ -1151,10 +1202,11 @@ local function capLosses(weights, spec, slot, equipLoc, old, new, sheet)
         return math.max(0, (stats[RANGED_HIT] or 0) - space) * weights[RANGED_HIT]
       end
       before, after = before + excess(old), after + excess(new)
-    end
+    else return nil end
   end
   if weights.__spellHit and (old[HIT] or new[HIT] or old.timedSpell or new.timedSpell) then
-    local total, cost = currentHit("spell", sheet)
+    local total, cost, approx = currentHit("spell", sheet)
+    estimated = estimated or approx
     if total then
       local room = math.max(0, (hitCap("spell") - total) * cost + hitPoints(old, cost))
       local function excess(stats)
@@ -1165,7 +1217,7 @@ local function capLosses(weights, spec, slot, equipLoc, old, new, sheet)
         return (raw - math.min(points, room) - timed) * weights.__spellHit
       end
       before, after = before + excess(old), after + excess(new)
-    end
+    else return nil end
   end
   if expertise then
     local total, cost = currentExpertise(slot, sheet)
@@ -1178,7 +1230,7 @@ local function capLosses(weights, spec, slot, equipLoc, old, new, sheet)
       after = after + (unused(new[EXPERTISE] or 0, room, parry, 0.5) - base) * weights[EXPERTISE]
     end
   end
-  return before, after
+  return before, after, estimated
 end
 
 -- A tooltip can compare a particular slot. Rewards use the best legal swap.
@@ -1236,8 +1288,10 @@ function QuestRelay:ItemUpgrade(link, specKey, slot, sheet)
     current = current + statScore(lost, weights, 0)
     oldStats, newStats = addRatings(oldStats, lost), addRatings(newStats, gained)
   end
-  local oldLoss, newLoss = capLosses(weights, specKey, wornSlot, equipLoc, oldStats, newStats, sheet)
+  sheet = sheet or {}
+  local oldLoss, newLoss, estimatedHit = capLosses(weights, specKey, wornSlot, equipLoc, oldStats, newStats, sheet)
   if not oldLoss then return nil, nil, nil, true end
+  estimated = estimated or estimatedHit
   -- The tooltip can reuse the full swap and the same live readings as the
   -- score. Only permanent Hit changes affect the projected character sheet.
   if sheet and sheet.previewSpec == specKey then
@@ -1379,9 +1433,9 @@ function QuestRelay:HitCapWarning(sheet)
   if not weights or (weights[HIT] or 0) <= 0 then return end
   local kind = attackChannel(spec)
   local cap = isForever() and hitCap(kind) or 5
-  local total = currentHit(kind, sheet)
+  local total, _, estimated = currentHit(kind, sheet)
   if total and total < cap then
-    return string.format("Below %s hit cap (%.1f%% / %.1f%%)", kind, total, cap)
+    return string.format("Below %s hit cap (%s%.1f%% / %.1f%%)", kind, estimated and "~" or "", total, cap)
   end
 end
 
@@ -1494,6 +1548,8 @@ local function addUpgradeLine(tooltip, data)
   if added and unscored then tooltip:AddLine("Some special effects are not scored.", 1, 0.82, 0) end
   local warning = added and settings.gearHitCap and not previewed and QuestRelay:HitCapWarning(sheet)
   if warning then tooltip:AddLine(warning, 1, 0.82, 0) end
+  if sheet.hitUnavailable then tooltip:AddLine("Quest Relay · Hit unavailable", 1, 0.82, 0)
+  elseif sheet.equippedHit then tooltip:AddLine("Hit estimated from equipment.", 1, 0.82, 0) end
 end
 
 if TooltipDataProcessor and Enum and Enum.TooltipDataType then

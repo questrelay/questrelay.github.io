@@ -129,6 +129,7 @@ assert(reads==1)
 -- Never assume a base row describes a different edition, item level or random roll.
 levels[ring] = 25
 near(protection(ring),17*0.32)
+levels[ring] = catalog[12985].level -- Restore the equipped ring before the later full-outfit comparisons.
 local rolled = "item:12985:0:0:0:0:0:-17:0:60"
 local bonus = "item:12985::::::::60::::1:9999"
 for _,link in ipairs({rolled,bonus}) do
@@ -250,9 +251,12 @@ local hero = item(21995,"INVTYPE_FEET",catalog[21995].level)
 for slot,id in pairs({[6]=21994,[9]=21996,[5]=21997,[10]=21998,[1]=21999}) do
   gear[slot] = item(id,"INVTYPE_CHEST",catalog[id].level)
 end
-near(QuestRelay:ItemUpgrade(hero,"fury"),QuestRelay:ItemScore(hero,"fury")+40)
+-- Without live ratings the equipped chest contributes 1% Hit. The boots'
+-- next 1% is below the cap, independently of the six-piece bonus.
+local bootScore = 20*2.2 + 10*4.14
+near(QuestRelay:ItemUpgrade(hero,"fury"),bootScore+40)
 gear[1]=item(226860,"INVTYPE_HEAD",60)
-near(QuestRelay:ItemUpgrade(hero,"fury"),QuestRelay:ItemScore(hero,"fury"))
+near(QuestRelay:ItemUpgrade(hero,"fury"),bootScore)
 for _,slot in ipairs({1,5,6,9,10}) do gear[slot]=nil end
 local justice = item(11815,"INVTYPE_TRINKET",58)
 local unequipped = QuestRelay:ItemScore(justice,"fury")
