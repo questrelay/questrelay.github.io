@@ -102,4 +102,17 @@ assert(QuestRelayDB.settings == first.settings and QuestRelayDB.settings.autoTur
   "switching back restores the first character's own settings")
 login(second)
 assert(QuestRelayDB.settings.mapPins == true and QuestRelayDB.settings.autoTurnIn == false, "and the second's")
+SlashCmdList = {}
+dofile("addon/QuestRelay_Guide/Commands.lua")
+QuestRelay:ShowSettings("automation")
+for _, enabled in ipairs({true, false}) do
+  SlashCmdList.QUESTRELAY("auto")
+  SlashCmdList.QUESTRELAY("upgrade")
+  SlashCmdList.QUESTRELAY("fly")
+  SlashCmdList.QUESTRELAY("junk")
+  for _, key in ipairs({"autoAccept","autoTurnIn","autoReward","autoUpgrade","autoFly","autoSellJunk"}) do
+    assert(QuestRelayDB.settings[key] == enabled and QuestRelay.SettingsChecks[key]:GetChecked() == enabled,
+      key .. " must reflect slash commands while settings are open")
+  end
+end
 print("Settings are per character; automation is opt-in and each character chooses it once")

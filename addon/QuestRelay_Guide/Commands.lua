@@ -1165,6 +1165,12 @@ function QuestRelay:PrintHelp()
   self:Print("|cffe3bc64/qr reset|r reset this guide's progress")
 end
 
+local function setOption(key, value)
+  QuestRelayDB.settings[key] = value
+  local check = QuestRelay.SettingsChecks and QuestRelay.SettingsChecks[key]
+  if check then check:SetChecked(value) end
+end
+
 SLASH_QUESTRELAY1 = "/qr"
 SLASH_QUESTRELAY2 = "/questrelay"
 SlashCmdList["QUESTRELAY"] = function(message)
@@ -1225,27 +1231,29 @@ SlashCmdList["QUESTRELAY"] = function(message)
   elseif command == "tracker" then
     QuestRelay:ToggleBlizzardTracker()
   elseif command == "pins" then
-    QuestRelayDB.settings.mapPins = not QuestRelayDB.settings.mapPins
+    setOption("mapPins", not QuestRelayDB.settings.mapPins)
     QuestRelay.lastWaypoint = nil
     QuestRelay:RefreshAll()
     QuestRelay:Print(QuestRelayDB.settings.mapPins and "Map pins on." or "Map pins off.")
   elseif command == "route" then
-    QuestRelayDB.settings.mapRoute = not (QuestRelayDB.settings.mapRoute ~= false)
+    setOption("mapRoute", QuestRelayDB.settings.mapRoute == false)
     QuestRelay:RefreshMapPins()
     QuestRelay:Print(QuestRelayDB.settings.mapRoute ~= false and "World-map ground paths on." or "World-map ground paths off.")
   elseif command == "fly" or command == "autofly" then
-    QuestRelayDB.settings.autoFly = QuestRelayDB.settings.autoFly ~= true
+    setOption("autoFly", QuestRelayDB.settings.autoFly ~= true)
     QuestRelay:Print(QuestRelayDB.settings.autoFly == true and "Automatic flight on." or "Automatic flight off.")
   elseif command == "auto" then
     local on = not (QuestRelayDB.settings.autoAccept == true
       and QuestRelayDB.settings.autoTurnIn == true
       and QuestRelayDB.settings.autoReward == true)
-    QuestRelayDB.settings.autoAccept = on
-    QuestRelayDB.settings.autoTurnIn = on
-    QuestRelayDB.settings.autoReward = on
+    setOption("autoAccept", on)
+    setOption("autoTurnIn", on)
+    setOption("autoReward", on)
+    if QuestRelay.RefreshOpenRewards then QuestRelay.RefreshOpenRewards() end
     QuestRelay:Print(on and "Quest automation on." or "Quest automation off.")
   elseif command == "upgrade" then
-    QuestRelayDB.settings.autoUpgrade = QuestRelayDB.settings.autoUpgrade ~= true
+    setOption("autoUpgrade", QuestRelayDB.settings.autoUpgrade ~= true)
+    if QuestRelay.RefreshOpenRewards then QuestRelay.RefreshOpenRewards() end
     QuestRelay:Print(QuestRelayDB.settings.autoUpgrade == true and "Gear upgrades preferred." or "Vendor value preferred.")
   elseif command == "spec" then
     local specs = QuestRelay.ClassSpecs and QuestRelay:ClassSpecs() or {}
@@ -1255,30 +1263,52 @@ SlashCmdList["QUESTRELAY"] = function(message)
     end
     local nextSpec = QuestRelay:NextSpec()
     if nextSpec then
-      QuestRelay:RefreshRewardMarks()
+      if QuestRelay.RefreshOpenRewards then QuestRelay.RefreshOpenRewards() end
       QuestRelay:Print("Gear spec: " .. nextSpec.label)
     end
   elseif command == "weights" then
     if rest:lower() == "list" then QuestRelay:PrintWeightScales()
     else QuestRelay:ShowWeights() end
   elseif command == "gear" then
-    local link
-    if GameTooltip and GameTooltip.GetItem then link = select(2, GameTooltip:GetItem()) end
+    local link, name, itemLevel, equipLoc, equipped, warning = QuestRelay:HoveredGear()
     if not link then
       QuestRelay:Print("Hover an item first.")
       return
     end
-    local read = C_Item and C_Item.GetItemInfo or GetItemInfo
-    local name, _, _, itemLevel, _, _, _, _, equipLoc = read(link)
-    local gain, share, estimated, pending, slot, score = QuestRelay:ItemUpgrade(link)
+    local sheet, wornSlot = {}
+    if equipped then
+      local _, slot = QuestRelay:IsEquipped(link, GameTooltip)
+      if not slot then QuestRelay:Print(name .. ": Equipped.") return end
+      wornSlot = slot
+    end
+    local gain, share, estimated, pending, slot, score = QuestRelay:ItemUpgrade(link, nil, wornSlot, sheet)
     if not gain then
-      QuestRelay:Print(pending and "Waiting for item data." or "No available equipment slot for this item.")
+      if sheet.lostMutilate then QuestRelay:Print("Assassination requires two daggers for Mutilate.")
+      elseif pending then QuestRelay:Print("Waiting for item data.")
+      else QuestRelay:Print("No available equipment slot for this item.") end
+      return
+    end
+    local label = tostring(slot or _G[equipLoc] or equipLoc)
+    local level = itemLevel and itemLevel > 0 and tostring(itemLevel) or "?"
+    if sheet.unscoredItem and score == 0 then
+      local position = equipped and ("Equipped, " .. label .. ", ilvl " .. level .. ". ") or ""
+      QuestRelay:Print(name .. ": " .. position .. "This item's special effect isn't scored." .. (warning and " " .. warning or ""))
+      return
+    end
+    if sheet.unscoredSwap then
+      local reason = "Some special effects are not scored."
+      warning = warning and (warning .. " " .. reason) or reason
+    end
+    local scoreText = QuestRelay:GearScoreText(score, sheet.scoreEstimated)
+    if equipped then
+      QuestRelay:Print(string.format("%s: Equipped, %s, ilvl %s, score %s%s", name, label, level, scoreText,
+        warning and ". " .. warning or ""))
       return
     end
     local change = QuestRelay:GearChangeText(gain, share, estimated)
     if share then change = string.format("%s (%s)", QuestRelay:GearChangeText(gain, nil, estimated), change) end
-    QuestRelay:Print(string.format("%s: %s, ilvl %s, score %s, gain %s",
-      tostring(name), tostring(slot or equipLoc), tostring(itemLevel), tostring(score), change))
+    QuestRelay:Print(string.format("%s: %s, ilvl %s, swap score %s, gain %s%s",
+      tostring(name), label, level, scoreText, change, warning and ". " .. warning or ""))
   elseif command == "rep" or command == "reputation" then
     local reputations = QuestRelay:Reputations()
     QuestRelay:Print(string.format("Reputation: %d factions read.", #reputations))
@@ -1298,7 +1328,7 @@ SlashCmdList["QUESTRELAY"] = function(message)
     QuestRelay:ResetProgress()
   elseif command == "markers" then
     local on = QuestRelayDB.settings.npcMarkers == false
-    QuestRelayDB.settings.npcMarkers = on
+    setOption("npcMarkers", on)
     QuestRelay:RefreshNpcMarkers()
     QuestRelay:Print("Guide NPC markers " .. (on and "on" or "off") .. ".")
     if on and GetCVar and GetCVar("nameplateShowFriends") ~= "1" then
@@ -1314,7 +1344,7 @@ SlashCmdList["QUESTRELAY"] = function(message)
     QuestRelay:Print("Friendly NPC nameplates " .. (turnOn and "on" or "off") .. ".")
   elseif command == "junk" then
     local on = QuestRelayDB.settings.autoSellJunk ~= true
-    QuestRelayDB.settings.autoSellJunk = on
+    setOption("autoSellJunk", on)
     QuestRelay:Print("Auto-sell junk " .. (on and "on" or "off") .. ".")
   elseif command == "help" then
     QuestRelay:PrintHelp()

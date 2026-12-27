@@ -119,7 +119,9 @@ var plate = core.NewItemSet(core.ItemSet{
         stats = gear["set_stats"]
         self.assertEqual(stats([aura("RATING", 21, 1792), aura("RATING", 5, 224),
                                 aura("EXPERTISE", 2), aura("WEAPON_CRIT_PERCENT", 1)]),
-                         {"crit": 21, "hit": 5, "expertise": 20, "physicalCrit": 1})
+                         {"crit": 21, "hit": 5, "expertise": 20, "fixedExpertise": 2, "physicalCrit": 1})
+        self.assertEqual(stats([aura("RATING", 12, 8388608)]), {"expertise": 12})
+        self.assertFalse(stats([aura("RATING", 12, 8388609)]))
         self.assertEqual(stats([aura("RESISTANCE", 10, 32), aura("DAMAGE_DONE", 29, 2)]),
                          {"shadowRes": 10, "holy": 29})
         self.assertFalse(stats([aura("SKILL", 1, 173)]))

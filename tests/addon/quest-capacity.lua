@@ -162,6 +162,7 @@ function QuestRelay:BagItemCount(id) return id==2592 and cloth or 0 end
 function QuestRelay:RefreshRewardMarks() end
 function IsQuestCompletable() return cloth>=60 end
 function CompleteQuest() requests=requests+1 end
+function GetNumQuestChoices() return 0 end
 function GetQuestReward() rewards=rewards+1 end
 local oldPickup="old~accept~1519~Stormwind City~53.9~81.4~7791~A Donation of Wool~Accept: A Donation of Wool~From Clavicus Knavingham~0~0~0~14722~Clavicus Knavingham~0"
 local material="wool~collect~1519~Stormwind City~53.9~81.4~7791~A Donation of Wool~Collect Wool Cloth ×60~For A Donation of Wool"..string.rep("~",10).."2592:60:60"

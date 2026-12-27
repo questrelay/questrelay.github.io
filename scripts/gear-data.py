@@ -26,6 +26,7 @@ SOURCES = {
     "stat_scan.json": (RECORDINGS + "/1.60.1.71542/stat_scan.enUS.json", "b14957190b2e137a2fe563f7014fa2bc94613fff4e6d6da9be78509942670c9f"),
 }
 PRESETS = run_path(str(ROOT / "scripts/gear_presets.py"))
+EFFECTS = run_path(str(ROOT / "scripts/gear_effects.py"))
 for path, digest in PRESETS["HASHES"].items():
     SOURCES[path.replace("/", "-")] = (f"{UPSTREAM}/ui/specs/{path}", digest)
 
@@ -100,13 +101,7 @@ def item_row(item, observed):
         fields["dps"] = round((base["weaponDamageMin"] + base["weaponDamageMax"]) / (2 * speed), 4)
     if speed and "dps" in fields:
         fields["speed"] = speed
-    # Distinct percentage channels on e.g. Blackhand's Breadth and Eye of
-    # the Beast. Never promote them to crit for every attack type.
-    for index, name in ((9, "holyHitPercent"), (14, "meleeCrit"), (15, "spellCrit"),
-                        (24, "rangedHit"), (25, "rangedCrit"), (37, "feralSkill")):
-        values = item.get("pseudoStats", [])
-        if len(values) > index and values[index]:
-            fields[name] = values[index]
+    fields.update(EFFECTS["pseudo_stats"](item))
     return {"level": base["ilvl"], **fields}
 
 
@@ -132,6 +127,8 @@ def reward_row(card):
             fields["dps"] = round((int(match[1]) + int(match[2])) / (2 * fields["speed"]), 4)
         elif match := re.fullmatch(r"Equip: Increased Defense \+(\d+)\.", text):
             fields["def"] = int(match[1])
+        elif match := re.fullmatch(r"Equip: Your spells pierce (\d+) Magical Resistance\.", text):
+            fields["pierce"] = int(match[1])
         # Whole percentages verified against the numeric ratings on the Forever
         # Dungeon Set 2 items. Never infer ratings from rounded fractions.
         elif match := re.fullmatch(r"Equip: Improves your chance to hit by ([12])\.0%\.", text):
@@ -145,7 +142,7 @@ def reward_row(card):
     return fields
 
 
-def base_catalog(source, items=None, tooltips=None):
+def base_catalog(source, items=None, tooltips=None, enchants=None, suffixes=None):
     records = {}
     for name in ("tooltip_scan.json", "stat_scan.json"):
         scan = load(name, source)["items"]
@@ -159,7 +156,12 @@ def base_catalog(source, items=None, tooltips=None):
     known = set()
     random = set()
     for name in ("db.json", "leftover_db.json"):
-        for item in load(name, source)["items"]:
+        database = load(name, source)
+        if enchants is not None:
+            enchants.extend(database["enchants"])
+        if suffixes is not None:
+            suffixes.update((row["id"], row) for row in database["randomSuffixes"])
+        for item in database["items"]:
             key = item["id"]
             if items is not None:
                 items[key] = item
@@ -195,7 +197,9 @@ def add_reviewed(rows, random, reviewed):
             row = row.copy()
             if current.get("armor") != row.pop("baseArmor") or not 0 <= row["armor"] < current["armor"]:
                 raise ValueError(f"Recheck armor penalty for item {key}")
-            current = {k: v for k, v in current.items() if k != "armor"}
+            # Preserve the exact amount to recognize a base-only client read.
+            current = {**current, "baseArmor": current["armor"]}
+            del current["armor"]
         extra = row.keys() - {"level"}
         if (key in random or not level or not extra or extra - fields or extra & current.keys()
                 or current.get("level", level) != level):
@@ -203,10 +207,10 @@ def add_reviewed(rows, random, reviewed):
         rows[key] = {**current, **row}
 
 
-def catalog(source, items=None, tooltips=None):
+def catalog(source, items=None, tooltips=None, enchants=None, suffixes=None):
     if items is None:
         items = {}
-    rows, random = base_catalog(source, items, tooltips)
+    rows, random = base_catalog(source, items, tooltips, enchants, suffixes)
     add_reviewed(rows, random, json.loads(REVIEWED.read_bytes()))
     # The simulator includes a shield's intrinsic Block in stat 24. The client
     # exposes only the bonus. Keep them separate through the live stat merge.
@@ -221,7 +225,7 @@ def catalog(source, items=None, tooltips=None):
 
 
 def unique_groups(items, rewards, tooltips):
-    # Only interchangeable slots can keep a conflicting copy equipped.
+    # A single unique item can conflict with itself in an interchangeable slot.
     groups = {key: key for key, item in items.items()
               if item.get("unique") and (item.get("type") in (11, 12) or item.get("handType") == 2)}
     names = {}
@@ -235,8 +239,129 @@ def unique_groups(items, rewards, tooltips):
                 groups[key] = names.setdefault(match[1], -len(names) - 1)
             elif text in ("Unique", "Unique-Equipped"):
                 groups.setdefault(key, key)
-    return "QuestRelay.ForeverUnique = {\n" + "".join(
-        f"  [{key}]={value},\n" for key, value in sorted(groups.items())) + "}\n"
+    # WoWSims also groups different IDs that count toward the same equip limit.
+    # Extend any named tooltip group to the members without recorded tooltips.
+    categories, limits = {}, {}
+    for key, item in items.items():
+        if category := item.get("limitCategory"):
+            quantity = max(1, item.get("limitQuantity", 0))
+            if limits.setdefault(category, quantity) != quantity:
+                raise ValueError(f"Inconsistent equip limit for category {category}")
+            categories.setdefault(category, []).append(key)
+    cross_slot, paired = {}, {}
+    labels = {group: label for label, group in names.items()}
+    for category, members in categories.items():
+        kinds = {items[k].get("type") for k in members}
+        if limits[category] == 1 and kinds in ({11}, {12}):
+            group = next((groups[k] for k in members if groups.get(k, 0) < 0), min(members))
+            groups.update(dict.fromkeys(members, group))
+            # A newer item can expose just the client ID or the name.
+            # Keep both on the family, without repeating them per item.
+            if group in paired:
+                raise ValueError(f"Ambiguous paired equip category for group {group}")
+            label = ",name=" + json.dumps(labels[group], ensure_ascii=False) if group in labels else ""
+            paired[group] = f"{{id={category}{label}}}"
+            del limits[category]
+        else:
+            cross_slot.update(dict.fromkeys(members, category))
+    return "".join("QuestRelay." + name + " = {\n" + "".join(
+        f"  [{key}]={value},\n" for key, value in sorted(table.items())) + "}\n"
+        for name, table in (("ForeverUnique", groups), ("ForeverPairedCategory", paired),
+                            ("ForeverEquipCategory", cross_slot),
+                            ("ForeverEquipLimit", limits)))
+
+
+def random_shields(items):
+    """A suffix changes the bonus stats, while intrinsic Block stays on the base item."""
+    lines = ["QuestRelay.ForeverShieldBlock = {"]
+    for key, item in sorted(items.items()):
+        if item.get("weaponType") != 7 or not item.get("randomSuffixOptions"):
+            continue
+        base = item["scalingOptions"]["0"]
+        level, block = base["ilvl"], base["stats"]["24"]
+        if not (isinstance(level, int) and isinstance(block, int) and level > 0 and block > 0):
+            raise ValueError(f"Check random shield level and Block for {key}")
+        lines.append(f"  [{key}]={{level={level},baseBlock={block}}},")
+    return "\n".join([*lines, "}", ""])
+
+
+def random_items(items, suffixes):
+    """Share valid suffix lists and stat allocations across item levels."""
+    groups, rolls, allocations = {}, {}, {}
+    for key, suffix in sorted(suffixes.items()):
+        values = suffix.get("unitStats", {}).get("stats", [])
+        allocations[key] = {FIELDS[i][0]: n for i, n in enumerate(values) if n and i in FIELDS}
+    for key, item in sorted(items.items()):
+        options = tuple(sorted(set(item.get("randomSuffixOptions", ())).intersection(suffixes)))
+        if not options:
+            continue
+        base = item["scalingOptions"]["0"]
+        group = groups.setdefault(options, len(groups)+1)
+        record = dict(level=base["ilvl"], points=base["randPropPoints"], group=group)
+        for field, value in base.get("stats", {}).items():
+            if int(field) in FIELDS:
+                record[FIELDS[int(field)][0]] = value
+        record["armor"] = sum(base.get("stats", {}).get(i, 0) for i in ("27","28"))
+        if not record["armor"]:
+            del record["armor"]
+        rolls[key] = record
+        speed = item.get("weaponSpeed")
+        if not speed or not base.get("weaponDamageMin"):
+            continue
+
+        def dps(row):
+            return round((row["weaponDamageMin"] + row["weaponDamageMax"]) / (2 * speed), 6)
+
+        record.update(speed=speed, dps=dps(base))
+        if any(suffixes[n].get("reducedCasterDps") for n in options):
+            record["caster"] = dps(base["reducedCasterWeaponDamage"])
+    kinds = {group: {n: 2 if suffixes[n].get("reducedCasterDps") else 1 for n in ids}
+             for ids, group in groups.items()}
+    return "".join("QuestRelay." + name + " = {\n" +
+                   "".join(f"  [{k}]={EFFECTS['lua'](v)},\n" for k, v in rows.items()) + "}\n"
+                   for name, rows in (("ForeverSuffixGroups", kinds), ("ForeverSuffixStats", allocations),
+                                      ("ForeverRandomItems", rolls)))
+
+
+def gear_enchants(enchants):
+    """Index permanent numeric bonuses by the enchant ID in the item link."""
+    # PseudoStat numbers in proto/common.proto. These are percentages,
+    # kept separate so each attack channel and cap uses them only once.
+    percentages = {4: "dodgePercent", 12: "meleeHit", 13: "spellHit", 14: "meleeCrit",
+                   15: "spellCrit", 16: "blockPercent", 20: "meleeHaste", 21: "rangedHaste",
+                   22: "spellHaste", 24: "rangedHit", 25: "rangedCrit"}
+    bonuses = {}
+    for enchant in enchants:
+        unit = enchant.get("unitStats", {})
+        values, pseudo = unit.get("stats", []), unit.get("pseudoStats", [])
+        damage = enchant.get("weaponDamage", 0)
+        if not any(values) and not any(pseudo) and not damage:
+            continue
+        key = enchant["effectId"]
+        if not all(type(n) is int and n >= 0 for n in (key, damage, *values, *pseudo)) or key == 0:
+            raise ValueError(f"Invalid gear enchant {key}")
+        stats = {}
+        if damage:
+            stats["weaponDamage"] = damage
+        if any(values[4:6]):
+            stats.update(sp=values[5] if len(values) > 5 else 0, heal=values[4])
+        for index, value in enumerate(values):
+            if value and index not in (4, 5):
+                field = "armor" if index in (27, 28, 38) else FIELDS[index][0]
+                stats[field] = stats.get(field, 0) + value
+        if any(pseudo):
+            fixed = {percentages[i]: n for i, n in enumerate(pseudo) if n}
+            if fixed.get("meleeHit") and fixed["meleeHit"] == fixed.get("rangedHit"):
+                fixed["physicalHit"] = fixed.pop("meleeHit")
+                del fixed["rangedHit"]
+            stats["fixed"] = fixed
+        if bonuses.setdefault(key, stats) != stats:
+            raise ValueError(f"Conflicting gear enchant {key}")
+    lines = ["QuestRelay.ForeverGearEnchants = {"]
+    for key, stats in sorted(bonuses.items()):
+        fields = ",".join(f"{name}={EFFECTS['lua'](value)}" for name, value in stats.items())
+        lines.append(f"  [{key}]={{{fields}}},")
+    return "\n".join([*lines, "}", ""])
 
 
 def render(rows):
@@ -262,16 +387,18 @@ def main():
     cli.add_argument("--source", type=Path, help="Offline directory containing the pinned inputs from SOURCES")
     cli.add_argument("--check", action="store_true", help="Check the generated Lua without writing it")
     args = cli.parse_args()
-    items, tooltips = {}, {}
-    rows = catalog(args.source, items, tooltips)
-    effects = run_path(str(ROOT / "scripts/gear_effects.py"))
+    items, tooltips, enchants, suffixes = {}, {}, [], {}
+    rows = catalog(args.source, items, tooltips, enchants, suffixes)
     rewards = json.loads((ROOT / "src/data/reward-item-tooltips.json").read_bytes())
     spells = load("spells_auto_gen.go", args.source)
-    data = render(rows) + effects["generate"](items, FIELDS, spells,
+    data = render(rows) + EFFECTS["generate"](items, FIELDS, spells,
                                              load("item_sets_auto_gen.go", args.source),
                                              load("items_sets.go", args.source),
                                              load("weapon_procs.go", args.source), rewards, rows)
     data += unique_groups(items, rewards, tooltips)
+    data += random_shields(items)
+    data += random_items(items, suffixes)
+    data += gear_enchants(enchants)
     data += PRESETS["generate"](load, args.source, SIM, spells)
     if args.check:
         if OUTPUT.read_text(encoding="utf-8") != data:

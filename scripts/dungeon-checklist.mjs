@@ -41,6 +41,10 @@ try {
   const { trainingCatalog } = await server.ssrLoadModule("/src/core/trainingCatalog.ts");
   const { completeHandins } = await server.ssrLoadModule("/src/core/questItems.ts");
   const handins = Object.entries(completeHandins(base)).map(([id, requirements]) => `  [${id}]=${lua(requirements)},`);
+  // Requiring confirmation for a fee is independent of proving that
+  // an optional item hand-in can be completed from the player's bags.
+  const paidQuests = base.quests.filter(q => q.rewardMoney < 0);
+  const fees = paidQuests.map(q => `  [${q.id}]=${-q.rewardMoney},`);
   const directRows = base.quests.filter(q => q.instantTurnIn && q.end && !q.activeParent && !q.liveOffer &&
     (!q.start || (q.start.type === q.end.type && q.start.id === q.end.id))).map(q => {
     const items = Object.fromEntries(q.objectives.filter(o => o.type === "item" && o.target && o.name)
@@ -48,9 +52,36 @@ try {
     return `  [${q.id}]=${lua({ giver: q.end.name, items: Object.keys(items).length ? items : undefined,
       zeroXP: q.xp === 0 || undefined, title: q.end.actionTitle })},`;
   });
+  // Zero means a known quest without choices. An absent ID is unrecorded.
+  const rewardStacks = {};
+  const choices = Object.fromEntries(base.quests.map(q => {
+    const items = q.rewardItems.filter(r => r.choice);
+    if (items.length > 1 && items.some(r => r.count > 1)) {
+      rewardStacks[q.id] = Object.fromEntries(items.map(r => [r.id, r.count]));
+    }
+    return [q.id, items.length ? items.map(r => r.id) : 0];
+  }));
   // A class quest's reward choice is the player's own pick.
-  const classRewardRows = base.quests.filter(q => isClassQuest(q) && q.rewardItems.filter(r => r.choice).length > 1)
-    .map(q => `  [${q.id}]=true,`);
+  const classRewards = base.quests.filter(q => isClassQuest(q) && choices[q.id].length > 1);
+  const classRewardRows = classRewards.map(q => `  [${q.id}]=true,`);
+  // A title can precede the correct quest ID even when neither quest has
+  // buttons. Only shared choice or fee titles need extra giver checks.
+  const manual = new Set([...classRewards, ...paidQuests]);
+  const rewardTitles = new Set(base.quests.filter(q => choices[q.id] || manual.has(q)).map(q => q.name));
+  const titleIds = {}, variants = {};
+  for (const quest of base.quests) {
+    // Keep the common single-ID case compact in the addon.
+    const ids = titleIds[quest.name];
+    if (ids === undefined) titleIds[quest.name] = quest.id;
+    else if (typeof ids === "number") titleIds[quest.name] = { [ids]: true, [quest.id]: true };
+    else ids[quest.id] = true;
+  }
+  for (const quest of base.quests) {
+    const ids = titleIds[quest.name];
+    if (typeof ids === "object" && rewardTitles.has(quest.name) && !manual.has(quest)) {
+      variants[quest.id] = { type: quest.end?.type, id: quest.end?.id };
+    }
+  }
   const contacts = JSON.parse(await readFile(new URL("../public/data/forever/dungeonContacts.json", import.meta.url), "utf8"));
   const dungeons = {}, aliases = {}, areas = new Map(), entrances = {}, floorMaps = new Set();
   const entranceOptions = new Map();
@@ -152,8 +183,13 @@ try {
   }
   await writeFile(new URL("../addon/QuestRelay_Guide/Handins.lua", import.meta.url),
     ["-- Generated from the Forever quest catalog by scripts/dungeon-checklist.mjs.", "QuestRelayCompleteHandins = {", ...handins, "}",
+      "QuestRelayQuestFees = {", ...fees, "}",
       "QuestRelayDirectHandins = {", ...directRows, "}",
+      "QuestRelayRewardChoices = " + lua(choices),
+      "QuestRelayRewardStacks = " + lua(rewardStacks),
       "QuestRelayClassQuestRewards = {", ...classRewardRows, "}",
+      "QuestRelayProtectedTitleIds = " + lua(titleIds),
+      "QuestRelaySharedRewardVariants = " + lua(variants),
       "QuestRelayQuestClosures = {", ...closureRows, "}", "QuestRelayHordeQuestClosures = " + lua(hordeClosures), ""].join("\n"));
   const horde = Object.fromEntries(Object.entries(bySide.Horde)
     .filter(([id, row]) => lua(row) !== lua(bySide.Alliance[id])));

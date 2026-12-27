@@ -50,7 +50,21 @@ def numeric(stats, fields):
     return normalized(out)
 
 
+def pseudo_stats(unit):
+    # Preserve attack-specific bonuses on both the item and its area effects.
+    values = unit.get("pseudoStats", [])
+    fields = ((9, "holyHitPercent"), (14, "meleeCrit"), (15, "spellCrit"),
+              (24, "rangedHit"), (25, "rangedCrit"), (37, "feralSkill"))
+    return {field: values[index] for index, field in fields if index < len(values) and values[index]}
+
+
 def set_stats(effects):
+    # Tier 1 grants one shared attack and cast speed increase. Count it
+    # once at level 60's 10 haste rating per percent, only with both auras.
+    if (len(effects) == 2 and {row[1] for row in effects} ==
+            {"A_MOD_MELEE_RANGED_HASTE_2", "A_MOD_CASTING_SPEED_NOT_STACK"}
+            and all(row[0] == "E_APPLY_AURA" and row[2] == effects[0][2] > 0 for row in effects)):
+        return {"haste": effects[0][2] * 10}
     result = Counter()
     for kind, aura, amount, misc, _ in effects:
         # Blessed Plate's party aura also applies to its wearer (WoWSims R-0059).
@@ -68,7 +82,11 @@ def set_stats(effects):
         elif aura == "A_MOD_SKILL" and misc == 95:  # Defense, one rating per level.
             result["def"] += amount
         elif aura == "A_MOD_EXPERTISE":
+            # Deathbone Guardian grants a percentage absent from the rating API.
             result["expertise"] += amount * 10
+            result["fixedExpertise"] += amount
+        elif aura == "A_MOD_RATING" and misc == 1 << 23:
+            result["expertise"] += amount
         elif aura == "A_MOD_DODGE_PERCENT":
             # Forever's level-60 DodgeRatingPerDodgePercent (sim/core/base_stats_auto_gen.go).
             result["dodge"] += amount * 12
@@ -115,6 +133,9 @@ def set_bonus(ids, table, areas):
             return {}
         for effect in table[spell]:
             kind, aura, amount, mask, _ = effect
+            # Only these caster sets call shared.AttachSpellDamageVersus.
+            if aura == "A_MOD_DAMAGE_DONE_CREATURE" and spell in (1301073, 1301079, 1301087, 1301092, 1301094):
+                aura = "A_MOD_FLAT_SPELL_DAMAGE_VERSUS"
             if kind == "E_APPLY_AURA" and aura in VERSUS_FIELDS:
                 if spell in areas:
                     return {}  # The catalog cannot express a combined target and area requirement.
@@ -175,6 +196,80 @@ def set_bonuses(source, manual, table, spell_source=""):
     return bonuses
 
 
+# Fixed-stat registrations outside sim/common/forever at the pinned revision.
+# sim/{warrior,mage}/items.go and sim/{paladin,hunter,priest,shaman,warlock,druid}/item_sets.go
+# supply the thresholds and spell IDs. Read values and creature masks from
+# spells_auto_gen.go. Never apply a class spell modifier as a general stat.
+CLASS_SETS = {
+    # Set ID -> (required class ID, spells by piece count)
+    2098: (8, {2: [1300947], 4: [1301079, 1335846]}),  # Manaflare Regalia
+    2100: (9, {2: [1300966], 4: [1301094, 1335846]}),  # Demonheart Raiment
+    2101: (3, {2: [1300945], 4: [1301078, 1335843]}),  # Wildstalker Armor
+    2102: (1, {2: [1300968], 4: [1301095, 1335843]}),  # Battlegear of Glory
+    2103: (1, {2: [1300970], 4: [1301096]}),           # Battleplate of Glory
+    2104: (5, {2: [1300954], 4: [1301085]}),           # Vestments of Conviction
+    2105: (5, {2: [1300955], 4: [1301087, 1335846]}),  # Raiments of Conviction
+    2106: (2, {2: [1300951], 4: [1301084, 1335843]}),  # Justice Battlegear
+    2107: (2, {2: [1300948], 4: [1301080]}),           # Justice Armor
+    2108: (2, {2: [1300949], 4: [1301083]}),           # Justice Battleplate
+    2109: (7, {2: [1300960], 4: [1301093]}),           # The Spiritcaller
+    2110: (7, {2: [1300957], 4: [1301090, 1335843]}),  # The Spiritcaller's Rage
+    2111: (7, {2: [1300959], 4: [1301092, 1335846]}),  # The Spiritcaller's Storm
+    2113: (11, {2: [1300942], 4: [1301076]}),          # Grovekeeper Rage
+    2114: (11, {2: [1300940], 4: [1301073, 1335846]}), # Grovekeeper Eclipse
+    2115: (11, {2: [1300934], 4: [1301075, 1335843]}), # Grovekeeper Ferocity
+    # Zul'Gurub
+    479: (11, {2: [21618]}), 480: (5, {2: [9408]}),
+    481: (9, {2: [9417]}), 482: (8, {2: [9417]}),
+    # PvP. The higher ranks reverse the two- and six-piece thresholds.
+    **dict.fromkeys((344, 549), (5, {2: [14047], 6: [14467]})),
+    **dict.fromkeys((389, 390), (5, {2: [14467], 6: [14047]})),
+    **dict.fromkeys((2072, 2075), (5, {2: [467550], 6: [14467]})),
+    **dict.fromkeys((2073, 2074), (5, {2: [14467], 6: [467550]})),
+    **dict.fromkeys((345, 346, 541, 547), (9, {2: [14047], 6: [14467]})),
+    **dict.fromkeys((391, 392), (9, {2: [14467], 6: [14047]})),
+    **dict.fromkeys((539, 551), (11, {2: [467550], 6: [14467]})),
+    **dict.fromkeys((2076, 2077), (11, {2: [14467], 6: [467550]})),
+    **dict.fromkeys((2080, 2081), (11, {2: [14047], 6: [14467]})),
+    **dict.fromkeys((2078, 2079), (11, {2: [14467], 6: [14047]})),
+}
+
+
+def class_set_bonuses(items, table):
+    bonuses = {}
+    for item in items:
+        key = item.get("setId")
+        if key not in CLASS_SETS:
+            continue
+        required, tiers = CLASS_SETS[key]
+        if item.get("classAllowlist") != [required]:
+            raise ValueError(f"Review class eligibility for set {key}")
+        if key not in bonuses:
+            bonuses[key] = {pieces: set_bonus(ids, table, {}) for pieces, ids in tiers.items()}
+            if not all(bonuses[key].values()):
+                raise ValueError(f"Review fixed stat spells for set {key}")
+    return bonuses
+
+
+def reward_effects(rewards, rows, data):
+    """Keep use and triggered effects missing from the simulator's item effects."""
+    for raw, reward in rewards.items():
+        key = int(raw)
+        if key == 11810 or "average" in data.get(key, {}):
+            continue
+        lines = [line["text"] for line in reward["lines"]]
+        if not any(line.startswith(("Use: ", "Chance on hit: ", "Equip: When struck in combat")) for line in lines):
+            continue
+        # A trinket or held item can have an effect and no passive stats.
+        # Require a slot on these cards to avoid treating potions as gear.
+        if key not in rows and not ("Trinket" in lines or "Held In Off-hand" in lines):
+            continue
+        level = next((int(m[1]) for line in lines if (m := re.fullmatch(r"Item Level (\d+)", line))), None)
+        if not level or any(key in table and table[key]["level"] != level for table in (rows, data)):
+            continue
+        data.setdefault(key, {"level": level})["unscored"] = 1
+
+
 def reward_sets(rewards, rows, data, bonuses):
     # Original Dungeon Set 2 quest pieces have different effects from the
     # reissues. Use a separate key and verify the thresholds on all eight cards.
@@ -190,6 +285,9 @@ def reward_sets(rewards, rows, data, bonuses):
         for text in lines:
             if text == "(2) Set : +8 All Resistances.":
                 found[2] = dict.fromkeys(("arcaneRes", "fireRes", "frostRes", "natureRes", "shadowRes"), 8)
+            elif text.startswith("(4) Set : "):
+                # All nine original sets have a chance effect at four pieces.
+                found[4] = {"unscored": 1}
             elif text == "(8) Set : +200 Armor.":
                 found[8] = {"armor": 200}
             elif m := re.fullmatch(r"\(6\) Set : \+(\d+) Attack Power\.", text):
@@ -202,7 +300,7 @@ def reward_sets(rewards, rows, data, bonuses):
     for name, cards in groups.items():
         group = -min(cards)
         first = next(iter(cards.values()))
-        if len(cards) != 8 or set(first) != {2, 6, 8} or not all(card == first for card in cards.values()):
+        if len(cards) != 8 or set(first) != {2, 4, 6, 8} or not all(card == first for card in cards.values()):
             raise ValueError(f"Review reward bonuses for {name}")
         bonuses[group] = first
         for key in cards:
@@ -240,6 +338,18 @@ UNMODELED_USES = {
 }
 
 
+# sim/common/forever/stat_bonus_procs_auto_gen.go registers these stat buffs
+# as IsWeaponProc. Only hits with the melee weapon can trigger them.
+MELEE_STAT_PROCS = {647: 17152, 6622: 8191, 10626: 12686, 11817: 15602, 12790: 16916, 278661: 1308843}
+
+# The numeric portion still contributes when another combat effect
+# on the same spell requires encounter or incoming damage information.
+UNSCORED_AURAS = {
+    "A_SCHOOL_ABSORB", "A_DAMAGE_SHIELD", "A_PROC_TRIGGER_SPELL",
+    "A_MECHANIC_IMMUNITY", "A_MOD_REGEN_DURING_COMBAT", "A_MOD_DECREASE_SPEED",
+}
+
+
 def measured_rates(source):
     # Some weapons have per-spell rates only. Ignore commented-out entries
     # and rates carried over from another expansion.
@@ -267,7 +377,7 @@ def estimate(item, effect, table, fields, rates=None):
         if (item["id"] == 13965 and len(rows) == 1 and rows[0][1] == "A_MOD_CRIT_CHANCE_FOR_CASTER"):
             # Blackhand's Breadth marks the wearer's current target. Use the
             # base bonus only, since Humanoid doesn't imply Orc or Ogre.
-            stats = {"allCrit": rows[0][2]}
+            stats = {"enemyCrit": rows[0][2]}
         if not stats:
             stats = set_stats(rows)
         factor = duration / cooldown
@@ -304,6 +414,10 @@ def estimate(item, effect, table, fields, rates=None):
         factor = uptime(duration, rate, cooldown)
     else:
         return {}
+    # Ragehammer's item only lists AP. Its Enrage spell also increases
+    # melee attack speed, with the same uptime as the AP.
+    if stats and item["id"] == 10626 and effect.get("buffId") == 12686:
+        stats["meleeHaste"] = next(row[2] for row in rows if row[1] == "A_MOD_MELEE_HASTE_3")
     average = {k: round(v * factor, 5) for k, v in stats.items() if factor}
     if any(k in average for k in ("hit", "physicalHit", "spellHit", "rangedHit")):
         # Clip hit at the cap while a timed effect is active, then average it.
@@ -323,6 +437,7 @@ def lua(value):
 def generate(items, fields, spell_source, set_source, manual, weapon_source, rewards, rows):
     table = spells(spell_source)
     bonuses = set_bonuses(set_source, manual, table, spell_source)
+    bonuses.update(class_set_bonuses(items.values(), table))
     rates = measured_rates(weapon_source)
     data = {}
     for key, item in items.items():
@@ -335,6 +450,7 @@ def generate(items, fields, spell_source, set_source, manual, weapon_source, rew
         for source, field, selector in (("mobTypeStats", "target", "mobTypes"), ("areaStats", "area", "areaType")):
             for condition in base.get(source, []):
                 stats = numeric(condition["unitStats"].get("stats", []), fields)
+                stats.update(pseudo_stats(condition["unitStats"]))
                 values = condition[selector]
                 for choice in values if isinstance(values, list) else [values]:
                     if stats:
@@ -342,6 +458,12 @@ def generate(items, fields, spell_source, set_source, manual, weapon_source, rew
         for effect in item.get("itemEffects", []):
             stats = estimate(item, effect, table, fields, rates)
             if stats:
+                if any(row[1] in UNSCORED_AURAS for row in table.get(effect.get("buffId"), ())):
+                    entry["unscored"] = 1
+                if key in MELEE_STAT_PROCS:
+                    if "proc" not in effect or effect["buffId"] != MELEE_STAT_PROCS[key]:
+                        raise ValueError(f"Review mixed weapon effects for {key}")
+                    entry["meleeProc"] = 1
                 entry.setdefault("average", Counter()).update(stats)
             elif key != 11810:
                 # Force of Will has a separate damage-prevention model in Gear.lua.
@@ -349,6 +471,7 @@ def generate(items, fields, spell_source, set_source, manual, weapon_source, rew
         if entry:
             data[key] = {"level": base["ilvl"], **entry}
     reward_sets(rewards, rows, data, bonuses)
+    reward_effects(rewards, rows, data)
     if not bonuses or not data:
         raise ValueError("Missing Forever equipment effects")
     print(f"{len(bonuses)} sets, {sum('average' in e for e in data.values())} estimated items, "

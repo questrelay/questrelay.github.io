@@ -590,6 +590,7 @@ end
 
 local function publicValue(value)
   if not (issecretvalue and issecretvalue(value)) then return value end
+  return nil
 end
 
 local function readDialogueValue(getter, ...)
@@ -603,9 +604,17 @@ local function dialogQuestID()
   if type(id) == "number" and id > 0 then return id end
 end
 
-local function dialogueNPC()
+local function dialogueContact()
   local guid = readDialogueValue(UnitGUID, "npc")
-  return type(guid) == "string" and tonumber(guid:match("^Creature%-[^-]+%-[^-]+%-[^-]+%-[^-]+%-(%d+)%-")) or nil
+  if type(guid) ~= "string" then return end
+  local kind, id = guid:match("^(%a+)%-[^-]+%-[^-]+%-[^-]+%-[^-]+%-(%d+)%-")
+  if kind == "Creature" then return "npc", tonumber(id) end
+  if kind == "GameObject" then return "object", tonumber(id) end
+end
+
+local function dialogueNPC()
+  local kind, id = dialogueContact()
+  return kind == "npc" and id or nil
 end
 
 local function offerClosures(questId)
@@ -990,73 +999,286 @@ end
 local CONTAINER, RECIPE, QUIVER, MISCELLANEOUS, COMPANION_PET, MOUNT = 1, 9, 11, 15, 2, 5
 local RARE = 3
 local COSMETIC_SLOTS = { INVTYPE_TABARD = true, INVTYPE_BODY = true }
+-- Forever lists these skill books as consumables and Field Duty orders
+-- as miscellaneous goods. Their sale price cannot decide what to learn
+-- or which assignment to take.
+local PERSONAL_ITEMS = {
+  [247840]="profession", [247841]="profession", [247846]="profession",
+  [20808]="assignment", [20809]="assignment", [21132]="assignment", [21266]="assignment",
+}
 
-local function rewardChoiceKind(questId, choices)
-  if QuestRelayClassQuestRewards and QuestRelayClassQuestRewards[questId] then return "class quest" end
-  local unknown
+-- Successive hand-ins can share their giver and briefly report the same ID.
+-- Two quests with no choices can still have different costs.
+local function rewardTitle()
+  local title = readDialogueValue(GetTitleText)
+  if type(title) == "string" and title:find("%S") then return title:match("^%s*(.-)%s*$") end
+end
+
+-- A new title may be visible for just one refresh before the window
+-- closes. Keep that evidence until the quest ID catches up.
+local function observedRewardTitle(page, title)
+  if page.title and page.shownTitle and page.shownTitle ~= page.title then return page.shownTitle end
+  return title or page.shownTitle
+end
+
+-- A previous window may have closed before its title was readable.
+-- Check the live localized title and the catalog independently.
+local function rewardTitleMatches(id, title)
+  if not title then return not GetTitleText end
+  local ids = QuestRelayProtectedTitleIds and QuestRelayProtectedTitleIds[title]
+  if ids and not (ids == id or (type(ids) == "table" and ids[id])) then return false end
+  local expected = C_QuestLog and readDialogueValue(C_QuestLog.GetTitleForQuestID, id)
+  return type(expected) ~= "string" or not expected:find("%S") or expected == title
+end
+
+local function rewardOffer(ranked, remember)
+  local count = readDialogueValue(GetNumQuestChoices)
+  if count ~= 0 and (not positiveInteger(count) or count > 6) then return end
+  if ranked and #ranked ~= count then return end
+  local ids = {}
+  for i = 1, count do
+    local link
+    if ranked then
+      local live, prior = QuestRelay:RewardChoice(i, true), ranked[i]
+      if not live or not prior or live.link ~= prior.link or live.count ~= prior.count
+          or live.quality ~= prior.quality or live.buttonUsable ~= prior.buttonUsable then return end
+      link = live.link
+    else
+      link = readDialogueValue(GetQuestItemLink, "choice", i)
+    end
+    local item = type(link) == "string" and link:match("item:(%d+)")
+    -- A player can submit another button while one link is uncached.
+    -- Only retain partial evidence to prevent a duplicate submission.
+    -- Ranking and claiming still require every link.
+    if remember and GetQuestItemInfo then
+      local ok, _, _, _, _, _, id = pcall(GetQuestItemInfo, "choice", i)
+      if ok and positiveInteger(publicValue(id)) and tostring(id) ~= item then
+        ids[#ids+1] = tostring(id)
+      end
+    end
+    if item then ids[#ids+1] = item elseif not remember then return end
+  end
+  return table.concat(ids, ",")
+end
+
+local function rewardChanged(page, offer, title)
+  return (page.offer and page.offer ~= offer) or (page.title and page.title ~= title)
+end
+
+local function expectedChoiceCount(id)
+  local items = QuestRelayRewardChoices and QuestRelayRewardChoices[id]
+  if items == 0 then return 0 end
+  if items then return #items, items end
+end
+
+-- A partial list for the next quest can have exactly the previous
+-- quest's count, title and NPC. The client may reorder the buttons.
+local function matchesRewardItems(items, offer)
+  if not offer or offer == "" then return false end
+  local remaining = {}
+  for _, id in ipairs(items) do remaining[id] = (remaining[id] or 0) + 1 end
+  for item in offer:gmatch("%d+") do
+    local id = tonumber(item)
+    if not remaining[id] then return false end
+    remaining[id] = remaining[id] > 1 and remaining[id] - 1 or nil
+  end
+  return not next(remaining)
+end
+
+-- Only used to suppress a duplicate after a submission under the wrong
+-- quest ID. The clicked reward can be visible alongside stale buttons.
+-- Overlap must never be used to authorize an automatic hand-in.
+local function sharesSubmittedReward(items, offer)
+  if type(items) ~= "table" then return false end
+  for item in offer:gmatch("%d+") do
+    local id = tonumber(item)
+    for _, listed in ipairs(items) do
+      if id == listed then return true end
+    end
+  end
+  return false
+end
+
+-- A dismissed offer may reopen in a different order. A pending claim
+-- or a submitted exchange still needs its original button order.
+local function sameClosedOffer(previous, current)
+  if previous == current then return true end
+  if not previous or not current then return false end
+  local items = {}
+  for id in previous:gmatch("%d+") do items[#items+1] = tonumber(id) end
+  return matchesRewardItems(items, current)
+end
+
+-- Keep the initial offer during a redraw, but never require the same
+-- incomplete list on a fresh visit. The ID can load after the buttons.
+local function knownOffer(id, offer)
+  local expected, items = expectedChoiceCount(id)
+  if expected == 0 and offer ~= "" then return end
+  if items and not matchesRewardItems(items, offer) then return end
+  return offer
+end
+
+-- A single choice can be submitted without clicking its button. Keep
+-- items seen on refresh, even if their links disappear before the hook.
+-- This history can only suppress a duplicate, never approve a choice.
+local function observedRewardItems(page, offer)
+  local seen = page.shown
+  if not seen or seen == "" then return offer end
+  if not offer or offer == "" or seen == offer then return seen end
+  for id in offer:gmatch("%d+") do
+    if not ("," .. seen .. ","):find("," .. id .. ",", 1, true) then seen = seen .. "," .. id end
+  end
+  return seen
+end
+
+function QuestRelay:RewardChoiceCount()
+  local n = readDialogueValue(GetNumQuestChoices)
+  if n ~= 0 and not positiveInteger(n) then return end
+  -- A redraw can report fewer choices while the other items load out
+  -- of order. A stack or icon can appear before the name and link.
+  -- Older clients can omit the ID entirely.
+  if QuestInfoFrame then
+    for index = n + 1, 6 do
+      local extra = readDialogueValue(GetQuestItemLink, "choice", index)
+      if type(extra) == "string" and extra ~= "" then return end
+      if GetQuestItemInfo then
+        local ok, name, icon, count, quality, _, id = pcall(GetQuestItemInfo, "choice", index)
+        if ok then
+          name, icon = publicValue(name), publicValue(icon)
+          if positiveInteger(publicValue(id)) or positiveInteger(publicValue(count))
+              or positiveInteger(publicValue(quality)) or positiveInteger(icon)
+              or (type(icon) == "string" and icon:find("%S"))
+              or (type(name) == "string" and name:find("%S")) then return end
+        end
+      end
+    end
+  end
+  return n
+end
+
+local function rewardChoiceKind(choices, unlisted, stacks)
+  if not GetQuestItemInfo then return "unknown" end
+  local offers, usable = {}, false
+  local read = QuestRelay.GearItemInfo or (C_Item and C_Item.GetItemInfo) or GetItemInfo
   for index = 1, choices do
-    local link = GetQuestItemLink and GetQuestItemLink("choice", index)
-    local item = link and tonumber(link:match("item:(%d+)"))
-    if item and C_MountJournal and C_MountJournal.GetMountFromItem and C_MountJournal.GetMountFromItem(item) then
-      return "mount"
+    local offer = QuestRelay:RewardChoice(index)
+    if not offer then return "unknown" end
+    -- Outside the catalog a copied button can hide a still-loading
+    -- option. Different rolls or stack sizes remain distinct choices.
+    if unlisted then
+      for _, previous in ipairs(offers) do
+        if previous.count == offer.count and previous.link:match("item:[^|]+") == offer.link:match("item:[^|]+") then
+          return "unknown"
+        end
+      end
     end
-    local quality, equipLoc, classId, subclassId
-    if link then
-      local _
-      _, _, quality, _, _, _, _, _, equipLoc, _, _, classId, subclassId = GetItemInfo(link)
+    local item = tonumber(offer.link:match("item:(%d+)"))
+    if not item or (stacks and not stacks[item]) then return "unknown" end
+    if PERSONAL_ITEMS[item] then return PERSONAL_ITEMS[item] end
+    if C_MountJournal and C_MountJournal.GetMountFromItem then
+      local ok, mount = pcall(C_MountJournal.GetMountFromItem, item)
+      if not ok or (issecretvalue and issecretvalue(mount)) then return "unknown" end
+      if mount then return "mount" end
     end
+    local ok, _, _, quality, _, minimum, _, subtype, _, equipLoc, _, price, classId, subclassId = pcall(read, offer.link)
+    if not ok or type(publicValue(quality)) ~= "number" or type(publicValue(equipLoc)) ~= "string"
+        or type(publicValue(classId)) ~= "number" or type(publicValue(subclassId)) ~= "number" then return "unknown" end
+    if offer.minimum and offer.minimum ~= publicValue(minimum) then return "unknown" end
+    if offer.equipLoc and (offer.equipLoc ~= equipLoc or offer.itemClass ~= classId
+        or offer.subclass ~= subclassId or offer.subtype ~= publicValue(subtype)) then return "unknown" end
     if classId == MISCELLANEOUS and subclassId == MOUNT then return "mount" end
     if classId == MISCELLANEOUS and subclassId == COMPANION_PET then return "pet" end
     if classId == CONTAINER or classId == QUIVER then return "bag" end
     if classId == RECIPE then return "recipe" end
     if equipLoc == "INVTYPE_TRINKET" then return "trinket" end
     if COSMETIC_SLOTS[equipLoc] then return "cosmetic" end
-    if type(quality) == "number" and quality >= RARE then return "rare" end
-    if classId == nil then unknown = true end
+    if quality >= RARE or (type(offer.quality) == "number" and offer.quality >= RARE) then return "rare" end
+    if type(publicValue(price)) == "number" then
+      offer.value = price * offer.count
+      if stacks then offer.catalogValue = price * stacks[item] end
+    end
+    offers[index], usable = offer, usable or offer.usable
   end
-  return unknown and "unknown" or nil
+  if not usable then return "unusable" end
+  return nil, offers
 end
-
--- The reward window tints an item red when this character cannot use it: the
--- wrong armor or weapon type, or a level requirement above the character's.
-local function usableChoice(index)
-  return not GetQuestItemInfo or select(5, GetQuestItemInfo("choice", index)) ~= false
-end
-
-local function anyUsableChoice(choices)
-  for index = 1, choices do
-    if usableChoice(index) then return true end
-  end
-  return false
-end
-QuestRelay.UsableRewardChoice = usableChoice
 
 local personalRewardText = {
+  profession = "This quest offers a book that can teach you a profession.",
+  assignment = "This quest lets you choose your next assignment.",
   mount = "This quest offers a mount.", pet = "This quest offers a pet.", bag = "This quest offers a bag.",
   recipe = "This quest offers a recipe.", trinket = "This quest offers a trinket.",
   cosmetic = "This quest offers a tabard or shirt.", rare = "This quest offers a rare or epic reward.",
   ["class quest"] = "This is a class quest.", unusable = "This character can't use any of the rewards.",
+  unsellable = "None of these rewards has a vendor price.",
+  stacks = "The displayed and recorded stack sizes disagree on which reward sells for more.",
+  unscored = "A usable reward has a special effect Quest Relay can't score.",
 }
 
-function QuestRelay:AutoQuestComplete()
-  if IsShiftKeyDown and IsShiftKeyDown() then return end
+-- Several clients report the same reward page more than once.
+local function explainManualReward(self, questId, kind)
+  if self.personalRewardQuest == questId then return end
+  self.personalRewardQuest = questId
+  self:Print(personalRewardText[kind] .. " Choose the reward yourself.")
+end
+
+local function hasManualReward(choices, page)
+  if not QuestInfoFrame then return false end
+  local selected = readDialogueValue(rawget, QuestInfoFrame, "itemChoice")
+  if selected == 0 then return false end
+  -- The submitted button can stay selected until the server replies.
+  -- A redraw or another click ends this exception.
+  if page and page.submitted and not page.redrawn and page.sentChoice and selected == page.sentChoice
+      and page.quest == dialogQuestID() then return false end
+  -- Only multi-choice offers have an expected link. The count can fall
+  -- during a redraw while the player's original selection is still visible.
+  if page and page.expected and page.expected.link then return true end
+  choices = choices or QuestRelay:RewardChoiceCount()
+  if not choices or choices > 1 then return true end
+  -- A lone reward can be preselected. An out-of-range index is stale.
+  return positiveInteger(selected) and selected > choices
+end
+
+local function preferredReward(self, questId, submitted)
   if QuestRelayDB.settings.autoTurnIn ~= true then return end
-  local questId = dialogQuestID()
-  if not questId or closesPlannedQuest(self, questId) then return end
-  local choices = GetNumQuestChoices and GetNumQuestChoices() or 0
-  if choices <= 1 then
-    GetQuestReward(choices)
-    return
+  -- Blizzard asks for confirmation before charging the player. Leave that
+  -- button to them even if the live fee hasn't populated yet.
+  if QuestRelayQuestFees and QuestRelayQuestFees[questId] then return end
+  local requirements = QuestRelayCompleteHandins and QuestRelayCompleteHandins[questId]
+  if requirements and (requirements.money or 0) > 0 then return end
+  if GetQuestMoneyToGet and readDialogueValue(GetQuestMoneyToGet) ~= 0 then return end
+  -- Class quests in this table have multiple rewards even when the
+  -- client has populated only the first button (or none yet).
+  if QuestRelayClassQuestRewards and QuestRelayClassQuestRewards[questId] then
+    return explainManualReward(self, questId, "class quest")
   end
-  if QuestRelayDB.settings.autoReward ~= true then return end
-  local kind = rewardChoiceKind(questId, choices)
-  if not kind and not anyUsableChoice(choices) then kind = "unusable" end
-  if personalRewardText[kind] then
-    -- Several clients report the same reward page more than once.
-    if self.personalRewardQuest ~= questId then
-      self.personalRewardQuest = questId
-      self:Print(personalRewardText[kind] .. " Choose the reward yourself.")
+  local choices = self:RewardChoiceCount()
+  if not choices or hasManualReward(choices) then return end
+  -- After a submission, the next buttons can appear under the old ID.
+  -- Preview their ranking without imposing the previous quest's count.
+  -- The actual claim always checks the current ID, count and contact.
+  if not submitted then
+    local expected, items = expectedChoiceCount(questId)
+    if expected and choices ~= expected then return end
+    local variant = QuestRelaySharedRewardVariants and QuestRelaySharedRewardVariants[questId]
+    if variant then
+      local kind, id = dialogueContact()
+      if kind and variant.type and (kind ~= variant.type or id ~= variant.id) then return end
     end
+    if items and choices == 1 then
+      -- Single rewards normally skip the gear comparison. Still
+      -- check the button's item ID against its possibly stale link.
+      local only = self.RewardChoice and self:RewardChoice(1, true)
+      if not only or tonumber(only.link:match("item:(%d+)")) ~= items[1] then return end
+      return 1, nil, {only}
+    elseif items and not matchesRewardItems(items, rewardOffer()) then return end
+  end
+  if choices <= 1 then return choices end
+  if not questId or QuestRelayDB.settings.autoReward ~= true then return end
+  local stacks = not submitted and QuestRelayRewardStacks and QuestRelayRewardStacks[questId]
+  local kind, offers = rewardChoiceKind(choices, not (QuestRelayRewardChoices and QuestRelayRewardChoices[questId]), stacks)
+  if personalRewardText[kind] then
+    explainManualReward(self, questId, kind)
     return
   end
   -- Item data may not be cached yet; leave the choice to the player rather than
@@ -1064,21 +1286,74 @@ function QuestRelay:AutoQuestComplete()
   if kind == "unknown" then return end
   -- Prefer a real upgrade for the class, then fall back to the most valuable item.
   if self.BestUpgrade and QuestRelayDB.settings.autoUpgrade == true then
-    local upgrade, pending = self:BestUpgrade(choices, self:ActiveSpec())
+    local upgrade, pending, reason = self:BestUpgrade(choices, self:ActiveSpec(), offers)
+    if reason then return explainManualReward(self, questId, reason) end
     if pending then return end
-    if upgrade then
-      GetQuestReward(upgrade)
-      return
+    if upgrade then return upgrade, offers[upgrade].link, offers end
+  end
+  -- Tokens such as Dawn and Crusade insignias have no vendor price.
+  -- Without an upgrade there is no basis for choosing one over another.
+  local best, bestPrice = nil, 0
+  for index = 1, choices do
+    local price = offers[index].value
+    if not price then return end
+    -- A live tie can have a common winner in both readings.
+    if price > bestPrice or (stacks and best and price == bestPrice
+        and offers[index].catalogValue > offers[best].catalogValue) then
+      best, bestPrice = index, price
     end
   end
-  local best, bestPrice = nil, -1
-  for index = 1, choices do
-    local link = GetQuestItemLink and GetQuestItemLink("choice", index)
-    local price = link and select(11, GetItemInfo(link))
-    if not price then return end
-    if price > bestPrice then best, bestPrice = index, price end
+  if best then
+    -- Never substitute a recorded quantity for the live stack. If the
+    -- two readings change the winner, leave the sale decision manual.
+    if stacks then
+      for _,offer in ipairs(offers) do
+        if offer.catalogValue > offers[best].catalogValue then return explainManualReward(self, questId, "stacks") end
+      end
+    end
+    return best, offers[best].link, offers
   end
-  if best then GetQuestReward(best) end
+  explainManualReward(self, questId, "unsellable")
+end
+
+function QuestRelay:AutoQuestComplete(_, page, defer)
+  if IsShiftKeyDown and IsShiftKeyDown() then return end
+  local questId = dialogQuestID()
+  if questId and closesPlannedQuest(self, questId) then return end
+  -- Spoken delays the click. Check the choice when the window opens and
+  -- again before claiming it. A redraw can reset the selected button or
+  -- finish loading the items, but the player's choice must stay manual.
+  local index, link, ranked
+  if questId or defer then index, link, ranked = preferredReward(self, questId) end
+  local expected = page and page.expected
+  if expected and (index ~= expected.index or link ~= expected.link) then index = nil end
+  if defer and index then
+    page.expected = {index=index, link=link}
+    return true
+  end
+  if page then page.handled, page.expected = true, nil end
+  if index then
+    local title = rewardTitle()
+    if not rewardTitleMatches(questId, title) then return end
+    -- Check the exact buttons that were ranked, even if a redraw
+    -- restored the initial order by the time we submit.
+    local offer = rewardOffer(ranked)
+    if ranked and (not offer or not knownOffer(questId, offer)) then return end
+    -- A new button can load before the reported count changes. Use the
+    -- same full check here as at ranking, including zero or one choice.
+    local count = self:RewardChoiceCount()
+    if count ~= (ranked and #ranked or index) or hasManualReward(count) then return end
+    if IsShiftKeyDown and IsShiftKeyDown() then return end
+    if GetQuestMoneyToGet and readDialogueValue(GetQuestMoneyToGet) ~= 0 then return end
+    if dialogQuestID() ~= questId then return end
+    -- Spoken may be the first reader to see the actual quest ID.
+    if page then
+      if rewardChanged(page, offer, title) then return end
+      page.quest, page.offer, page.title = questId, offer, title
+    end
+    local submitted = pcall(GetQuestReward, index)
+    if page then page.submitted = submitted end
+  end
 end
 
 function QuestRelay:OnQuestAccepted(questId)
@@ -1505,7 +1780,277 @@ local dialogueActions = {
   QUEST_DETAIL = "AutoQuestDetail", QUEST_PROGRESS = "AutoQuestProgress", QUEST_COMPLETE = "AutoQuestComplete",
 }
 local dialogueText = { QUEST_DETAIL = "GetQuestText", QUEST_PROGRESS = "GetProgressText", QUEST_COMPLETE = "GetRewardText" }
-local pendingDialogue
+local frame = CreateFrame("Frame")
+local pendingDialogue, rewardPage, closedReward
+
+-- Observe the actual hand-in, including the player's own click. Selecting
+-- an item or dismissing the window alone must still allow a fresh visit.
+if hooksecurefunc and GetQuestReward then
+  pcall(hooksecurefunc, "GetQuestReward", function(index)
+    -- A manual submission can see the corrected ID before a redraw.
+    -- QUEST_FINISHED may also clear that ID before this hook runs.
+    local page = rewardPage or closedReward
+    if page then
+      page.quest = dialogQuestID() or page.closingQuest or page.quest
+      page.sent = page.quest
+      -- The player can submit the next offer while the client still
+      -- reports the old ID. Remember the buttons if that ID cannot own
+      -- them. A redraw can replace a button, or finish loading it,
+      -- between selection and submission. Keep evidence from both.
+      local offer = rewardOffer(nil, true)
+      local title = rewardTitle() or page.shownTitle
+      -- The localized window title can identify a new hand-in before
+      -- either the quest ID or the quest log title is available.
+      local changedTitle = page.title and ((page.shownTitle and page.shownTitle ~= page.title)
+        or (title and title ~= page.title))
+      local uncertainID = not page.quest or changedTitle or (title and not rewardTitleMatches(page.quest, title))
+      local selected = positiveInteger(publicValue(index))
+      page.sentOffer = nil
+      page.zeroTitle = publicValue(index) == 0 and title or nil
+      if selected then
+        for _, seen in ipairs({page.clicked or "", offer or "", page.shown or ""}) do
+          if seen ~= "" and (uncertainID or not knownOffer(page.quest, seen)) then
+            if not page.sentOffer then page.sentOffer = seen
+            elseif page.sentOffer ~= seen then page.sentOffer = page.sentOffer .. "," .. seen end
+          end
+        end
+      elseif publicValue(index) == 0 and (uncertainID or page.previousClaim or not knownOffer(page.quest, "")) then
+        -- Zero is a real submission. A second quest may have no item
+        -- buttons at all, even when the last quest had some.
+        page.sentOffer = ""
+      end
+      page.clicked = nil
+      if rewardPage then
+        page.sentChoice = selected and index or nil
+        page.redrawn = nil
+      end
+      page.handled, page.submitted, page.expected = true, true, nil
+    end
+  end)
+end
+
+-- Buff changes can move a reward across a cap during narration. Only
+-- listen to the frequent stat events while a reward page is open.
+local rewardStatEvents = {"UNIT_AURA", "UNIT_MAXHEALTH", "COMBAT_RATING_UPDATE", "PLAYER_TALENT_UPDATE"}
+local function watchRewardStats(enabled)
+  for _, event in ipairs(rewardStatEvents) do
+    if enabled then
+      local unitEvent = event == "UNIT_AURA" or event == "UNIT_MAXHEALTH"
+      if not (unitEvent and frame.RegisterUnitEvent and pcall(frame.RegisterUnitEvent, frame, event, "player")) then
+        pcall(frame.RegisterEvent, frame, event)
+      end
+    elseif frame.UnregisterEvent then
+      pcall(frame.UnregisterEvent, frame, event)
+    end
+  end
+end
+
+local function clearRewardPage(turnIn)
+  local page = rewardPage
+  if page then
+    page.shownTitle = observedRewardTitle(page, rewardTitle())
+    page.shown = observedRewardItems(page, rewardOffer(nil, true))
+  end
+  if page and not page.ended then watchRewardStats(false) end
+  -- QUEST_FINISHED can precede or follow the server's confirmation.
+  -- Keep only identity and status, never the callbacks or selection. A close
+  -- alone is not a submission. Only the hook uses the ID seen at close.
+  if page and not turnIn then
+    closedReward = {quest=page.quest, closingQuest=dialogQuestID(), offer=knownOffer(page.quest, page.offer), title=page.title,
+      confirmed=page.confirmed, previousClaim=page.previousClaim, zeroTitle=page.zeroTitle,
+      shown=page.shown, shownTitle=page.shownTitle, clicked=page.clicked, sentOffer=page.sentOffer,
+      submitted=page.submitted or (page.sent and page.sent == page.quest), handled=true, ended=true}
+  end
+  rewardPage = nil
+  -- A turn-in ends a quest, not necessarily the window. Retire its
+  -- callbacks and marks but still observe clicks and Shift until the
+  -- window closes. The next quest may already be on screen with an old ID.
+  if turnIn and page then
+    -- A confirmed manual hand-in also ends the visit. After a redraw
+    -- the same ID may already refer to the next quest's buttons, so
+    -- protect any manual gesture on that page until the window closes.
+    local finished = page.submitted or (turnIn == "QUEST_TURNED_IN" and not (closedReward and page.quest == closedReward.quest)
+      and not page.redrawn and not page.ended)
+    rewardPage = {giver=page.giver, quest=page.quest, submitted=finished, sentChoice=page.sentChoice,
+      confirmed=turnIn == "QUEST_TURNED_IN" and page.quest, previousClaim=page.previousClaim, zeroTitle=page.zeroTitle,
+      sent=turnIn == "QUEST_TURNED_IN" and page.sent,
+      shown=page.shown, shownTitle=page.shownTitle, clicked=page.clicked, sentOffer=page.sentOffer,
+      offer=page.offer, title=page.title,
+      expected=page.submitted and page.expected, handled=true, ended=true}
+  end
+  QuestRelay.personalRewardQuest = nil
+  if QuestRelay.Frame and QuestRelay.HideRewardMarks then QuestRelay:HideRewardMarks() end
+end
+
+-- A refresh can reset the selected button and Shift can be released
+-- between narration ticks. Remember either override for this visit.
+local function keepRewardManual(page)
+  -- A manual redraw cancels automation for the visit. The previous
+  -- submission still belongs to this ID, even across another close.
+  if page.submitted then page.redrawn, page.sent = true, page.quest end
+  page.handled, page.expected, page.submitted = true, nil, nil
+end
+
+-- A different quest can appear between two narration ticks and leave
+-- the old title behind. Once the identity conflicts, retire the click.
+local function checkPendingTitle(page, title)
+  if not page.expected or page.submitted or not title then return end
+  if (page.title and page.title ~= title) or (page.quest and not rewardTitleMatches(page.quest, title)) then
+    keepRewardManual(page)
+  else
+    page.title = title
+  end
+end
+
+local function manualRewardPage(page)
+  if (IsShiftKeyDown and IsShiftKeyDown()) or hasManualReward(nil, page) then
+    keepRewardManual(page)
+  end
+  return page.handled
+end
+
+-- A redraw can erase the selected index before the next narration tick.
+-- Observe the click without changing Blizzard's selection handler.
+local watchedChoices = setmetatable({}, {__mode="k"})
+local function onRewardClick(button, mouseButton)
+  if rewardPage and (not button.type or button.type == "choice") and mouseButton == "LeftButton" then
+    local shown = rewardOffer(nil, true)
+    if shown and shown ~= "" then rewardPage.clicked = shown end
+    rewardPage.shownTitle = observedRewardTitle(rewardPage, rewardTitle())
+    keepRewardManual(rewardPage)
+  end
+end
+
+local function watchRewardChoices()
+  for index = 1, 6 do
+    local button = _G["QuestInfoRewardsFrameQuestInfoItem" .. index]
+    if button and not watchedChoices[button] and button.HookScript then
+      watchedChoices[button] = pcall(button.HookScript, button, "OnClick", onRewardClick)
+    end
+  end
+end
+
+-- A different recommendation on a redraw cancels the pending choice even
+-- when the player puts the original equipment back before narration ends.
+local function checkPendingReward(page, remember)
+  if not page.expected and not remember then return end
+  local index, link = preferredReward(QuestRelay, page.quest, page.submitted)
+  if not index or (page.expected and (index ~= page.expected.index or link ~= page.expected.link)) then
+    keepRewardManual(page)
+  elseif not page.expected then
+    page.expected = {index=index, link=link}
+  end
+end
+
+-- Classic can briefly report the previous quest's ID. A correction during
+-- the same visit must not undo Shift or a click, or transfer a pending claim.
+local function updateRewardQuest(page, id, title)
+  local changed = page.quest and id and page.quest ~= id
+  -- A submitted page can lose its buttons as the ID corrects. Compare
+  -- the submitted items to the catalog even if the live list is empty.
+  local items = QuestRelayRewardChoices and QuestRelayRewardChoices[id]
+  -- The live title may be localized and the previous quest log entry
+  -- unavailable. The same unconfirmed, buttonless hand-in can briefly
+  -- appear under two IDs without any other change to the window.
+  if changed and items == 0 and page.zeroTitle and page.confirmed ~= page.quest
+      and (not title or title == page.zeroTitle) then
+    page.sentOffer = ""
+  end
+  if id and id ~= page.quest and page.sentOffer and
+      ((page.sentOffer == "" and items == 0) or sharesSubmittedReward(items, page.sentOffer)
+        or sameClosedOffer(page.sentOffer, rewardOffer())) then
+    page.handled, page.submitted, page.expected = true, true, nil
+    page.sent, page.offer, page.sentOffer = id, page.sentOffer, nil
+  elseif changed then
+    -- Consecutive turn-ins can skip the close event. The previous
+    -- offer must be settled before we allow another automatic choice.
+    page.handled, page.expected, page.submitted = not page.submitted, page.submitted and page.expected, nil
+    page.redrawn, page.sentOffer, page.clicked = nil, nil, nil
+    QuestRelay.personalRewardQuest = nil
+  end
+  page.quest = id or page.quest
+  if changed then page.previousClaim, page.zeroTitle = nil, nil end
+  return changed
+end
+
+-- Reward links and worn items can finish loading after the quest opens.
+-- Refresh labels only. A delayed callback must never claim a reward.
+local queueRewardRefresh
+local function refreshRewardMarks(page)
+  -- A new button can accept a click before we know which quest to label.
+  watchRewardChoices()
+  manualRewardPage(page)
+  page.waiting = nil
+  local id, title = dialogQuestID(), rewardTitle()
+  page.shownTitle = observedRewardTitle(page, title)
+  page.shown = observedRewardItems(page, rewardOffer(nil, true))
+  if page.submitted and (not id or id == page.quest) then checkPendingReward(page) end
+  if page.ended then
+    if not id or id == page.quest then return end
+    page.ended = nil
+    watchRewardStats(true)
+  end
+  if not id then
+    -- A redraw lost the identity of a pending claim. Restore the marks
+    -- when the ID returns, but leave this visit's choice to the player.
+    if page.quest and page.expected then page.handled = true end
+    QuestRelay:HideRewardMarks()
+    page.waiting = true
+    return true
+  end
+  if updateRewardQuest(page, id, title) then
+    -- Between consecutive turn-ins the new quest can first appear here,
+    -- before QUEST_COMPLETE. Remember this choice without submitting it.
+    page.offer, page.title, page.shownTitle = rewardOffer(), title, title
+    page.shown = page.offer
+    if not page.handled then checkPendingReward(page, true) end
+    -- Wait for another read of the new ID before painting its labels.
+    QuestRelay:HideRewardMarks()
+    page.waiting = true
+    queueRewardRefresh(page)
+    return true
+  end
+  -- A title or link can load after the player holds Shift or clicks a
+  -- choice. Keep it for the next visit, without restoring automation.
+  checkPendingTitle(page, title)
+  page.title = page.title or title
+  page.offer = page.offer or rewardOffer()
+  if not page.handled then checkPendingReward(page) end
+  page.waiting = QuestRelay:RefreshRewardMarks()
+  return page.waiting
+end
+
+-- Apply the same identity and selection checks to slash commands and the
+-- settings window as to the game's equipment and quest events.
+function QuestRelay.RefreshOpenRewards()
+  if rewardPage and QuestRelay.Frame then refreshRewardMarks(rewardPage) end
+end
+
+-- Late links and corrected IDs can arrive after the retry window.
+-- Coalesce notifications and never queue a retry from a retry.
+queueRewardRefresh = function(page)
+  if not page or not page.waiting or page.queued then return end
+  page.queued = true
+  local function refresh()
+    if rewardPage == page and page.waiting and QuestRelay.Frame then refreshRewardMarks(page) end
+    page.queued = nil
+  end
+  if C_Timer and C_Timer.After then C_Timer.After(0, refresh) else refresh() end
+end
+
+local function showRewardMarks(page)
+  local attempts = 0
+  local function refresh()
+    if rewardPage ~= page or page.refresh ~= refresh or not QuestRelay.Frame then return end
+    local pending = refreshRewardMarks(page)
+    if C_Timer and C_Timer.After and (attempts == 0 or (pending and attempts < 4)) then
+      attempts = attempts + 1
+      C_Timer.After(0.1 * attempts, refresh)
+    end
+  end
+  page.refresh = refresh
+  refresh()
+end
 
 local function spokenReads(event)
   local part = dialogueText[event] and "quests" or "gossip"
@@ -1514,33 +2059,85 @@ local function spokenReads(event)
   return not (reader and reader.ReadsItself) or reader:ReadsItself(event)
 end
 
-local function automateDialogue(event)
+-- The progress and reward events can both report the previous ID.
+-- A fresh progress page is only a hint until the choices also match.
+local function dialogueQuest(event)
+  if not dialogueText[event] then return end
+  local id = dialogQuestID()
+  if event ~= "QUEST_COMPLETE" and id and closedReward then
+    closedReward.reopened = id == closedReward.quest
+  end
+  return id
+end
+
+local function automateDialogue(event, reward)
+  local previous = pendingDialogue
   pendingDialogue = nil
-  if not QuestRelay.Frame or (IsShiftKeyDown and IsShiftKeyDown()) then return end
+  if not QuestRelay.Frame or (reward and reward.handled) then return end
+  local textAPI = dialogueText[event]
+  local page = { event = event, quest = dialogueQuest(event), giver = readDialogueValue(UnitGUID, "npc") }
+  -- Keep Shift in effect through a redraw of this page. The usual close,
+  -- acceptance and turn-in events still clear it for the next visit.
+  if previous and previous.manual and previous.event == event
+      and (not page.quest or not previous.quest or previous.quest == page.quest)
+      and (not page.giver or not previous.giver or previous.giver == page.giver) then
+    previous.quest, previous.giver = previous.quest or page.quest, previous.giver or page.giver
+    pendingDialogue = previous
+    return
+  end
+  if IsShiftKeyDown and IsShiftKeyDown() then
+    if reward then reward.handled = true else page.manual, pendingDialogue = true, page end
+    return
+  end
   local method = dialogueActions[event]
   local ok, narrates = pcall(spokenReads, event)
   if not (ok and narrates and C_Timer and C_Timer.After) then
-    QuestRelay[method](QuestRelay, event)
+    QuestRelay[method](QuestRelay, event, reward)
     return
   end
-  local textAPI = dialogueText[event]
-  local page = { event = event, quest = textAPI and dialogQuestID(), giver = readDialogueValue(UnitGUID, "npc") }
+  if reward and not QuestRelay:AutoQuestComplete(event, reward, true) then return end
   pendingDialogue = page
   local function currentPage()
-    return pendingDialogue == page and QuestRelay.Frame and not (IsShiftKeyDown and IsShiftKeyDown())
-      and (not page.quest or dialogQuestID() == page.quest)
-      and (not page.giver or readDialogueValue(UnitGUID, "npc") == page.giver)
+    if pendingDialogue ~= page or page.manual or not QuestRelay.Frame or (reward and rewardPage ~= reward) then return false end
+    if reward and manualRewardPage(reward) then
+      pendingDialogue = nil
+      return false
+    end
+    if not reward and IsShiftKeyDown and IsShiftKeyDown() then
+      page.manual = true
+      return false
+    end
+    if (page.quest and dialogQuestID() ~= page.quest)
+        or (page.giver and readDialogueValue(UnitGUID, "npc") ~= page.giver) then
+      -- The narration timer can notice a page change before a quest
+      -- event. A later redraw must not revive the pending action.
+      pendingDialogue = nil
+      if reward then
+        reward.handled, reward.waiting = true, true
+        QuestRelay:HideRewardMarks()
+      end
+      return false
+    end
+    return true
   end
   local function act()
     if not currentPage() then return end
     pendingDialogue = nil
-    QuestRelay[method](QuestRelay, event)
+    QuestRelay[method](QuestRelay, event, reward)
   end
   -- Spoken defers reading NPC menus by 0.1 seconds; selecting an entry closes
   -- the menu and cancels that read. Populated quest pages are captured at once.
   if not textAPI then C_Timer.After(0.15, act); return end
   local getText = _G[textAPI]
-  local text = readDialogueValue(getText)
+  local function dialogueBody()
+    if reward and GetTitleText then
+      local title = rewardTitle()
+      if not title then return end
+      checkPendingTitle(reward, title)
+    end
+    return readDialogueValue(getText)
+  end
+  local text = dialogueBody()
   if page.quest and text and text ~= "" then C_Timer.After(0, act); return end
 
   -- When event globals were empty, its 10-Hz watcher needs 0.4 seconds
@@ -1549,8 +2146,8 @@ local function automateDialogue(event)
   local reads, stable, lastText = 0, 0, nil
   local function waitForText()
     if not currentPage() then return end
-    page.quest = page.quest or dialogQuestID()
-    text = readDialogueValue(getText)
+    page.quest = page.quest or dialogueQuest(event)
+    text = dialogueBody()
     reads = reads + 1
     if page.quest and text and text ~= "" then
       stable = text == lastText and stable + 1 or 1
@@ -1588,7 +2185,6 @@ local function dungeonEncounterCredit(id)
   if clearOnly or QuestRelay:DungeonRunQuestsComplete(step) then QuestRelay:MarkDone(step.id, true) end
 end
 
-local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -1620,6 +2216,11 @@ frame:RegisterEvent("QUEST_GREETING")
 frame:RegisterEvent("QUEST_DETAIL")
 frame:RegisterEvent("QUEST_PROGRESS")
 frame:RegisterEvent("QUEST_COMPLETE")
+pcall(frame.RegisterEvent, frame, "QUEST_ITEM_UPDATE")
+pcall(frame.RegisterEvent, frame, "GET_ITEM_INFO_RECEIVED")
+pcall(frame.RegisterEvent, frame, "ITEM_DATA_LOAD_RESULT")
+frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+pcall(frame.RegisterEvent, frame, "MODIFIER_STATE_CHANGED")
 frame:RegisterEvent("QUEST_FINISHED")
 pcall(frame.RegisterEvent, frame, "UNIT_DIED")
 pcall(frame.RegisterEvent, frame, "GROUP_ROSTER_UPDATE")
@@ -1688,7 +2289,30 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
     local id = arg1
     if event == "QUEST_ACCEPTED" and type(arg2) ~= "nil" then id = arg2 end
     id = publicValue(id)
-    if pendingDialogue and dialogueText[pendingDialogue.event] and (not pendingDialogue.quest or pendingDialogue.quest == id) then
+    -- After a repeat has reopened, the previous turn-in can arrive
+    -- while Spoken is still reading the next progress or reward page.
+    local lateRepeat = event == "QUEST_TURNED_IN" and id and
+      ((rewardPage and rewardPage.previousRepeat == id and not rewardPage.submitted)
+        or (not rewardPage and pendingDialogue and pendingDialogue.event == "QUEST_PROGRESS"
+          and closedReward and closedReward.quest == id and closedReward.submitted and closedReward.confirmed ~= id
+          and QuestRelay.RepeatableQuests and QuestRelay.RepeatableQuests[id]))
+    if lateRepeat and rewardPage then rewardPage.previousRepeat = nil end
+    if rewardPage and not lateRepeat then
+      if not rewardPage.quest then keepRewardManual(rewardPage)
+      elseif rewardPage.quest == id then
+        -- The previous turn-in can arrive after a new reward page opens
+        -- but before its first refresh corrects the cached quest ID.
+        local current = dialogQuestID()
+        if current and current ~= id then refreshRewardMarks(rewardPage)
+        else clearRewardPage(event) end
+      end
+    end
+    if id and closedReward and id == closedReward.quest then
+      if event == "QUEST_ACCEPTED" then closedReward = nil
+      else closedReward.submitted, closedReward.confirmed = true, id end
+    end
+    if not lateRepeat and pendingDialogue and dialogueText[pendingDialogue.event]
+        and (not pendingDialogue.quest or pendingDialogue.quest == id) then
       pendingDialogue = nil
     end
     if QuestRelay.Frame and type(id) == "number" and id > 0 then
@@ -1745,21 +2369,94 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
     end
   elseif event == "HEARTHSTONE_BOUND" then
     if QuestRelay.Frame then QuestRelay:CheckHearthstoneBound() end
-  elseif dialogueActions[event] then
-    automateDialogue(event)
-    if event == "QUEST_COMPLETE" and QuestRelay.Frame then
-      QuestRelay:RefreshRewardMarks()
-      -- Item links can arrive a frame after the reward window opens.
-      if C_Timer and C_Timer.After then
-        C_Timer.After(0.1, function() QuestRelay:RefreshRewardMarks() end)
+  elseif event == "MODIFIER_STATE_CHANGED" then
+    -- A brief Shift press can fall entirely between Spoken's text checks.
+    if (pendingDialogue or rewardPage) and IsShiftKeyDown and IsShiftKeyDown() then
+      if pendingDialogue then pendingDialogue.manual = true end
+      if rewardPage then keepRewardManual(rewardPage) end
+    end
+  elseif event == "QUEST_COMPLETE" and QuestRelay.Frame then
+    local giver = readDialogueValue(UnitGUID, "npc")
+    local previous = rewardPage
+    if previous and giver and previous.giver and previous.giver ~= giver then
+      clearRewardPage()
+      previous = nil
+    end
+    -- Never submit twice against the last submitted ID. Reuse the
+    -- normal consecutive-quest checks until the new ID is readable.
+    local id = dialogQuestID()
+    local offer, title = rewardOffer(), rewardTitle()
+    local previousRepeat = previous and previous.previousRepeat
+    if not previous and closedReward then
+      local same = not id or id == closedReward.quest
+      if same and not closedReward.submitted and sameClosedOffer(closedReward.offer, offer) then
+        closedReward.offer = offer
+      end
+      local repeats = QuestRelay.RepeatableQuests
+      local again = same and closedReward.reopened and repeats and repeats[closedReward.quest]
+        and offer and offer == closedReward.offer
+      -- Both dismissed offers and repeated exchanges can reopen before
+      -- the title loads. Submission still requires a matching live title.
+      if same then title = title or closedReward.title end
+      if same and rewardChanged(closedReward, offer, title) then
+        -- Even a dismissed page can leave a stale ID on the next offer.
+        previous = closedReward
+      elseif again then
+        if closedReward.submitted and closedReward.confirmed ~= closedReward.quest then previousRepeat = closedReward.quest end
+        closedReward = nil
+      elseif closedReward.submitted then
+        previous = closedReward
       end
     end
+    local page = {giver=giver or (previous and previous.giver), quest=previous and previous.quest,
+      previousRepeat=previousRepeat, confirmed=previous and previous.confirmed,
+      zeroTitle=previous and previous.zeroTitle,
+      previousClaim=previous and (previous.submitted or previous.previousClaim),
+      offer=offer, title=title, shown=offer, shownTitle=title, sentOffer=previous and previous.sentOffer,
+      clicked=previous and previous.clicked,
+      handled=previous and previous.handled, submitted=previous and previous.submitted,
+      expected=previous and previous.expected, sent=previous and previous.sent}
+    if not updateRewardQuest(page, id, title) and previous then
+      page.redrawn = true
+      if not page.submitted and rewardChanged(previous, offer, title or previous.title) then keepRewardManual(page) end
+      -- A redraw can briefly replace a button's item. Keep the original
+      -- identity until the quest ID changes or a submission confirms it.
+      page.offer, page.title = previous.offer or offer, previous.title or title
+      page.shownTitle = observedRewardTitle(previous, title)
+      page.shown = observedRewardItems(previous, offer)
+    end
+    -- New buttons can precede their quest ID. Preview those, but do not
+    -- carry an identical redraw of a known submission into the next quest.
+    if page.submitted then
+      local duplicate = previous and id and id == previous.quest and QuestRelayRewardChoices
+        and QuestRelayRewardChoices[id] and offer == previous.offer and title == previous.title
+        and knownOffer(id, offer)
+      checkPendingReward(page, not duplicate)
+    end
+    if not previous or previous.ended then watchRewardStats(true) end
+    rewardPage = page
+    automateDialogue(event, page)
+    showRewardMarks(page)
+  elseif (event == "QUEST_ITEM_UPDATE" or event == "COMBAT_RATING_UPDATE" or event == "PLAYER_TALENT_UPDATE")
+      and rewardPage and QuestRelay.Frame then
+    refreshRewardMarks(rewardPage)
+  elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
+    queueRewardRefresh(rewardPage)
+  elseif event == "PLAYER_EQUIPMENT_CHANGED" and rewardPage and QuestRelay.Frame then
+    showRewardMarks(rewardPage)
+  elseif (event == "UNIT_AURA" or event == "UNIT_MAXHEALTH") and rewardPage and QuestRelay.Frame
+      and publicValue(arg1) == "player" and (event == "UNIT_AURA" or (QuestRelayDB.settings.gearResistance or 0) > 0) then
+    refreshRewardMarks(rewardPage)
+  elseif dialogueActions[event] then
+    if rewardPage then clearRewardPage() end
+    automateDialogue(event)
   elseif event == "GOSSIP_CLOSED" then
     lastDialogue, lastSpeaker = nil, nil
     if pendingDialogue and not dialogueText[pendingDialogue.event] then pendingDialogue = nil end
   elseif event == "QUEST_FINISHED" then
     pendingDialogue = nil
-    if QuestRelay.Frame then QuestRelay:HideRewardMarks() end
+    if closedReward then closedReward.reopened = nil end
+    clearRewardPage()
   elseif event == "UNIT_DIED" then
     if QuestRelay.Frame then QuestRelay:OnUnitDied(arg1) end
   elseif event == "PARTY_KILL" then
@@ -1775,6 +2472,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
     if QuestRelay.TrainerPurchaseBlocked then QuestRelay:TrainerPurchaseBlocked(publicValue(arg1),publicValue(arg2)) end
   elseif event == "TRAINER_SHOW" or event == "TRAINER_UPDATE" or event == "TRAINER_CLOSED" or event == "TRAINER_SERVICE_INFO_NAME_UPDATE"
     or event == "SPELLS_CHANGED" or event == "SKILL_LINES_CHANGED" then
+    if event == "SPELLS_CHANGED" or event == "SKILL_LINES_CHANGED" then QuestRelay.RefreshOpenRewards() end
     if QuestRelay.Frame and QuestRelay.UpdateTrainer then
       QuestRelay:UpdateTrainer(event)
       local step = QuestRelay:CurrentStep()
@@ -1804,11 +2502,12 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4, arg5)
     merchantVisit = nil
     if QuestRelay.Frame and QuestRelay.RefreshUI and QuestRelay.Frame:IsVisible() then QuestRelay:RefreshUI() end
   elseif event == "PLAYER_LEVEL_UP" then
+    QuestRelay.RefreshOpenRewards()
     if QuestRelay.Frame then QuestRelay:RefreshAll() end
   elseif event == "PLAYER_XP_UPDATE" then
     if QuestRelay.Frame then QuestRelay:RefreshUI() end
   elseif event == "PLAYER_LOGOUT" then
-    pendingDialogue = nil
+    pendingDialogue, rewardPage, closedReward = nil, nil, nil
     QuestRelay:UpdateProfile()
   end
 end)

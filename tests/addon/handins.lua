@@ -96,6 +96,7 @@ do
   -- at the final interaction as well as the offer, including both gossip APIs.
   local progressed,rewarded,opened=0,0,0
   CompleteQuest=function() progressed=progressed+1 end
+  GetNumQuestChoices=function() return 0 end
   GetQuestReward=function() rewarded=rewarded+1 end
   QuestRelay.RefreshRewardMarks=function() end
   C_GossipInfo.GetActiveQuests=function() return {{questID=id,isComplete=true},{questID=7824,isComplete=true}} end

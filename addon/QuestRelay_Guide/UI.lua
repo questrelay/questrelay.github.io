@@ -1218,9 +1218,10 @@ function QuestRelay:CreateSettingsWindow()
   local automation = self.SettingsPages.automation
   checkbox(automation, 0, "Take the guide's flight automatically", "autoFly")
   checkbox(automation, -30, "Accept guide quests and select matching dialogue", "autoAccept")
-  checkbox(automation, -60, "Turn in completed quests automatically", "autoTurnIn")
-  checkbox(automation, -90, "Choose quest rewards automatically", "autoReward", nil, 24)
-  checkbox(automation, -120, "Prefer gear upgrades over vendor value", "autoUpgrade", nil, 24)
+  local refreshRewards = QuestRelay.RefreshOpenRewards
+  checkbox(automation, -60, "Turn in completed quests automatically", "autoTurnIn", refreshRewards)
+  checkbox(automation, -90, "Choose quest rewards automatically", "autoReward", refreshRewards, 24)
+  checkbox(automation, -120, "Prefer gear upgrades over vendor value", "autoUpgrade", refreshRewards, 24)
   checkbox(automation, -150, "Sell junk automatically at vendors", "autoSellJunk")
   checkbox(automation, -180, "Repair equipment at vendors", "autoRepair")
   if self.TrainingSettings then
@@ -1270,11 +1271,10 @@ function QuestRelay:CreateSettingsWindow()
   checkbox(gear, -60, self.ForeverGear and "Show Hit changes and caps on tooltips"
     or "Show hit cap warning on item tooltips", "gearHitCap")
   checkbox(gear, -90, "Show off hand first when dual-wielding", "gearOffHandFirst")
-  checkbox(gear, -120, "Estimate on-use and triggered effects (~)", "gearEstimateEffects",
-    function() QuestRelay:RefreshRewardMarks() end)
+  checkbox(gear, -120, "Estimate on-use and triggered effects (~)", "gearEstimateEffects", refreshRewards)
   if #self:ClassSpecs() > 1 then
     self.SpecButton = makeButton(gear, "", 190, function()
-      if QuestRelay:NextSpec() then QuestRelay:RefreshRewardMarks() end
+      if QuestRelay:NextSpec() and refreshRewards then refreshRewards() end
     end)
     self.SpecButton:SetPoint("TOPLEFT", 0, -158)
   end
@@ -1293,7 +1293,7 @@ function QuestRelay:CreateSettingsWindow()
       local step = mouse == "RightButton" and -1 or 1
       settings[key] = mouse == "MiddleButton" and 0 or (value + step) % (#values + 1)
       control:ShowSelection()
-      QuestRelay:RefreshRewardMarks()
+      if refreshRewards then refreshRewards() end
     end)
     button:SetPoint("TOPLEFT", 148, y)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
@@ -1329,11 +1329,11 @@ function QuestRelay:CreateWeightsWindow()
   end
   for i, spec in ipairs(self:ClassSpecs()) do
     local key = spec.key
-    local button = makeButton(page, spec.label, 138, function() QuestRelay:RefreshWeightsWindow(key) end)
-    button:SetPoint("TOPLEFT", (i-1)*145, 0)
+    local button = makeButton(page, spec.label, 128, function() QuestRelay:RefreshWeightsWindow(key) end)
+    button:SetPoint("TOPLEFT", (i-1)*134, 0)
   end
-  self.WeightsLabel = label("GameFontNormal", 0, -40, 436)
-  local help = label("GameFontHighlightSmall", 0, -67, 436)
+  self.WeightsLabel = label("GameFontNormal", 0, -40, 396)
+  local help = label("GameFontHighlightSmall", 0, -67, 396)
   help:SetText("Points per stat before caps. Select a spec above to inspect it. Change your active spec on Gear.")
   self.WeightRows = {}
 end
@@ -1347,23 +1347,25 @@ function QuestRelay:RefreshWeightsWindow(preview)
   local page = self.SettingsPages.weights
   local rows = self:GearWeightRows(key)
   local height = math.max(1, math.ceil(#rows / 2))
+  -- The 396 x 355 settings page has 243 pixels below the help text.
+  local spacing = math.min(25, math.floor(243 / height))
   for i, row in ipairs(rows) do
     local line = self.WeightRows[i]
     if not line then
       local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       local value = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
       name:SetJustifyH("LEFT")
-      name:SetWidth(151)
+      name:SetWidth(140)
       value:SetJustifyH("RIGHT")
-      value:SetWidth(53)
+      value:SetWidth(50)
       line = {name, value}
       self.WeightRows[i] = line
     end
-    local x = i > height and 222 or 0
-    local y = -112 - ((i-1) % height) * 25
+    local x = i > height and 206 or 0
+    local y = -112 - ((i-1) % height) * spacing
     for k, text in ipairs(line) do
       text:ClearAllPoints()
-      text:SetPoint("TOPLEFT", x + (k == 2 and 151 or 0), y)
+      text:SetPoint("TOPLEFT", x + (k == 2 and 140 or 0), y)
       text:SetText(row[k])
       text:Show()
     end

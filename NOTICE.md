@@ -24,8 +24,59 @@ upstream code. [The preset importer](scripts/gear_presets.py) checks the
 pinned [Forever presets](https://github.com/wowsims/forever/tree/e877441dff80326cc98ac5c3095e1773d5a86f3c/ui/specs)
 and copies numeric stat and weapon weights into the catalog. The addon
 adjusts hit and expertise against boss caps without running combat simulations.
+For a zero or missing rating, Quest Relay checks for the client's
+[direct rating conversion](https://warcraft.wiki.gg/wiki/API%3AGetCombatRatingBonusForCombatRatingValue)
+before using the default conversion.
 For shields, the generator separates intrinsic block value from bonus block
 value so the addon can reconcile a client reading of either the bonus or total.
+For 84 random-enchantment shields it keeps the item level and intrinsic
+block value. For 1,671 items the catalog also stores valid suffixes and
+their stat allocations. When an enchant overlaps a roll, Quest Relay
+rounds each allocation times the item's random property points divided
+by 10,000, following [WoWSims](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/database.go#L729).
+For 149 weapons with random bonuses, it checks the level and
+suffix against the pinned database before using the weapon's speed and
+damage range. Some caster suffixes have lower weapon damage, as in the
+[WoWSims weapon selection](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/database.go#L581-L598).
+Matching these records requires a successful live stat read.
+The catalog also records 187 enchant IDs from the same two WoWSims
+databases. These include 31 enchants with spell damage or healing and
+14 with fixed percentage bonuses. Some enchants have both kinds of stats.
+Another 13 add damage per swing or shot to the enchanted weapon.
+The addon uses the enchant ID on a matching item link to fill gaps in
+the client readings. It checks each reader before merging spell stats
+so a complete total counts only once.
+
+The 168 supported sets include 42 with class-specific registrations, such
+as [Justice Battleplate](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/paladin/item_sets.go).
+The [set importer](scripts/gear_effects.py) records their piece counts and
+spell IDs, checks class restrictions and reads the corresponding numeric
+effects from the pinned spells. It keeps flat rating separate from fixed
+percentages. For example, four pieces of Justice Battleplate grant 12
+Expertise rating and five pieces of Deathbone Guardian grant 2% Expertise.
+Ability-specific bonuses still need individual evaluation.
+
+Weapon comparisons use the pinned [Hunter Auto Shot test](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/hunter/hunter_test.go#L122-L170)
+and [Assassination dagger requirement](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/rogue/talents_assassination.go#L205-L207).
+The client supplies equipped item limits through its
+[item API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/ItemDocumentation.lua).
+When the client omits the current Artisan's Tier unlock, Quest Relay uses
+the catalog maximum of two pieces.
+
+Six melee weapons with averaged stat buffs use the pinned
+[weapon proc registrations](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/common/forever/stat_bonus_procs_auto_gen.go)
+and [trigger rules](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/spelldata/resolve_proc.go#L94-L109).
+The ranged and caster presets assume no melee swings. This restriction
+does not apply to on-use effects. For Ragehammer, the linked Enrage spell
+supplies the 6% melee speed increase alongside the attack power bonus.
+The [Ragehammer test](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/common/forever/items_weapons_test.go#L608-L642)
+checks both parts of that effect.
+
+The Block adjustment follows the simulator's [shield check on equipment
+changes](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/item_swaps.go#L466)
+and [attack resolution](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/spell_outcome.go#L763).
+The comparison applies this check to both outfits, including gear that
+stays equipped when switching weapons.
 
 Where the ID and item level agree, Quest Relay takes numeric readings from
 [Efficient Games](https://efficient.games) under
@@ -35,7 +86,7 @@ and [build 71542](https://github.com/JIVESCORP/eg-link-output-wowf/blob/b0d2b4e2
 to the addon's supported stats. It fills gaps such as Dungeon Set 2 from
 the existing [Forever reward cards](src/data/reward-item-tooltips.json).
 The comparison code checks the live item before using these defaults and
-skips the catalog for random enchantments. It adds conditional bonuses only
+uses live stats for random enchantments. It adds conditional bonuses only
 for the enemy and environment selected in the character's gear settings.
 
 ### Warrior gear checks
@@ -78,6 +129,24 @@ and 65 of 66 Fury pairs, including one tie per build. For Fury it favored
 Grand Crusader's Helm (18718) over Darkrune Helm (20551). Darkrune averaged
 0.32 more DPS and the winner changed between seeds.
 
+To estimate each hand's share of dual-wield Hit above 8%, the same Fury
+setup ran 8,192 iterations per seed and configuration. The first two
+configurations used 30 extra Hit rating. Changing only Furious Precision
+from rank 0 to rank 3 isolated the off-hand gain. Rank 0 with 130 extra Hit
+rating measured the gain on both hands. All three stayed below the
+[dual-wield auto-attack cap](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/spell_outcome.go#L599-L624).
+
+| Seed | DPS at 10% main, 10% off | DPS at 10% main, 20% off | DPS at 20% main, 20% off | Off-hand share |
+| --- | ---: | ---: | ---: | ---: |
+| 1157 | 935.873 | 960.110 | 989.382 | 45.3% |
+| 6581 | 936.000 | 959.895 | 989.332 | 44.8% |
+
+Dividing the off-hand gain by the gain on both hands gives about 45%.
+Quest Relay uses this split only for the extra auto-attack weight when
+one hand reaches 27% first. The split is an approximation for other
+weapons, rotations and specs. The 4.14 weight for Fury below 8% already
+includes the effect of rank 3 Furious Precision in the test build.
+
 The [Protection Warrior Pre-BiS Balanced preset](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/ui/specs/warrior/protection/presets.ts#L50-L111)
 has 8.3% hit. Its 0.04 weight measures additional rating beyond the 8% cap.
 To measure useful hit, the [preset test](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/warrior/protection/ep_test.go)
@@ -107,6 +176,74 @@ iterations per seed (1547 and 8529). The hit column excludes Blackcrow's 0.9%.
 | 6% | Unsophisticated Hand Cannon | 1,787.53 | 364.80 |
 | 8% | Blackcrow | 1,825.79 | 363.39 |
 | 8% | Unsophisticated Hand Cannon | 1,834.23 | 364.70 |
+
+### Dual-wield weapon comparisons
+
+The Arms preset uses a two-hander and the Protection preset uses a shield.
+Their off-hand DPS weights are zero or absent. For dual-wield comparisons,
+we ran the pinned WoWSims [weapon speed calculation](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/statweight.go#L322-L408)
+on each Warrior test build above with Ravenholdt Slicer (22378) and Bone
+Slicing Hatchet (18737), without weapon enchants or stones. We requested
+8,192 iterations per seed (413 and 8741), weighing physical damage and
+pseudo-stats 0, 1, 40, 41, 43 and 44. Arms and Fury use attack power as
+the reference. Protection uses the threat and TMI mix described above.
+
+| Spec | Hand | DPS | Average damage | Seconds per swing | Shared physical damage |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Arms | Main | 5.23 | 3.61 | 126.10 | 7.28 |
+| Arms | Off | 2.45 | 0 | −22.91 | 7.28 |
+| Fury | Main | 5.17 | 1.95 | 47.88 | 7.50 |
+| Fury | Off | 2.98 | 0.41 | −20.03 | 7.50 |
+| Protection | Main | 1.07 | 0.19 | −9.24 | 1.41 |
+| Protection | Off | 0.375 | 0 | 6.05 | 1.41 |
+
+For two weapons with known speeds competing for the same hand, the addon
+replaces the preset DPS contribution with the first three terms above.
+Average damage equals DPS times speed. The speed term measures the
+difference from 2.8 seconds in the main hand or 1.7 in the off hand.
+Shared physical damage such as Talon's +2 counts once, regardless of
+which slot supplies it. With one weapon, Arms and Protection use their
+original weights of 4.69 and 1.34 per point. With two weapons they use
+7.28 and 1.41, including on gear that stays equipped during a swap.
+Fury always uses 7.50. Missing off-hand DPS weights use the measured DPS term.
+
+The Arms test uses [Weaponmaster](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/warrior/talents_arms.go#L269-L353)
+at rank five. We held both weapons' stats fixed and varied each weapon
+type from fist to axe, sword or mace for 4,096 iterations per seed.
+Relative to adding 50 attack power, axes gained 127.38 points in the
+main hand and 16.96 in the off hand. Swords gained 159.79 and 63.49.
+One or two maces gave the same 63.01 points. These estimates assume
+the preset talents and trained weapons. Below 40 weapon DPS the addon
+scales the speed and Weaponmaster terms by DPS divided by 40. With two
+maces it counts the larger scaled armor reduction once. This is a leveling
+approximation. No simulation runs inside WoW.
+
+Stat weights measure small changes within one setup. To compare two
+one-handers with a two-hander, we also measured the difference between
+the setups in WoWSims. The same pre-raid Tauren DPS builds above used
+22378 and 18737 against each of 12784, 18520, 13167 and 18759. Each run
+used 4,096 iterations per seed (213 and 8741), no weapon enchants or
+stones, and the same boss. We repeated the pair with 50 extra attack
+power to convert the mean DPS change to points.
+
+| Build | Pair DPS | Mean two-handed DPS | DPS from 50 AP | Two-handed minus pair in points | Difference from weapon weights alone |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Arms | 765.00 | 875.95 | 12.44 | +446.01 | −35.02 |
+| Fury | 872.91 | 792.28 | 16.16 | −249.44 | +75.08 |
+
+The gap between the last two columns gives an estimated 481.03 points
+for Arms using a two-hander and 324.52 for Fury using a pair. These
+amounts scale down linearly below 50 two-handed DPS or 40 off-hand DPS.
+Both sides of a swap use the same rules, including the retained weapon
+when equipping or removing a shield. Protection gets no setup bonus.
+These estimates use pre-raid talents and buffs. They are less reliable
+while leveling or playing different builds.
+
+For [Hand of Justice and Ironfoe](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/common/forever/items_weapons.go#L1285-L1311),
+we repeated the simulator's [extra attack test](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/common/forever/items_trinkets_test.go#L1171-L1226)
+using 40,000 landed off-hand swings per target family. Only Hand of
+Justice triggered from the off hand. The addon estimates unbuffed auto
+attacks, with no allowance for misses or special attacks in this estimate.
 
 ### Builds using both melee and spells
 
@@ -193,8 +330,13 @@ by ID. The fourth source field must equal 1. The December 21, 2026 snapshot
 contained 9,718 IDs, including 6,103 in the armor and weapon classes.
 Of those, 4,624 had catalog entries, 1,410 had variable enchantments and
 69 had no comparable fixed stat. Of the catalog entries, 4,604 matched the
-base fields, five matched client corrections and 15 differed. The differences
-include conditional effects recorded in spell data and weapon damage ranges.
+base fields, five matched client corrections and 15 differed. Twelve of
+those bonuses appear in the snapshot's equip spell descriptions. The
+other three have separate evidence. [Bandalar's Grasp](https://www.wowhead.com/forever/item=278209/bandalars-grasp)
+lists 98 spell power. The damage ranges for [Torturing Poker](https://www.wowhead.com/forever/item=7682/torturing-poker)
+and [Iceblade Hacker](https://www.wowhead.com/forever/item=13952/iceblade-hacker)
+give 19.7059 and 20.25 DPS using the midpoint divided by weapon speed.
+Live client DPS takes priority over these catalog estimates.
 
 The audit compares the base fields and any client corrections separately.
 It also checks the wider catalog for missing penalties and bonus block.

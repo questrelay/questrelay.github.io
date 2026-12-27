@@ -352,13 +352,22 @@ Hover an item to see its gear-score changes by spec under the **Quest Relay**
 heading. The white slot label shows which equipment you would replace. When
 you dual-wield, a **One-Hand** weapon shows **Off hand** first by default.
 To put **Main hand** first, clear **Show off hand first when dual-wielding**
-in **Settings → Gear**. Each character keeps its own choice. A two-handed
-weapon has one **Both hands** row.
+in **Settings → Gear**. Each character keeps its own choice. With a one-handed
+weapon equipped, Quest Relay also checks the shield slot or an empty off hand
+when the client confirms [Dual Wield](https://www.wowhead.com/forever/spell=674/dual-wield).
+A two-handed weapon has one **Both hands** row.
 Rings show **Ring top** and **Ring bot**, and trinkets show **Trinket top** and
 **Trinket bot**. Each row compares the item with the equipment in that position
 on your character sheet. An unused position shows **Empty slot**.
 Enable **Show stat changes on item tooltips** in the Gear
-settings to see the individual stat gains and losses under each row.
+settings to see the individual stat gains and losses under each row,
+including set bonuses. Use `/qr gear` to check the item under your mouse.
+For an equipped item it shows the current slot and score. For a replacement,
+the **swap score** includes bonuses the change would activate. For example,
+completing Dal'Rend's set adds 50 attack power to the swap. Once you equip
+both weapons, neither weapon gets that bonus in its individual score. If both slots
+hold identical copies and WoW cannot identify which one you hovered, it
+only reports that the item is equipped.
 Open **Tools → Settings → Gear weights** or type `/qr weights` to inspect
 each spec. Previewing another spec leaves your quest reward choice alone.
 Change the active spec on **Gear**. Use `/qr weights list` to print its
@@ -367,23 +376,63 @@ weights in chat.
 Quest Relay reads stats from the actual item link first. On Forever, an offline
 catalog fills in missing stats for matching fixed items, including Defense,
 stat penalties, bonus block value, regeneration, weapon DPS and speed.
+For matching items, the addon can recover missing stats from 187 known
+enchants. These include weapon damage, spell damage, healing, and percentage bonuses
+such as the 3% ranged Hit on a Biznicks scope. Other enchants still
+depend on the stats WoW reports.
 The [gear audit](NOTICE.md#cross-checking-player-seen-equipment) checks these
-values against items seen by ForeverDB players. Random rolls, bonus variants and items
-with a different item level use the game's data. When Defense, weapon DPS
-or speed is still unknown, Quest Relay can read the English tooltip.
+values against items seen by ForeverDB players. The game supplies random rolls,
+bonus variants and items with a different item level. For a known roll, Quest
+Relay checks the suffix and item level to fill in missing bonuses and tell
+an enchant bonus from a total that already includes it. For 84 shields with random
+rolls, the catalog also supplies the shield's base block value. For 149
+weapons, a matching random suffix identifies the correct damage range
+and speed. When Defense, weapon DPS or speed is still unknown, Quest
+Relay can read the English tooltip.
 Gear comparisons and reward choices use the same values. They account for
 supported set bonuses gained or lost when swapping gear. **Item score change**
 compares a replacement with the gear it would displace for each spec. A +50%
 score can mean a much smaller change in total DPS, healing or survivability.
 If the equipped gear scores zero or less, the comparison shows the change in
 score points. For example, `~+1.83 pts` means an estimated gain of 1.83 points.
-Compare items within a spec. Different specs use different units. The addon
-checks known unique-equipped limits and waits for missing weapon information
-before choosing a quest reward.
+Compare items within a spec. Different specs use different units. Quest Relay
+checks known equip limits across rings, trinkets, weapons and armor. It uses
+your current limit when WoW reports a lower unlock for crafted armor. If WoW
+reports that you cannot use an item, the tooltip flags it and you can still
+compare its stats. Quest Relay waits for missing item links, item levels
+needed to identify the gear, and any swing speed needed to value bonus attacks.
+
+When a Warrior compares two one-handed weapons while dual wielding, the
+addon estimates each swap using that hand's weapon DPS, average damage per
+swing and swing speed. The same weapon can help in one hand and hurt in
+the other. Arms assumes the preset's five points in Weaponmaster when WoW
+reports the weapon types. A second mace gives no extra armor ignore.
+Switching to a shield or a two-hander also updates the value of the other
+weapon and any bonus physical damage on gear you keep equipped.
+Arms and Fury use estimates from pre-raid comparisons of weapon setups.
+For Fury, the off-hand score includes the dual-wield bonus, scaled down
+for weapons below 40 DPS. This applies to both the equipped weapon and
+its replacement.
+The `~` marks these estimates. A small difference can reverse with buffs
+or talents. [Warrior weapon checks](NOTICE.md#dual-wield-weapon-comparisons)
+describe the test builds and their limits.
+
+Off-hand weapon comparisons respect your dual wield training. If you know
+Mutilate and wield two daggers, the Assassination comparison warns when
+a swap would disable Mutilate. Automatic upgrade selection for that spec
+skips the swap. Hunters get credit for stats on thrown weapons, but their
+damage and speed contribute nothing to Auto Shot. For bows, crossbows and
+guns, Quest Relay limits the points for firing rate to the points for base
+weapon DPS. This estimate keeps a fast starter bow from earning the full
+level-60 speed bonus. Scopes add damage per shot separately.
+If the game cannot confirm an ability that could change the recommended
+reward, you choose the item.
 
 On Forever, **Gear weights** shows where each spec's numbers come from.
 All 27 specs use tables built ahead of time. These include defensive and
 healing stats, with zero points for item level and unlisted stats.
+For flat Health bonuses, a spec with a Stamina weight and no separate Health
+weight values 10 Health like 1 Stamina.
 The [published WoWSims presets](https://github.com/wowsims/forever/tree/e877441dff80326cc98ac5c3095e1773d5a86f3c/ui/specs)
 cover 17 specs. For example, +4 Defense gives Protection Warriors 1.28 points under
 Pre-BiS Balanced. Arms and Fury give it zero.
@@ -414,37 +463,81 @@ On Forever, built-in gear comparisons and reward choices assume **a boss
 three levels above you**. The addon reads your hit and expertise for each
 tooltip or reward list. Every slot uses the Hit you would have after the
 swap, including set bonuses and both weapons when equipping a two-hander.
-The score uses these caps automatically.
+The score uses these caps automatically. If you have zero rating, the addon
+asks WoW how much ten rating would grant. When the client provides no
+conversion, it assumes ten rating per percentage point.
 
 Turn on **Settings → Gear → Show Hit changes and caps on tooltips** to see
 your selected spec's current Hit, projected Hit and boss cap for each swap.
 For example, replacing Blackcrow with a gun that has no Hit takes melee
 specials from 8.0% to 7.1%. The preview highlights results below the cap in
 gold. Temporary effects count toward estimated scores and stay out of the
-permanent Hit preview. Stat changes still show the full rating on the gear.
+permanent Hit preview. Stat changes show the full rating change before
+caps. When a swap adds or removes a fixed percentage of Hit or Expertise,
+the stat line combines it with the rating change and shows the net percent.
+Fixed Crit and Block Chance bonuses show their percentages separately
+from rating changes. The line distinguishes melee and ranged Crit from
+spell Crit, even when both bonuses carry the same score.
+
+Block and Block Value count toward an upgrade only while you have a
+shield equipped. Equipping or removing a shield also changes the value of
+Block on gear you keep. The stat line still lists the item's Block bonuses.
+
+When you dual wield, the preview shows **Main hand** and **Off hand**
+separately. The [Forever character sheet](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrameStats.lua)
+shows the highest Hit value in its headline. With 5.1% melee Hit and a
+10% off-hand bonus, it shows 15.1%. Your main-hand specials still need
+2.9 percentage points to reach the boss cap. Losing 1% Hit on a necklace
+would bring those hands to 4.1% and 14.1% respectively.
 
 With trained weapon skill, the [WoWSims attack tables](https://github.com/wowsims/forever/blob/e877441dff80326cc98ac5c3095e1773d5a86f3c/sim/core/target.go#L558-L605)
 give an 8% hit cap for melee specials and ranged attacks, 17% for spells
 and 6.5% expertise to prevent dodges. Up to 8%, Fury uses 4.14 points per hit
 rating and Protection Warrior uses 1.06. These values come from
 [pre-raid Warrior tests](NOTICE.md#warrior-gear-checks). With a shield or a
-two-hander, extra melee hit above 8% scores zero. From 8% to 27% while dual
-wielding, Fury uses 1.69 points per hit rating.
+two-hander, extra melee hit above 8% scores zero. While dual wielding,
+Fury gets 1.69 points per rating above 8% while both hands can benefit.
 Other dual wielders get one-third of the melee weight above 8% for auto attacks.
+Each hand stops benefiting at 27%. Quest Relay estimates that the main
+hand contributes 55% of this extra value and the off hand 45%. Switching
+weapons also recalculates the value of Hit on the gear you keep. If WoW
+hides the off-hand modifier, the addon uses main-hand Hit as an estimate.
 Rogues, Enhancement Shamans, and Retribution and Protection Paladins
 [split hit between melee and spells](NOTICE.md#builds-using-both-melee-and-spells).
 Extra hit can still help spells after melee specials stop missing.
 Protection gets half credit for expertise between 6.5% and 14% against a
 boss that can parry. Other melee specs assume attacks from behind on bosses.
+Expertise rating benefits both weapons regardless of which item supplies it.
+If the hands reach their caps at different times, Quest Relay estimates
+the benefit using the same 55% main-hand and 45% off-hand split. When
+replacing a shield with a weapon, Quest Relay keeps a positive off-hand
+reading that covers the shared rating, including any extra bonus for
+that hand. When an off-hand reading is missing, the
+estimate uses shared Expertise rating and known set bonuses, up to the
+main-hand total. In Mount Hyjal, Hyjal Summit and The Barrow Deeps it
+also includes the 2% bonus from an active Flask of Natural Precision.
+
 If WoW hides your Hit rating, Quest Relay estimates it from equipped items,
-active set bonuses and any readable Hit modifiers. A tooltip note and a
-`~` flag the estimate. Buffs or talents that WoW hides can change the result.
+active set bonuses and any readable Hit modifiers. A zero or missing modifier
+triggers a check for fixed bonuses such as Trueaim Gauntlets' ranged Hit.
+When WoW reports zero Hit or Expertise, Quest Relay also checks for
+rating on equipped gear before treating the character as having none.
+Quest Relay assumes a nonzero modifier already includes these bonuses.
+It removes Eye of the Beast's temporary spell Hit from the permanent total
+when it can identify the buff. A `~` flags estimates. Buffs or talents that
+WoW hides can change the result.
 If equipped item data is missing too, affected comparisons show **Hit
 unavailable** and automatic upgrade selection waits for item data.
 
 Under **Settings → Gear**, choose an **Enemy type** or **Environment** to include matching bonuses.
-**Incoming magic** values one resistance using your maximum health and direct
-hits from that boss. These three options leave situational
+**Incoming magic** values one resistance against direct hits from that boss.
+It estimates how a swap changes maximum health from Stamina and flat Health,
+including set bonuses. That change also affects the value of resistance on
+gear you keep. With effect estimates enabled, the calculation uses average
+Stamina from Mark of the Chosen. When WoW reports the active buff, Quest
+Relay removes its temporary 21 Stamina from the starting health total
+to avoid counting it twice. The estimate assumes 10 Health per Stamina and leaves out
+buffs that multiply the extra health. These three options leave situational
 bonuses out by default. Click to cycle forward, right-click to go back or
 middle-click to reset.
 
@@ -455,7 +548,10 @@ recorded rates or swing speed. Bonus swings use the main hand's base damage.
 On Forever, only builds with an independent damage weight score direct
 damage from trinkets. The tooltip flags missing estimates. Timed marks assume
 you keep attacking the same target. Percentage-based effects generally assume one
-eligible event every two seconds. For example, **Force of Will** uses
+eligible event every two seconds. Only melee builds get credit for stat
+buffs that require hitting with a melee weapon. **Hand of Justice** uses the swing speeds
+of both equipped melee weapons to estimate how often it grants an extra
+main-hand attack. **Ironfoe** uses its own swing speed. **Force of Will** uses
 [combat log measurements](https://github.com/wowsims/forever/pull/1114)
 and averages about 7.9 damage prevented per five seconds at that pace.
 Protection Paladin uses the measured value of reducing damage taken.
@@ -484,10 +580,32 @@ Quest Relay does nothing automatically until you choose it. Under
 the guide's quests, turn in completed quests, choose quest rewards, sell junk,
 repair equipment and buy planned training. Repairs use your character's money
 and are skipped if you can't afford the full bill. Reward choices prefer gear
-upgrades over vendor value when you check that option, and only count an
-upgrade your character can use. You always choose the reward yourself on class
+upgrades over vendor value when you check that option. This includes better
+gear you can wear after leveling up. Class and proficiency restrictions
+still apply. If WoW flags higher-level gear as unusable and Quest Relay
+can't confirm why, you choose the reward yourself. A question mark on
+a reward means Quest Relay can't score its special effect. With upgrade preference on, you
+choose that reward yourself. The vendor comparison uses the total value
+of each stack. If no upgrade is selected and none of the choices can be
+sold, you choose the reward. A quest that charges money waits for your confirmation.
+If WoW shows fewer choices than the quest offers or the color of a requirement
+is still loading, Quest Relay leaves the choice to you. It retries the marks for up to a second.
+It refreshes missing marks when WoW finishes loading item data.
+While the reward window is open, it also checks the marks when your
+equipment, buffs, combat ratings or reward choices change.
+The choice stays yours even if WoW redraws the reward window. When Spoken
+delays a turn-in, Quest Relay checks the reward again before claiming it.
+If you click a choice, press Shift, or the recommendation changes, it
+leaves the window open.
+If WoW still shows the previous quest's ID, Quest Relay waits for the
+new ID before choosing a reward. For every quest in the catalog it also
+checks the number of choices and their item IDs, in any display order.
+A known repeatable exchange can use the
+same ID again after a fresh offer or progress screen with matching rewards.
+You always choose the reward yourself on class
 quests, when no reward is usable, and when a quest offers a mount, companion
-pet, bag, recipe, trinket, tabard, shirt, or a rare or epic item. `/qr auto`
+pet, bag, recipe, profession book, Field Duty assignment, trinket, tabard,
+shirt, or a rare or epic item. `/qr auto`
 switches accepting, turning in and reward choices on or off together.
 
 **Accept guide quests and select matching dialogue** also handles supported
@@ -498,7 +616,8 @@ wording is unfamiliar or more than one option matches, choose the line
 yourself. Dialogue matching currently uses English menu text.
 
 Hold **Shift** while you talk to a quest giver or flight master to handle that
-conversation yourself, even with automation on.
+conversation yourself, even with automation on. If WoW redraws the same quest
+page after you release Shift, your choice stays in effect.
 
 Settings are saved per character. Since version 0.0.91 every automatic action
 starts off, also for players who had them on. The first time each character
