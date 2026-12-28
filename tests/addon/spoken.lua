@@ -50,6 +50,24 @@ local function reset()
   QuestRelayDB.settings.autoAccept,QuestRelayDB.settings.autoTurnIn=true,true
 end
 
+-- First interaction of the session. There is no previous submission to
+-- protect while the reward page waits for its quest ID.
+do
+  local spoken, title = Spoken, GetTitleText
+  Spoken, GetTitleText = nil, GetQuestText
+  reset()
+  currentID,text=0,"Guarding Secrets"
+  fire("QUEST_COMPLETE")
+  flush()
+  assert(#actions==0,"a readable title alone cannot authorize a reward")
+  currentID=4882
+  for _=1,10 do flush() end
+  assert(#actions==1 and actions[1]=="reward","a missing quest ID can load after the title without Spoken")
+  fire("QUEST_TURNED_IN",4882)
+  fire("QUEST_FINISHED")
+  Spoken, GetTitleText = spoken, title
+end
+
 for _,event in ipairs({"GOSSIP_SHOW","QUEST_GREETING","QUEST_DETAIL","QUEST_PROGRESS","QUEST_COMPLETE"}) do
   reset()
   fire(event)
@@ -223,6 +241,92 @@ for _,off in ipairs({"module","part","autoplay"}) do
   fire("QUEST_DETAIL");assert(actions[1]=="accept" and #timers==0, off.." should preserve immediate automation")
   Spoken,spokenPart,autoplay=main,true,true
 end
+-- A quest can finish populating after QUEST_COMPLETE even without Spoken.
+-- Wait for the title before claiming it and cancel if the player takes over.
+dofile("addon/QuestRelay_Guide/Handins.lua")
+-- Bodley offers only the Complete Quest button. Reading outside the live
+-- list can return placeholder item data even though no choice is shown.
+do
+  local oldInfo, oldPanel, oldTitle = GetQuestItemInfo, QuestInfoFrame, GetTitleText
+  local rewards = CreateFrame("Frame")
+  rewards.ItemChooseText = CreateFrame("Frame",nil,rewards)
+  rewards.ItemChooseText:Hide()
+  local button = CreateFrame("Button",nil,rewards)
+  button.type = "choice"
+  button:Hide()
+  rewards.RewardButtons = {button}
+  QuestInfoFrame = {rewardsFrame=rewards, itemChoice=0}
+  GetTitleText = GetQuestText
+  function GetQuestItemInfo() return "",134400,1,0,true,0 end
+  for _,mode in ipairs({"visible","late","shift","complete"}) do
+    reset()
+    currentID,text=8960,"Bodley's Unfortunate Fate"
+    button:SetShown(mode=="visible")
+    heldShift=mode=="shift"
+    fire("QUEST_COMPLETE")
+    assert(#actions==0,"let Spoken read Bodley's reward text")
+    if mode=="late" then rewards.ItemChooseText:Show() end
+    heldShift=false
+    for _=1,10 do flush() end
+    if mode=="complete" then
+      assert(#actions==1 and actions[1]=="reward", "Bodley's empty reward panel must complete automatically")
+      fire("QUEST_TURNED_IN",8960)
+    else
+      assert(#actions==0,"Bodley must stay manual on "..mode)
+    end
+    fire("QUEST_FINISHED")
+    rewards.ItemChooseText:Hide()
+  end
+  -- Egg Freezing shows an Eggscilloscope under "You will receive".
+  -- Its visible button is a guaranteed item, not a selectable reward.
+  reset()
+  currentID,text=4734,"Egg Freezing"
+  button.type="reward"
+  button:Show()
+  function GetQuestItemInfo(kind, index)
+    if kind=="reward" and index==1 then return "Eggscilloscope",1,1,1,true,12144 end
+    return "",134400,1,0,true,0
+  end
+  fire("QUEST_COMPLETE")
+  assert(#actions==0,"Spoken should capture Egg Freezing before turn-in")
+  for _=1,10 do flush() end
+  assert(#actions==1 and actions[1]=="reward","a guaranteed Eggscilloscope must not block Egg Freezing")
+  fire("QUEST_TURNED_IN",4734)
+  fire("QUEST_FINISHED")
+  GetQuestItemInfo, QuestInfoFrame, GetTitleText = oldInfo, oldPanel, oldTitle
+end
+local spoken = Spoken
+Spoken, GetTitleText = nil, GetQuestText
+for _,interruption in ipairs({"shift","close","other quest","wrong title","none"}) do
+  reset()
+  -- Give the deliberately conflicting title a separate ID. A stale ID
+  -- with two different titles must remain blocked across a close.
+  currentID,text=interruption=="wrong title" and 2966 or 4122,""
+  fire("QUEST_COMPLETE")
+  assert(#actions==0, "wait for a readable reward title")
+  if interruption=="shift" then
+    heldShift=true; fire("MODIFIER_STATE_CHANGED"); heldShift=false
+  elseif interruption=="close" then fire("QUEST_FINISHED")
+  elseif interruption=="other quest" then currentID=8960 end
+  text=interruption=="wrong title" and "The Final Piece" or "Grark Lorkrub"
+  for _=1,10 do flush() end
+  if interruption=="none" then
+    assert(#actions==1 and actions[1]=="reward","a delayed matching title must allow one free hand-in without Spoken")
+  else
+    assert(#actions==0,"cancel a delayed hand-in on "..interruption)
+  end
+  fire("QUEST_FINISHED")
+end
+-- An unidentified redraw directly after an unconfirmed submission
+-- must not schedule another request, even when an ID appears later.
+reset()
+currentID,text=0,"Guarding Secrets"
+fire("QUEST_COMPLETE");flush()
+currentID=4882
+for _=1,10 do flush() end
+assert(#actions==0,"a late ID cannot replace an unconfirmed hand-in")
+fire("QUEST_FINISHED")
+Spoken, GetTitleText = spoken, savedTitle
 reset(); local key="protected quest ID"
 function issecretvalue(value) return value==key end
 currentID=key;fire("QUEST_DETAIL");flush()

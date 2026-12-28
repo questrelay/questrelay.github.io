@@ -1149,6 +1149,7 @@ function QuestRelay:PrintHelp()
   self:Print("|cffe3bc64/qr route|r show or hide ground paths on the world map")
   self:Print("|cffe3bc64/qr fly|r take the guide's flight automatically at the flight master")
   self:Print("|cffe3bc64/qr auto|r accept, turn in and pick rewards automatically")
+  self:Print("|cffe3bc64/qr auto status|r check automation and the open quest without changing settings")
   self:Print("Hold |cffe3bc64Shift|r while talking to a quest giver or flight master to skip automation once")
   self:Print("|cffe3bc64/qr upgrade|r prefer gear upgrades over vendor value")
   self:Print("|cffe3bc64/qr spec|r cycle the gear profile for this class")
@@ -1242,6 +1243,8 @@ SlashCmdList["QUESTRELAY"] = function(message)
   elseif command == "fly" or command == "autofly" then
     setOption("autoFly", QuestRelayDB.settings.autoFly ~= true)
     QuestRelay:Print(QuestRelayDB.settings.autoFly == true and "Automatic flight on." or "Automatic flight off.")
+  elseif command == "auto" and rest:lower() == "status" then
+    QuestRelay:PrintQuestAutomationStatus()
   elseif command == "auto" then
     local on = not (QuestRelayDB.settings.autoAccept == true
       and QuestRelayDB.settings.autoTurnIn == true

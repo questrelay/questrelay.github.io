@@ -1023,12 +1023,13 @@ end
 
 -- A previous window may have closed before its title was readable.
 -- Check the live localized title and the catalog independently.
-local function rewardTitleMatches(id, title)
-  if not title then return not GetTitleText end
+local function rewardTitleMatches(id, title, requireKnown)
+  if not title then return not requireKnown and not GetTitleText end
   local ids = QuestRelayProtectedTitleIds and QuestRelayProtectedTitleIds[title]
   if ids and not (ids == id or (type(ids) == "table" and ids[id])) then return false end
   local expected = C_QuestLog and readDialogueValue(C_QuestLog.GetTitleForQuestID, id)
-  return type(expected) ~= "string" or not expected:find("%S") or expected == title
+  if type(expected) == "string" and expected:find("%S") then return expected == title end
+  return not requireKnown or ids ~= nil
 end
 
 local function rewardOffer(ranked, remember)
@@ -1131,26 +1132,40 @@ local function observedRewardItems(page, offer)
   return seen
 end
 
+-- Only probe slots beyond GetNumQuestChoices. During a redraw an actual
+-- item can appear there before the count catches up.
+local function extraRewardItem(index)
+  local link = readDialogueValue(GetQuestItemLink, "choice", index)
+  if type(link) == "string" and link ~= "" then return "link" end
+  if not GetQuestItemInfo then return end
+  local ok, name, icon, count, quality, usable, id = pcall(GetQuestItemInfo, "choice", index)
+  if not ok then return end
+  name, icon, count = publicValue(name), publicValue(icon), publicValue(count)
+  quality, usable, id = publicValue(quality), publicValue(usable), publicValue(id)
+  -- Forever returns a usable stack of one for an unused slot (observed
+  -- on Bodley's Unfortunate Fate). Only ignore that exact placeholder.
+  if name == "" and icon == 134400 and count == 1 and quality == 0 and usable == true and id == 0 then return end
+  if positiveInteger(id) or (type(name) == "string" and name:find("%S")) then return "item" end
+  if count == 0 and (not icon or icon == 0 or icon == 134400)
+      and (not quality or quality == 0 or quality == 1) then return end
+  if positiveInteger(count) or positiveInteger(quality) or positiveInteger(icon)
+      or (type(icon) == "string" and icon:find("%S")) then return "loading item" end
+end
+
 function QuestRelay:RewardChoiceCount()
   local n = readDialogueValue(GetNumQuestChoices)
-  if n ~= 0 and not positiveInteger(n) then return end
-  -- A redraw can report fewer choices while the other items load out
-  -- of order. A stack or icon can appear before the name and link.
-  -- Older clients can omit the ID entirely.
+  if n ~= 0 and not positiveInteger(n) then return nil, "count unavailable" end
   if QuestInfoFrame then
+    local rewards = QuestInfoFrame.rewardsFrame
+    local prompt = rewards and rewards.ItemChooseText
+    if n == 0 and prompt and readDialogueValue(prompt.IsVisible, prompt) then return nil, "choice prompt visible" end
     for index = n + 1, 6 do
-      local extra = readDialogueValue(GetQuestItemLink, "choice", index)
-      if type(extra) == "string" and extra ~= "" then return end
-      if GetQuestItemInfo then
-        local ok, name, icon, count, quality, _, id = pcall(GetQuestItemInfo, "choice", index)
-        if ok then
-          name, icon = publicValue(name), publicValue(icon)
-          if positiveInteger(publicValue(id)) or positiveInteger(publicValue(count))
-              or positiveInteger(publicValue(quality)) or positiveInteger(icon)
-              or (type(icon) == "string" and icon:find("%S"))
-              or (type(name) == "string" and name:find("%S")) then return end
-        end
+      local button = rewards and rewards.RewardButtons and rewards.RewardButtons[index]
+      if button and button.type == "choice" and readDialogueValue(button.IsVisible, button) then
+        return nil, "visible choice " .. index
       end
+      local extra = extraRewardItem(index)
+      if extra then return nil, extra .. " in slot " .. index end
     end
   end
   return n
@@ -1235,18 +1250,32 @@ local function hasManualReward(choices, page)
   if page and page.expected and page.expected.link then return true end
   choices = choices or QuestRelay:RewardChoiceCount()
   if not choices or choices > 1 then return true end
+  -- A page with no reward buttons can leave the last quest's selection
+  -- in QuestInfoFrame. Require the catalog and live title to agree first.
+  if choices == 0 and positiveInteger(selected) then
+    local id, title = dialogQuestID(), rewardTitle()
+    if expectedChoiceCount(id) == 0 and rewardTitleMatches(id, title, true) then return false end
+  end
   -- A lone reward can be preselected. An out-of-range index is stale.
   return positiveInteger(selected) and selected > choices
 end
 
+local function freeHandIn(questId)
+  -- The live fee can still be missing when a paid quest opens.
+  if QuestRelayQuestFees and QuestRelayQuestFees[questId] then return false end
+  local requirements = QuestRelayCompleteHandins and QuestRelayCompleteHandins[questId]
+  if requirements and (requirements.money or 0) > 0 then return false end
+  if not GetQuestMoneyToGet then return true end
+  -- The reward panel can report no fee as nil. Keep failed or restricted
+  -- reads distinct from that successful response, including at submission.
+  local ok, fee = pcall(GetQuestMoneyToGet)
+  if not ok or (issecretvalue and issecretvalue(fee)) then return false end
+  return fee == nil or (type(fee) == "number" and fee <= 0)
+end
+
 local function preferredReward(self, questId, submitted)
   if QuestRelayDB.settings.autoTurnIn ~= true then return end
-  -- Blizzard asks for confirmation before charging the player. Leave that
-  -- button to them even if the live fee hasn't populated yet.
-  if QuestRelayQuestFees and QuestRelayQuestFees[questId] then return end
-  local requirements = QuestRelayCompleteHandins and QuestRelayCompleteHandins[questId]
-  if requirements and (requirements.money or 0) > 0 then return end
-  if GetQuestMoneyToGet and readDialogueValue(GetQuestMoneyToGet) ~= 0 then return end
+  if not freeHandIn(questId) then return end
   -- Class quests in this table have multiple rewards even when the
   -- client has populated only the first button (or none yet).
   if QuestRelayClassQuestRewards and QuestRelayClassQuestRewards[questId] then
@@ -1344,7 +1373,7 @@ function QuestRelay:AutoQuestComplete(_, page, defer)
     local count = self:RewardChoiceCount()
     if count ~= (ranked and #ranked or index) or hasManualReward(count) then return end
     if IsShiftKeyDown and IsShiftKeyDown() then return end
-    if GetQuestMoneyToGet and readDialogueValue(GetQuestMoneyToGet) ~= 0 then return end
+    if not freeHandIn(questId) then return end
     if dialogQuestID() ~= questId then return end
     -- Spoken may be the first reader to see the actual quest ID.
     if page then
@@ -1783,6 +1812,30 @@ local dialogueText = { QUEST_DETAIL = "GetQuestText", QUEST_PROGRESS = "GetProgr
 local frame = CreateFrame("Frame")
 local pendingDialogue, rewardPage, closedReward
 
+-- Read the open window without running reward selection or changing a pending action.
+function QuestRelay:PrintQuestAutomationStatus()
+  local settings = QuestRelayDB.settings
+  local function on(value) return value == true and "on" or "off" end
+  self:Print("Accept " .. on(settings.autoAccept) .. " · Turn in " .. on(settings.autoTurnIn)
+    .. " · Pick rewards " .. on(settings.autoReward) .. " · Prefer upgrades " .. on(settings.autoUpgrade))
+  local id = dialogQuestID()
+  if not id then return self:Print("No quest ID is visible.") end
+  local choices, incomplete = self:RewardChoiceCount()
+  local expected = expectedChoiceCount(id)
+  local status = {}
+  if incomplete then status[#status+1] = incomplete end
+  if not rewardTitleMatches(id, rewardTitle()) then status[#status+1] = "title missing or mismatched" end
+  if not freeHandIn(id) then status[#status+1] = "fee required or unreadable" end
+  if closesPlannedQuest(self, id) then status[#status+1] = "would close a planned quest" end
+  if choices and not knownOffer(id, rewardOffer()) then status[#status+1] = "items missing or mismatched" end
+  if choices and hasManualReward(choices, rewardPage) then status[#status+1] = "selection already made" end
+  if rewardPage and rewardPage.submitted then status[#status+1] = "submitted"
+  elseif rewardPage and rewardPage.handled then status[#status+1] = "left for manual turn-in"
+  elseif pendingDialogue then status[#status+1] = "waiting for dialogue" end
+  self:Print("Quest " .. id .. " · Choices " .. (choices or "incomplete") .. " · Expected "
+    .. (expected or "unknown") .. (#status > 0 and " · " .. table.concat(status, " · ") or ""))
+end
+
 -- Observe the actual hand-in, including the player's own click. Selecting
 -- an item or dismissing the window alone must still allow a fresh visit.
 if hooksecurefunc and GetQuestReward then
@@ -2091,7 +2144,12 @@ local function automateDialogue(event, reward)
   end
   local method = dialogueActions[event]
   local ok, narrates = pcall(spokenReads, event)
-  if not (ok and narrates and C_Timer and C_Timer.After) then
+  -- QUEST_COMPLETE can arrive before the ID or title. Use the same cancellable
+  -- pending action as narration, even when Spoken isn't reading this page.
+  local reading = ok and narrates
+  local waitForIdentity = not reading and reward and GetTitleText
+    and ((page.quest and not rewardTitle()) or (not page.quest and reward.title))
+  if not (C_Timer and C_Timer.After and (reading or waitForIdentity)) then
     QuestRelay[method](QuestRelay, event, reward)
     return
   end
@@ -2134,6 +2192,7 @@ local function automateDialogue(event, reward)
       local title = rewardTitle()
       if not title then return end
       checkPendingTitle(reward, title)
+      if waitForIdentity then return title end
     end
     return readDialogueValue(getText)
   end
@@ -2155,7 +2214,11 @@ local function automateDialogue(event, reward)
       stable = 0
     end
     lastText = text
-    if stable >= 6 or (reads >= 30 and stable == 0) then
+    if waitForIdentity then
+      if page.quest and text then act()
+      elseif reads < 10 then C_Timer.After(0.1, waitForText)
+      else pendingDialogue = nil end
+    elseif stable >= 6 or (reads >= 30 and stable == 0) then
       act()
     elseif reads < 36 then
       C_Timer.After(0.1, waitForText)

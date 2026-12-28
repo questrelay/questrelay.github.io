@@ -738,6 +738,69 @@ do
   local cost, id, claim = GetQuestMoneyToGet, GetQuestID, GetQuestReward
   dofile("addon/QuestRelay_Guide/Handins.lua")
   do
+    -- The reward panel can have no money value after the progress page.
+    local originalTitle = GetTitleText
+    function GetQuestID() return 4122 end
+    function GetTitleText() return "Grark Lorkrub" end
+    function GetQuestMoneyToGet() return nil end
+    assert(complete({}) == 0, "an absent fee on a free hand-in must not require a manual click")
+    function GetQuestMoneyToGet() return 100 end
+    function issecretvalue(v) return v == 100 end
+    assert(not complete({}), "a restricted fee must stay manual")
+    issecretvalue = nil
+    function GetQuestID() return 4463 end
+    GetTitleText = originalTitle
+    function GetQuestMoneyToGet() end
+    assert(not complete({}), "an absent live fee must not erase a catalog charge")
+    GetQuestMoneyToGet = cost
+    function GetQuestID() return 4122 end
+    function GetTitleText() return "Grark Lorkrub" end
+    QuestInfoFrame.itemChoice = 1
+    assert(complete({}) == 0, "a selection from the last quest cannot block a verified choice-free page")
+    function GetTitleText() return "Unverified quest" end
+    assert(not complete({}), "do not disregard a selection without evidence of the quest's identity")
+    function GetTitleText() return "Grark Lorkrub" end
+    QuestInfoFrame.itemChoice = 0
+    local savedInfo = GetQuestItemInfo
+    function GetQuestItemInfo() return nil,134400,0,0,false,0 end
+    assert(complete({}) == 0, "empty choice slots with a question mark are not rewards")
+    function GetQuestItemInfo() return nil,0,0,1,false,0 end
+    assert(complete({}) == 0, "default quality on an empty slot must not block completion")
+    -- Live Forever values from quest 8960. Unused indexes have quantity
+    -- one and the usable flag set even when there are zero choices.
+    function GetQuestItemInfo() return "",134400,1,0,true,0 end
+    assert(complete({}) == 0, "Forever's empty slot must not look like a reward stack")
+    function GetQuestItemInfo() return "",134400,1,0,true,6448 end
+    assert(not complete({}), "a positive item ID still indicates a loading reward")
+    function GetQuestItemInfo() return "Tail Spike",134400,1,0,true,0 end
+    assert(not complete({}), "a named reward cannot be mistaken for the placeholder")
+    function GetQuestItemInfo() return nil,134400,1,0,false,0 end
+    assert(not complete({}), "a real stack behind a question mark is still a pending choice")
+    local prior = #printed
+    local autoAccept = settings.autoAccept
+    settings.autoAccept = true
+    SlashCmdList.QUESTRELAY("auto status")
+    assert(settings.autoTurnIn and settings.autoReward and settings.autoAccept and not chosen,
+      "inspecting a stalled reward must not toggle automation or take a reward")
+    assert(#printed > prior and printed[#printed]:find("4122") and printed[#printed]:find("incomplete"),
+      "the turn-in report should identify the quest and incomplete choices")
+    settings.autoAccept = autoAccept
+    GetQuestID, GetTitleText, GetQuestItemInfo = id, originalTitle, savedInfo
+  end
+  do
+    local savedInfo = GetQuestItemInfo
+    function GetQuestID() return 990289 end
+    function GetQuestItemInfo(kind, index)
+      if not offered[index] then return "",134400,1,0,true,0 end
+      return savedInfo(kind,index)
+    end
+    assert(complete({2042}) == 1, "unused slots after a single choice must not block it")
+    local prefer = settings.autoUpgrade
+    settings.autoUpgrade = false
+    assert(complete({2042,2043}) == 2, "unused slots after multiple choices must not block vendor selection")
+    settings.autoUpgrade, GetQuestItemInfo, GetQuestID = prefer, savedInfo, id
+  end
+  do
     -- Harvesting Windstones offers a four-copper consumable next to
     -- three unsellable profession books. Field Duty pays 12c for any
     -- assignment, but the selected assignment changes the next task.

@@ -607,6 +607,9 @@ quests, when no reward is usable, and when a quest offers a mount, companion
 pet, bag, recipe, profession book, Field Duty assignment, trinket, tabard,
 shirt, or a rare or epic item. `/qr auto`
 switches accepting, turning in and reward choices on or off together.
+If a turn-in stalls, leave the quest open and type `/qr auto status`.
+It shows your automation settings, the quest ID and the live and expected
+reward counts without changing settings or taking a reward.
 
 **Accept guide quests and select matching dialogue** also handles supported
 NPC conversations. For example, after *Cleansing Felwood* the guide asks
